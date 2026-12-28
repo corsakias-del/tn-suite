@@ -1,0 +1,4047 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#18181b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TN Χρέωση" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>TN • Νεκτάριος Τομπούδης | Υπολογιστής Χρέωσης &amp; Τιμολογίου</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f97316'/%3E%3Cstop offset='100%25' stop-color='%23ea580c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='%2318181b'/%3E%3Crect x='14' y='14' width='100' height='100' rx='20' fill='url(%23g)'/%3E%3Ctext x='64' y='82' font-family='system-ui,sans-serif' font-size='52' font-weight='800' text-anchor='middle' fill='%23ffffff'%3ETN%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%2318181b'/%3E%3Crect x='22' y='22' width='136' height='136' rx='30' fill='%23ea580c'/%3E%3Ctext x='90' y='112' font-family='system-ui,sans-serif' font-size='72' font-weight='800' text-anchor='middle' fill='%23ffffff'%3ETN%3C/text%3E%3C/svg%3E" />
+  <style>
+    /* =====================================================================
+       Self-contained CSS (100% offline — zero external CDN dependencies)
+       ===================================================================== */
+    :root {
+      --bg: #f4f4f5;
+      --surface: #ffffff;
+      --surface-subtle: #fafafa;
+      --surface-muted: #f4f4f5;
+      --border: #e4e4e7;
+      --border-strong: #d4d4d8;
+      --text: #18181b;
+      --text-secondary: #3f3f46;
+      --text-muted: #71717a;
+      --text-faint: #a1a1aa;
+      --dark: #18181b;
+      --dark-elevated: #27272a;
+      --dark-border: #3f3f46;
+      --accent: #ea580c;
+      --accent-hover: #f97316;
+      --accent-soft: #fff7ed;
+      --emerald: #34d399;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --radius-sm: 0.5rem;
+      --radius-md: 0.75rem;
+      --radius-lg: 1rem;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
+      --shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.18);
+      --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.28);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body.modal-open {
+      overflow: hidden;
+    }
+
+    h1, h2, h3, p, ul, li {
+      margin: 0;
+      padding: 0;
+    }
+
+    ul {
+      list-style: none;
+    }
+
+    button, input {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+    }
+
+    /* Utilities */
+    .hidden {
+      display: none !important;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .select-all {
+      user-select: all;
+      -webkit-user-select: all;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Icons */
+    .icon {
+      width: 1.125rem;
+      height: 1.125rem;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .icon-sm {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    .icon-lg {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+
+    /* =====================================================================
+       HEADER (Compact on mobile, full on desktop)
+       ===================================================================== */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background-color: var(--dark);
+      color: #fff;
+      border-bottom: 3px solid var(--accent);
+      box-shadow: var(--shadow-md);
+      padding-top: var(--safe-top);
+    }
+
+    .header-inner {
+      max-width: 80rem;
+      margin: 0 auto;
+      padding: 0.6rem 0.875rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: 0.625rem;
+      background: linear-gradient(135deg, var(--accent-hover), var(--accent));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      letter-spacing: -0.02em;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+      color: #fff;
+    }
+
+    .brand-text {
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 0.9375rem;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-subtitle {
+      display: none;
+      font-size: 0.75rem;
+      color: #a1a1aa;
+      margin-top: 0.1rem;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      flex-shrink: 0;
+    }
+
+    .hdr-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+      min-height: 2.375rem;
+      padding: 0.45rem 0.65rem;
+      border-radius: 0.625rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .hdr-btn:active {
+      transform: scale(0.96);
+    }
+
+    .hdr-btn-dark {
+      background-color: var(--dark-elevated);
+      color: #f4f4f5;
+      border: 1px solid var(--dark-border);
+    }
+
+    .hdr-btn-dark:hover {
+      background-color: #3f3f46;
+    }
+
+    .hdr-btn-accent {
+      background-color: var(--accent);
+      color: #fff;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .hdr-btn-accent:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .hdr-btn .label-desktop {
+      display: none;
+    }
+
+    .hdr-btn .icon-accent {
+      color: var(--accent-hover);
+    }
+
+    /* =====================================================================
+       MAIN LAYOUT
+       ===================================================================== */
+    .app-main {
+      flex: 1;
+      width: 100%;
+      max-width: 80rem;
+      margin: 0 auto;
+      padding: 0.875rem 0.875rem calc(6.5rem + var(--safe-bottom));
+    }
+
+    /* Mode Switch Card */
+    .mode-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 0.75rem;
+      margin-bottom: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.625rem;
+    }
+
+    .mode-info h2 {
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .mode-info p {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 0.125rem;
+      display: none;
+    }
+
+    .mode-switch {
+      display: flex;
+      background-color: var(--surface-muted);
+      padding: 0.25rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      gap: 0.25rem;
+    }
+
+    .mode-btn {
+      flex: 1;
+      padding: 0.625rem 0.75rem;
+      border-radius: 0.55rem;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .mode-btn:hover {
+      color: var(--text);
+    }
+
+    .mode-btn.active {
+      background-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(234, 88, 12, 0.28);
+    }
+
+    /* Responsive 2-column grid */
+    .layout-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      align-items: start;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.75rem;
+    }
+
+    .card-title {
+      font-size: 0.8125rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #27272a;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .title-dot {
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 999px;
+      background-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .card-subtitle {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.15rem;
+    }
+
+    .date-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* Form Controls (16px minimum to stop iOS Safari auto-zoom) */
+    .field-label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 0.35rem;
+    }
+
+    .text-input {
+      width: 100%;
+      min-height: 2.875rem;
+      padding: 0.625rem 0.875rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      font-size: 1rem;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .text-input::placeholder {
+      color: var(--text-faint);
+    }
+
+    .text-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2);
+    }
+
+    .input-hint {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 0.3rem;
+      line-height: 1.35;
+    }
+
+    /* Materials */
+    .btn-add {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+      min-height: 2.5rem;
+      padding: 0.5rem 0.875rem;
+      border-radius: var(--radius-md);
+      background-color: var(--dark);
+      color: #fff;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-add:hover {
+      background-color: #27272a;
+    }
+
+    .btn-add:active {
+      transform: scale(0.97);
+    }
+
+    .btn-add-full {
+      width: 100%;
+      margin-top: 0.625rem;
+      background-color: var(--surface-muted);
+      color: var(--text);
+      border: 1px dashed var(--border-strong);
+    }
+
+    .btn-add-full:hover {
+      background-color: #e4e4e7;
+    }
+
+    .materials-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .mat-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 0.625rem;
+      border-radius: var(--radius-md);
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .mat-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .mat-name-input {
+      flex: 1;
+      min-width: 0;
+      min-height: 2.75rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.55rem;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .mat-name-input:focus,
+    .mat-val-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2);
+    }
+
+    .mat-val-wrap {
+      position: relative;
+      flex: 1;
+    }
+
+    .mat-val-input {
+      width: 100%;
+      min-height: 2.75rem;
+      padding: 0.5rem 1.85rem 0.5rem 0.75rem;
+      border-radius: 0.55rem;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      text-align: right;
+      outline: none;
+    }
+
+    .mat-euro {
+      position: absolute;
+      right: 0.75rem;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-faint);
+      pointer-events: none;
+    }
+
+    .btn-remove {
+      width: 2.75rem;
+      height: 2.75rem;
+      border-radius: 0.55rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-faint);
+      border: 1px solid transparent;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-remove:hover:not(:disabled) {
+      color: var(--danger);
+      background-color: var(--danger-soft);
+      border-color: #fecaca;
+    }
+
+    .btn-remove:disabled {
+      opacity: 0.35;
+    }
+
+    .materials-total-row {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+    }
+
+    .materials-total-row span:first-child {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .materials-total-row span:last-child {
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    /* Stepper & Quick Preset Chips (Hours & Travel) */
+    .numeric-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .stepper-group {
+      display: flex;
+      align-items: stretch;
+      gap: 0.375rem;
+    }
+
+    .stepper-btn {
+      width: 3rem;
+      min-height: 2.875rem;
+      border-radius: var(--radius-md);
+      background-color: var(--surface-muted);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 1.375rem;
+      font-weight: 700;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      user-select: none;
+      transition: background-color 0.12s ease, transform 0.08s ease;
+    }
+
+    .stepper-btn:hover {
+      background-color: #e4e4e7;
+    }
+
+    .stepper-btn:active {
+      transform: scale(0.94);
+      background-color: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .stepper-input {
+      flex: 1;
+      min-width: 0;
+      text-align: center;
+      font-weight: 800;
+      font-size: 1.0625rem;
+    }
+
+    .chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-top: 0.45rem;
+    }
+
+    .chip-btn {
+      min-height: 2rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 700;
+      transition: all 0.12s ease;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .chip-btn.active {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .work-type-group {
+      margin-top: 0.875rem;
+    }
+
+    .work-type-chip {
+      min-height: 2.375rem;
+      padding: 0.375rem 0.85rem;
+      font-size: 0.82rem;
+    }
+
+    .summary-work-type {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin-bottom: 0.75rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      background-color: var(--accent-soft);
+      border: 1px solid #fed7aa;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    /* Toggle Rows */
+    .toggles-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.75rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      min-height: 3.5rem;
+    }
+
+    .toggle-row-subtle {
+      background-color: var(--surface-subtle);
+      margin-top: 0.75rem;
+    }
+
+    .toggle-row:hover {
+      background-color: var(--surface-subtle);
+    }
+
+    .toggle-title {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .toggle-desc {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 0.125rem;
+    }
+
+    .switch {
+      position: relative;
+      width: 2.875rem;
+      height: 1.625rem;
+      flex-shrink: 0;
+    }
+
+    .switch-sm {
+      width: 2.375rem;
+      height: 1.375rem;
+    }
+
+    .switch-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background-color: #d4d4d8;
+      transition: background-color 0.18s ease;
+    }
+
+    .switch-thumb {
+      position: absolute;
+      left: 0.1875rem;
+      top: 0.1875rem;
+      width: 1.25rem;
+      height: 1.25rem;
+      border-radius: 999px;
+      background-color: #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      transition: transform 0.18s ease;
+    }
+
+    .switch-sm .switch-thumb {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    input:checked + .switch-track {
+      background-color: var(--accent);
+    }
+
+    input:checked + .switch-track .switch-thumb {
+      transform: translateX(1.25rem);
+    }
+
+    .switch-sm input:checked + .switch-track .switch-thumb {
+      transform: translateX(1rem);
+    }
+
+    /* Payment Method */
+    .payment-section {
+      margin-top: 1rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .payment-heading {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.625rem;
+    }
+
+    .payment-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.5rem;
+    }
+
+    .payment-option {
+      cursor: pointer;
+    }
+
+    .payment-option.disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .payment-pill {
+      padding: 0.75rem;
+      min-height: 2.875rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      text-align: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+
+    .payment-option input:checked + .payment-pill {
+      border-color: var(--accent);
+      background-color: var(--accent-soft);
+      color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .payment-option input:disabled + .payment-pill {
+      background-color: var(--surface-muted);
+      color: var(--text-faint);
+      border-color: var(--border);
+    }
+
+    .payment-note-b {
+      margin-top: 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .iban-box {
+      margin-top: 0.625rem;
+      padding: 0.75rem;
+      border-radius: var(--radius-md);
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+      word-break: break-all;
+    }
+
+    .iban-box strong {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* Live Summary Card */
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      scroll-margin-top: 5rem;
+    }
+
+    .summary-top {
+      background-color: var(--dark);
+      color: #fff;
+      padding: 0.875rem 1.125rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .summary-top h3 {
+      font-size: 0.9375rem;
+      font-weight: 700;
+    }
+
+    .summary-mode-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--accent-hover);
+      margin-top: 0.125rem;
+    }
+
+    .summary-badge {
+      padding: 0.25rem 0.625rem;
+      border-radius: 0.5rem;
+      background-color: var(--dark-elevated);
+      border: 1px solid var(--dark-border);
+      color: #d4d4d8;
+      font-size: 0.7rem;
+      font-weight: 800;
+    }
+
+    .summary-body {
+      padding: 1.125rem;
+    }
+
+    .summary-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .summary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--surface-muted);
+    }
+
+    .summary-row-label {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .summary-row-value {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .summary-row-value.accent {
+      color: var(--accent);
+    }
+
+    .summary-total-row {
+      margin-top: 0.35rem;
+      padding-top: 0.75rem;
+      border-top: 2px solid var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .summary-total-label {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .summary-total-value {
+      font-size: 1.625rem;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+    }
+
+    .summary-meta {
+      margin-top: 0.875rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--surface-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .summary-payment-note {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    .summary-thanks {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-faint);
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.45rem;
+      margin-top: 1rem;
+    }
+
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      min-height: 2.875rem;
+      padding: 0.625rem 0.5rem;
+      border-radius: var(--radius-md);
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .action-btn:active {
+      transform: scale(0.97);
+    }
+
+    .action-btn-full {
+      grid-column: 1 / -1;
+    }
+
+    .action-btn-accent {
+      background-color: var(--accent);
+      color: #fff;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .action-btn-accent:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .action-btn-dark {
+      background-color: var(--dark);
+      color: #fff;
+    }
+
+    .action-btn-dark:hover {
+      background-color: #27272a;
+    }
+
+    .action-btn-light {
+      background-color: var(--surface-muted);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+    }
+
+    .action-btn-light:hover {
+      background-color: #e4e4e7;
+    }
+
+    .action-btn .icon-accent {
+      color: var(--accent-hover);
+    }
+
+    /* Internal Analysis Card */
+    .analysis-card {
+      background-color: var(--dark);
+      color: #f4f4f5;
+      border: 1px solid var(--dark-elevated);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1rem;
+    }
+
+    .analysis-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .analysis-title {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent-hover);
+    }
+
+    .analysis-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 0.2rem 0.45rem;
+      border-radius: 0.375rem;
+      background-color: var(--dark-elevated);
+      color: #a1a1aa;
+      border: 1px solid var(--dark-border);
+      white-space: nowrap;
+    }
+
+    .analysis-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.625rem;
+    }
+
+    .analysis-box {
+      padding: 0.75rem;
+      border-radius: var(--radius-md);
+      background-color: rgba(39, 39, 42, 0.85);
+      border: 1px solid var(--dark-border);
+    }
+
+    .analysis-box-label {
+      display: block;
+      font-size: 0.7rem;
+      color: #a1a1aa;
+    }
+
+    .analysis-box-val {
+      display: block;
+      font-size: 1rem;
+      font-weight: 800;
+      color: #fff;
+      margin-top: 0.2rem;
+    }
+
+    .analysis-box-val.accent {
+      color: var(--accent-hover);
+    }
+
+    .analysis-box-val.emerald {
+      color: var(--emerald);
+    }
+
+    .analysis-footer {
+      margin-top: 0.75rem;
+      padding-top: 0.625rem;
+      border-top: 1px solid var(--dark-elevated);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.375rem;
+      font-size: 0.72rem;
+      color: #a1a1aa;
+    }
+
+    /* =====================================================================
+       MOBILE STICKY BOTTOM BAR
+       ===================================================================== */
+    .mobile-bottom-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 35;
+      background-color: rgba(24, 24, 27, 0.96);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-top: 2px solid var(--accent);
+      color: #fff;
+      padding: 0.55rem 0.875rem calc(0.55rem + var(--safe-bottom));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.625rem;
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .mbb-total {
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    .mbb-label {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.6875rem;
+      color: #d4d4d8;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .mbb-mode-pill {
+      padding: 0.08rem 0.4rem;
+      border-radius: 999px;
+      background-color: rgba(234, 88, 12, 0.25);
+      color: #fdba74;
+      font-size: 0.625rem;
+      font-weight: 700;
+    }
+
+    .mbb-price {
+      font-size: 1.375rem;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .mbb-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      flex-shrink: 0;
+    }
+
+    .mbb-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      min-height: 2.625rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.625rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+
+    .mbb-btn:active {
+      transform: scale(0.95);
+    }
+
+    .mbb-btn-dark {
+      background-color: var(--dark-elevated);
+      border: 1px solid var(--dark-border);
+      color: #fff;
+    }
+
+    .mbb-btn-accent {
+      background-color: var(--accent);
+      color: #fff;
+    }
+
+    /* =====================================================================
+       MODALS (Mobile-safe scrollable flex structure)
+       ===================================================================== */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background-color: rgba(24, 24, 27, 0.75);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      padding: 0.625rem;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-xl);
+      border: 1px solid var(--border);
+      width: 100%;
+      max-width: 42rem;
+      max-height: calc(100dvh - 1.25rem);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-card-wide {
+      max-width: 50rem;
+    }
+
+    .modal-header {
+      background-color: var(--dark);
+      color: #fff;
+      padding: 0.875rem 1rem;
+      border-bottom: 2px solid var(--accent);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-shrink: 0;
+    }
+
+    .modal-header h2 {
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    .modal-header p {
+      font-size: 0.72rem;
+      color: #a1a1aa;
+      margin-top: 0.125rem;
+    }
+
+    .modal-close {
+      width: 2.375rem;
+      height: 2.375rem;
+      border-radius: 0.55rem;
+      color: #a1a1aa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .modal-close:hover {
+      color: #fff;
+      background-color: var(--dark-elevated);
+    }
+
+    .modal-body {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 1rem;
+    }
+
+    .modal-body-preview {
+      background-color: var(--surface-muted);
+      padding: 0.75rem;
+    }
+
+    .modal-form {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1;
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.875rem;
+    }
+
+    .modal-footer {
+      flex-shrink: 0;
+      padding: 0.75rem 1rem calc(0.75rem + var(--safe-bottom));
+      border-top: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .modal-footer-right {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-outline {
+      min-height: 2.625rem;
+      padding: 0.5rem 0.875rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      background: #fff;
+    }
+
+    .btn-outline:hover {
+      background-color: var(--surface-muted);
+    }
+
+    .btn-primary {
+      min-height: 2.625rem;
+      padding: 0.5rem 1.125rem;
+      border-radius: var(--radius-md);
+      background-color: var(--accent);
+      color: #fff;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .print-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.625rem 1rem;
+      background-color: var(--dark-elevated);
+      border-bottom: 1px solid var(--dark-border);
+      flex-shrink: 0;
+    }
+
+    .print-toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: var(--radius-md);
+      background-color: #18181b;
+      border: 1px solid var(--dark-border);
+      color: #e4e4e7;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .print-toolbar-spacer {
+      flex: 1;
+    }
+
+    /* Invoice Sheet (Preview + Print) */
+    .sheet-card {
+      background: #fff;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      padding: 1.25rem;
+      color: var(--text);
+    }
+
+    .sheet-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .sheet-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 0.875rem;
+      border-bottom: 2px solid var(--dark);
+    }
+
+    .sheet-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .sheet-logo {
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: 0.625rem;
+      background-color: var(--dark);
+      color: var(--accent-hover);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+
+    .sheet-brand-name {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .sheet-brand-info {
+      font-size: 0.72rem;
+      color: #52525b;
+      line-height: 1.35;
+    }
+
+    .sheet-meta {
+      text-align: left;
+    }
+
+    .sheet-heading {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+    }
+
+    .sheet-date {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-top: 0.15rem;
+    }
+
+    .sheet-client {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    .sheet-client strong {
+      color: var(--text);
+    }
+
+    .sheet-materials {
+      padding: 0.75rem;
+      border-radius: var(--radius-md);
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .sheet-materials-title {
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .sheet-materials-text {
+      font-size: 0.8rem;
+      color: #27272a;
+      line-height: 1.4;
+    }
+
+    .sheet-materials-list li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.3rem 0;
+      border-bottom: 1px solid rgba(228, 228, 231, 0.75);
+      font-size: 0.8rem;
+    }
+
+    .sheet-materials-list li:last-child {
+      border-bottom: 0;
+    }
+
+    .sheet-materials-list .mat-price {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .sheet-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .sheet-table thead tr {
+      border-bottom: 2px solid var(--text);
+    }
+
+    .sheet-table th {
+      padding: 0.45rem 0;
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .sheet-table th.right,
+    .sheet-table td.right {
+      text-align: right;
+    }
+
+    .sheet-table th.left,
+    .sheet-table td.left {
+      text-align: left;
+    }
+
+    .sheet-table tbody tr {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sheet-table tbody td {
+      padding: 0.65rem 0;
+      font-size: 0.875rem;
+    }
+
+    .sheet-table tbody td.left {
+      padding-right: 1rem;
+      font-weight: 500;
+      color: #27272a;
+    }
+
+    .sheet-table tbody td.right {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .sheet-table tbody td.accent {
+      color: var(--accent);
+    }
+
+    .sheet-table tfoot td {
+      padding-top: 0.85rem;
+    }
+
+    .sheet-total-label {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .sheet-total-value {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .sheet-footer {
+      margin-top: 0.5rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .sheet-payment {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #27272a;
+      word-break: break-word;
+    }
+
+    .sheet-thanks {
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: calc(5.25rem + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(1rem);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 100;
+      background-color: var(--dark);
+      color: #fff;
+      padding: 0.65rem 1rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--dark-border);
+      box-shadow: var(--shadow-lg);
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      max-width: calc(100vw - 2rem);
+      white-space: normal;
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .toast-dot {
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 999px;
+      background-color: var(--accent-hover);
+      flex-shrink: 0;
+    }
+
+    /* Print-only container hidden on screen */
+    #printOnlySheet {
+      display: none;
+    }
+
+    /* =====================================================================
+       RESPONSIVE BREAKPOINTS
+       ===================================================================== */
+    @media (min-width: 640px) {
+      .header-inner {
+        padding: 0.8rem 1.25rem;
+      }
+      .brand-logo {
+        width: 2.75rem;
+        height: 2.75rem;
+        font-size: 1.1rem;
+      }
+      .brand-title {
+        font-size: 1.075rem;
+      }
+      .hdr-btn {
+        padding: 0.5rem 0.875rem;
+        font-size: 0.8125rem;
+      }
+      .hdr-btn .label-desktop {
+        display: inline;
+      }
+      .app-main {
+        padding: 1.25rem 1.25rem calc(6.5rem + var(--safe-bottom));
+      }
+      .mode-card {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.875rem 1.125rem;
+      }
+      .mode-info p {
+        display: block;
+      }
+      .mode-switch {
+        min-width: 22rem;
+      }
+      .card {
+        padding: 1.25rem;
+      }
+      .mat-row {
+        flex-direction: row;
+        align-items: center;
+      }
+      .mat-val-wrap {
+        width: 8.5rem;
+        flex: none;
+      }
+      .numeric-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .payment-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .settings-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .span-2 {
+        grid-column: 1 / -1;
+      }
+      .sheet-meta {
+        text-align: right;
+      }
+      .sheet-card {
+        padding: 1.75rem;
+      }
+      .modal-body {
+        padding: 1.25rem;
+      }
+      .modal-body-preview {
+        padding: 1.5rem;
+      }
+      .action-btn {
+        font-size: 0.85rem;
+        padding: 0.625rem 0.75rem;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .app-main {
+        padding: 1.5rem 2rem 2rem;
+      }
+      .layout-grid {
+        grid-template-columns: 7fr 5fr;
+        gap: 1.5rem;
+      }
+      .sticky-col {
+        position: sticky;
+        top: 5.5rem;
+      }
+      .mobile-bottom-bar {
+        display: none;
+      }
+      #toast {
+        bottom: 1.5rem;
+      }
+    }
+
+    /* =====================================================================
+       COMPACT A4 PRINT / PDF STYLING
+       ===================================================================== */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      body {
+        background: #ffffff !important;
+        color: #18181b !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print,
+      header,
+      main,
+      .mobile-bottom-bar,
+      .modal-backdrop,
+      #toast {
+        display: none !important;
+      }
+      #printOnlySheet {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: #ffffff !important;
+      }
+      #printOnlySheet .sheet-wrap {
+        gap: 0.65rem !important;
+      }
+      #printOnlySheet .sheet-table th,
+      #printOnlySheet .sheet-table td {
+        padding-top: 0.35rem !important;
+        padding-bottom: 0.35rem !important;
+        font-size: 11.5px !important;
+      }
+      #printOnlySheet .sheet-total-label {
+        font-size: 14px !important;
+      }
+      #printOnlySheet .sheet-total-value {
+        font-size: 17px !important;
+      }
+      #printOnlySheet .sheet-materials-text,
+      #printOnlySheet .sheet-materials-list li,
+      #printOnlySheet .sheet-payment,
+      #printOnlySheet .sheet-thanks {
+        font-size: 11px !important;
+        line-height: 1.35 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================= HEADER (NO PRINT) ========================= -->
+  <header class="app-header no-print">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">TN</div>
+        <div class="brand-text">
+          <h1 class="brand-title">TN • Νεκτάριος Τομπούδης</h1>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnNewJob" type="button" class="hdr-btn hdr-btn-dark" title="Νέα εργασία / Καθαρισμός" aria-label="Νέα εργασία">
+          <svg class="icon icon-sm icon-accent" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="label-desktop">Νέα</span>
+        </button>
+
+        <button id="btnOpenSettings" type="button" class="hdr-btn hdr-btn-dark" title="ΒΑΣΙΚΑ — Ρυθμίσεις" aria-label="Βασικές ρυθμίσεις">
+          <svg class="icon icon-sm icon-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>ΒΑΣΙΚΑ</span>
+        </button>
+
+        <button id="btnHeaderPrint" type="button" class="hdr-btn hdr-btn-accent" title="Εκτύπωση / PDF" aria-label="Εκτύπωση PDF">
+          <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span class="label-desktop">Εκτύπωση / PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================= MAIN CONTENT (NO PRINT) ========================= -->
+  <main class="app-main no-print">
+
+    <!-- Mode Switch Bar -->
+    <div class="mode-card">
+      <div class="mode-info">
+        <h2>Τύπος Υπολογισμού &amp; Εκτύπωσης</h2>
+        <p>Ο διακόπτης ελέγχει ενιαία τον υπολογισμό, την προεπισκόπηση και την εκτύπωση</p>
+      </div>
+      <div class="mode-switch">
+        <button id="modeBtnA" type="button" class="mode-btn active">Α) Με ΦΠΑ</button>
+        <button id="modeBtnB" type="button" class="mode-btn">Β) Χωρίς ΦΠΑ</button>
+      </div>
+    </div>
+
+    <div class="layout-grid">
+
+      <!-- LEFT COLUMN: Inputs -->
+      <div class="col-stack">
+
+        <!-- Card 1: Client / Quote Info -->
+        <section class="card">
+          <div class="card-header">
+            <h3 class="card-title"><span class="title-dot"></span>Στοιχεία Πελάτη / Έργου</h3>
+            <span id="todayDateLabel" class="date-label"></span>
+          </div>
+          <div>
+            <label for="clientName" class="field-label">Πελάτης / Τοποθεσία (προαιρετικό)</label>
+            <input
+              id="clientName"
+              type="text"
+              enterkeyhint="next"
+              autocomplete="off"
+              placeholder="π.χ. Κατοικία Παπαδόπουλου — Άγιος Χριστόφορος"
+              class="text-input"
+            />
+          </div>
+          <div class="work-type-group">
+            <span class="field-label">Τύπος εργασίας (προαιρετικό)</span>
+            <div class="chips-row" id="workTypeChips" role="group" aria-label="Τύπος εργασίας">
+              <button type="button" class="chip-btn work-type-chip" data-work-type="Επισκευή" aria-pressed="false">Επισκευή</button>
+              <button type="button" class="chip-btn work-type-chip" data-work-type="Βλάβη" aria-pressed="false">Βλάβη</button>
+              <button type="button" class="chip-btn work-type-chip" data-work-type="Συντήρηση" aria-pressed="false">Συντήρηση</button>
+              <button type="button" class="chip-btn work-type-chip" data-work-type="Έλεγχος" aria-pressed="false">Έλεγχος</button>
+              <button type="button" class="chip-btn work-type-chip" data-work-type="Κατασκευή" aria-pressed="false">Κατασκευή</button>
+              <button type="button" class="chip-btn work-type-chip" data-work-type="Αντικατάσταση" aria-pressed="false">Αντικατάσταση</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card 2: Work & Options (moved above or kept fast — keeping natural order with quick steppers!) -->
+        <section class="card">
+          <div class="card-header">
+            <h3 class="card-title"><span class="title-dot"></span>Εργασία &amp; Επιλογές</h3>
+          </div>
+
+          <div class="numeric-grid">
+            <!-- Ώρες εργασίας -->
+            <div>
+              <label for="inputHours" class="field-label">Ώρες εργασίας</label>
+              <div class="stepper-group">
+                <button type="button" class="stepper-btn" data-step-target="hours" data-step-delta="-0.5" aria-label="Μείωση ωρών εργασίας">−</button>
+                <input
+                  id="inputHours"
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  placeholder="0"
+                  class="text-input stepper-input tabular-nums"
+                />
+                <button type="button" class="stepper-btn" data-step-target="hours" data-step-delta="0.5" aria-label="Αύξηση ωρών εργασίας">+</button>
+              </div>
+              <div class="chips-row" id="hoursChips">
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="0">0</button>
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="1">1</button>
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="1.5">1,5</button>
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="2">2</button>
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="3">3</button>
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="4">4</button>
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="6">6</button>
+                <button type="button" class="chip-btn" data-chip-target="hours" data-chip-val="8">8</button>
+              </div>
+              <span id="hintHourly" class="input-hint"></span>
+            </div>
+
+            <!-- Ώρες μετάβασης -->
+            <div>
+              <label for="inputTravelHours" class="field-label">Ώρες μετάβασης</label>
+              <div class="stepper-group">
+                <button type="button" class="stepper-btn" data-step-target="travelHours" data-step-delta="-0.5" aria-label="Μείωση ωρών μετάβασης">−</button>
+                <input
+                  id="inputTravelHours"
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  placeholder="0"
+                  class="text-input stepper-input tabular-nums"
+                />
+                <button type="button" class="stepper-btn" data-step-target="travelHours" data-step-delta="0.5" aria-label="Αύξηση ωρών μετάβασης">+</button>
+              </div>
+              <div class="chips-row" id="travelChips">
+                <button type="button" class="chip-btn" data-chip-target="travelHours" data-chip-val="0.5">0,5</button>
+                <button type="button" class="chip-btn" data-chip-target="travelHours" data-chip-val="1">1</button>
+              </div>
+              <span id="hintTravel" class="input-hint"></span>
+            </div>
+          </div>
+
+          <!-- Toggle switches -->
+          <div class="toggles-stack">
+            <label class="toggle-row">
+              <div>
+                <span class="toggle-title">Βοηθός</span>
+                <span id="hintHelper" class="toggle-desc"></span>
+              </div>
+              <div class="switch">
+                <input id="toggleHelper" type="checkbox" class="sr-only" />
+                <div class="switch-track"><div class="switch-thumb"></div></div>
+              </div>
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <span id="labelAfterHours" class="toggle-title">Εκτός ωραρίου</span>
+                <span id="hintAfterHours" class="toggle-desc"></span>
+              </div>
+              <div class="switch">
+                <input id="toggleAfterHours" type="checkbox" class="sr-only" />
+                <div class="switch-track"><div class="switch-thumb"></div></div>
+              </div>
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <span id="labelBonus" class="toggle-title">Bonus εξυπηρέτησης</span>
+                <span id="hintBonus" class="toggle-desc"></span>
+              </div>
+              <div class="switch">
+                <input id="toggleBonus" type="checkbox" class="sr-only" />
+                <div class="switch-track"><div class="switch-thumb"></div></div>
+              </div>
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <span id="labelDiscount" class="toggle-title">Έκπτωση</span>
+                <span id="hintDiscount" class="toggle-desc"></span>
+              </div>
+              <div class="switch">
+                <input id="toggleDiscount" type="checkbox" class="sr-only" />
+                <div class="switch-track"><div class="switch-thumb"></div></div>
+              </div>
+            </label>
+          </div>
+
+          <!-- Payment Method -->
+          <div class="payment-section">
+            <span class="payment-heading">Τρόπος πληρωμής</span>
+            <div class="payment-grid">
+              <label class="payment-option">
+                <input type="radio" name="paymentMethod" value="cash" class="sr-only" />
+                <div class="payment-pill">Μετρητά</div>
+              </label>
+              <label id="labelPaymentCard" class="payment-option">
+                <input type="radio" name="paymentMethod" value="card" class="sr-only" />
+                <div class="payment-pill">Κάρτα</div>
+              </label>
+              <label id="labelPaymentBank" class="payment-option">
+                <input type="radio" name="paymentMethod" value="bank" class="sr-only" />
+                <div class="payment-pill">Μεταφορά σε λογαριασμό</div>
+              </label>
+            </div>
+            <p id="paymentModeBNote" class="payment-note-b hidden">
+              Στη λειτουργία χωρίς ΦΠΑ διατίθεται μόνο πληρωμή με μετρητά.
+            </p>
+            <div id="paymentIbanBox" class="iban-box hidden">
+              <strong>IBAN:</strong>
+              <span id="paymentIbanDisplay" class="mono select-all"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card 3: Dynamic Materials List -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title"><span class="title-dot"></span>Υλικά (τιμές με ΦΠΑ)</h3>
+              <p class="card-subtitle">Καταχωρίστε το κόστος αγοράς υλικών συμπεριλαμβανομένου ΦΠΑ.</p>
+            </div>
+            <button id="btnAddMaterial" type="button" class="btn-add">+ Προσθήκη</button>
+          </div>
+
+          <div id="materialsContainer" class="materials-list"></div>
+
+          <button id="btnAddMaterialBottom" type="button" class="btn-add btn-add-full">+ Προσθήκη κι άλλου υλικού</button>
+
+          <div class="materials-total-row">
+            <span>Σύνολο εισαγόμενων υλικών (με ΦΠΑ):</span>
+            <span id="materialsInputSum" class="tabular-nums">0,00 €</span>
+          </div>
+
+          <label class="toggle-row toggle-row-subtle">
+            <div>
+              <span class="toggle-title">Εμφάνιση αξίας ανά υλικό στην εκτύπωση</span>
+              <span id="hintMarkup" class="toggle-desc"></span>
+            </div>
+            <div class="switch">
+              <input id="toggleShowMatPrices" type="checkbox" class="sr-only" />
+              <div class="switch-track"><div class="switch-thumb"></div></div>
+            </div>
+          </label>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: Live Summary & Internal Analysis -->
+      <div class="col-stack sticky-col">
+
+        <!-- Live Client Summary Card -->
+        <section id="summaryCard" class="summary-card">
+          <div class="summary-top">
+            <div>
+              <h3>Σύνοψη Προσφοράς</h3>
+              <p id="summaryModeLabel" class="summary-mode-label"></p>
+            </div>
+            <span class="summary-badge">TN</span>
+          </div>
+
+          <div class="summary-body">
+            <p id="summaryWorkType" class="summary-work-type hidden"></p>
+            <div id="liveSummaryLines" class="summary-lines"></div>
+
+            <div class="summary-meta">
+              <p id="livePaymentNote" class="summary-payment-note"></p>
+              <p class="summary-thanks">Ευχαριστούμε για τη συνεργασία!</p>
+            </div>
+
+            <div class="action-grid">
+              <button id="btnShareSummary" type="button" class="action-btn action-btn-accent action-btn-full">
+                <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                </svg>
+                Αποστολή PDF
+              </button>
+              <a id="btnEmailSummary" href="mailto:" class="action-btn action-btn-dark">
+                <svg class="icon icon-sm icon-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+                Email
+              </a>
+              <button id="btnCopySummary" type="button" class="action-btn action-btn-dark">
+                <svg class="icon icon-sm icon-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                Αντιγραφή
+              </button>
+              <button id="btnCardPrint" type="button" class="action-btn action-btn-light">
+                <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                Εκτύπ.
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Internal Non-Printable VAT & Profit Analysis Panel -->
+        <section class="analysis-card no-print">
+          <div class="analysis-header">
+            <h3 class="analysis-title">
+              <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Ανάλυση ΦΠΑ &amp; Κέρδους
+            </h3>
+            <span class="analysis-badge">Δεν εκτυπώνεται</span>
+          </div>
+
+          <div class="analysis-grid">
+            <div class="analysis-box">
+              <span class="analysis-box-label">ΦΠΑ Υλικών</span>
+              <span id="infoMatVat" class="analysis-box-val tabular-nums">0,00 €</span>
+            </div>
+            <div class="analysis-box">
+              <span class="analysis-box-label">ΦΠΑ Εργασίας κλπ.</span>
+              <span id="infoWorkVat" class="analysis-box-val tabular-nums">0,00 €</span>
+            </div>
+            <div class="analysis-box">
+              <span class="analysis-box-label">Σύνολο ΦΠΑ</span>
+              <span id="infoTotalVat" class="analysis-box-val accent tabular-nums">0,00 €</span>
+            </div>
+            <div class="analysis-box">
+              <span class="analysis-box-label">Καθαρό Κέρδος Υλικών</span>
+              <span id="infoMatProfit" class="analysis-box-val emerald tabular-nums">0,00 €</span>
+            </div>
+          </div>
+
+          <div class="analysis-footer">
+            <span id="infoWorkBeforeDiscount"></span>
+            <span id="infoSurcharges"></span>
+          </div>
+        </section>
+      </div>
+    </div>
+    <p id="appVersionFooter" class="no-print" style="text-align:center;font-size:0.72rem;color:#71717a;margin-top:1.25rem;font-weight:600;"></p>
+  </main>
+
+  <!-- ========================= MOBILE STICKY BOTTOM BAR ========================= -->
+  <div class="mobile-bottom-bar no-print" role="region" aria-label="Γρήγορη σύνοψη">
+    <div id="mbbJumpSummary" class="mbb-total">
+      <div class="mbb-label">
+        <span>Τελικό Σύνολο</span>
+        <span id="mbbModePill" class="mbb-mode-pill">με ΦΠΑ</span>
+      </div>
+      <div id="mbbPrice" class="mbb-price tabular-nums">0,00 €</div>
+    </div>
+    <div class="mbb-actions">
+      <a id="mbbBtnEmail" href="mailto:" class="mbb-btn mbb-btn-dark" aria-label="Αποστολή email">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+        </svg>
+        Mail
+      </a>
+      <button id="mbbBtnShare" type="button" class="mbb-btn mbb-btn-accent" aria-label="Αποστολή αρχείου PDF">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+        </svg>
+        PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================= SETTINGS MODAL ("ΒΑΣΙΚΑ") ========================= -->
+  <div id="settingsModal" class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="settingsModalTitle">ΒΑΣΙΚΑ — Ρυθμίσεις Τιμολογίου</h2>
+          <p>Αποθηκεύονται αυτόματα στη συσκευή σας • <span id="settingsVersionLabel"></span></p>
+        </div>
+        <button id="btnCloseSettings" type="button" class="modal-close" aria-label="Κλείσιμο">
+          <svg class="icon icon-lg" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="settingsForm" class="modal-form">
+        <div class="modal-body">
+          <div class="settings-grid">
+            <div>
+              <label for="setHourlyRate" class="field-label">Ωρομίσθιο (€/ώρα)</label>
+              <input id="setHourlyRate" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setExtraFirstHour" class="field-label">Έξτρα 1ης ώρας (€)</label>
+              <input id="setExtraFirstHour" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setTravelRate" class="field-label">Μετάβαση (€/ώρα)</label>
+              <input id="setTravelRate" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setHelperRate" class="field-label">Βοηθός (€/ώρα)</label>
+              <input id="setHelperRate" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setMarkup" class="field-label">Εμπορικό / Κέρδος Υλικών (%)</label>
+              <input id="setMarkup" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setAfterHoursRate" class="field-label">Εκτός Ωραρίου (%)</label>
+              <input id="setAfterHoursRate" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setBonusRate" class="field-label">Bonus Εξυπηρέτησης (%)</label>
+              <input id="setBonusRate" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setVatRate" class="field-label">ΦΠΑ (%)</label>
+              <input id="setVatRate" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div>
+              <label for="setDiscountRate" class="field-label">Έκπτωση (%)</label>
+              <input id="setDiscountRate" type="text" inputmode="decimal" class="text-input tabular-nums" />
+            </div>
+            <div class="span-2">
+              <label for="setIban" class="field-label">IBAN Τραπεζικού Λογαριασμού</label>
+              <input id="setIban" type="text" placeholder="GR..." class="text-input mono" />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btnResetSettings" type="button" class="btn-outline">Επαναφορά</button>
+          <div class="modal-footer-right">
+            <button id="btnCancelSettings" type="button" class="btn-outline">Ακύρωση</button>
+            <button type="submit" class="btn-primary">Αποθήκευση</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================= PRINT PREVIEW MODAL ========================= -->
+  <div id="printModal" class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="printModalTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="printModalTitle">Προεπισκόπηση Εκτύπωσης / PDF</h2>
+          <p>Καθαρό εκτυπώσιμο φύλλο χωρίς εσωτερικά στοιχεία</p>
+        </div>
+        <button id="btnClosePrint" type="button" class="modal-close" aria-label="Κλείσιμο">
+          <svg class="icon icon-lg" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="print-toolbar">
+        <label class="print-toggle-pill">
+          <div class="switch switch-sm">
+            <input id="toggleShowMatPricesModal" type="checkbox" class="sr-only" />
+            <div class="switch-track"><div class="switch-thumb"></div></div>
+          </div>
+          <span>Αξία ανά υλικό</span>
+        </label>
+        <div class="print-toolbar-spacer"></div>
+        <button id="btnModalSharePdf" type="button" class="btn-primary">
+          Αποστολή PDF
+        </button>
+        <button id="btnDoPrint" type="button" class="btn-outline">
+          Εκτύπωση
+        </button>
+      </div>
+
+      <div class="modal-body modal-body-preview">
+        <div id="modalSheetContent" class="sheet-card"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================= MANUAL COPY FALLBACK MODAL ========================= -->
+  <div id="copyModal" class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="copyModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="copyModalTitle">Αντιγραφή Κειμένου Προσφοράς</h2>
+          <p>Κράτα πατημένο στο πλαίσιο → Αντιγραφή για επικόλληση σε Viber / Mail</p>
+        </div>
+        <button id="btnCloseCopy" type="button" class="modal-close" aria-label="Κλείσιμο">
+          <svg class="icon icon-lg" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <textarea id="copyFallbackArea" rows="12" style="width:100%;font-family:inherit;font-size:1rem;line-height:1.45;padding:0.75rem;border-radius:0.75rem;border:1px solid #d4d4d8;background:#fafafa;color:#18181b;resize:vertical;"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button id="btnSelectAllCopy" type="button" class="btn-outline">Επιλογή όλων</button>
+        <div class="modal-footer-right">
+          <button id="btnRetryCopy" type="button" class="btn-primary">Αντιγραφή</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================= PRINT-ONLY SHEET ========================= -->
+  <div id="printOnlySheet"></div>
+
+  <!-- ========================= TOAST NOTIFICATION ========================= -->
+  <div id="toast" class="no-print" role="status" aria-live="polite">
+    <span class="toast-dot"></span>
+    <span id="toastText">Έγινε αντιγραφή</span>
+  </div>
+
+  <!-- ========================= APPLICATION SCRIPT ========================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      const APP_VERSION = 'v2.1';
+      const APP_VERSION_DATE = '27/12/2026';
+
+      const STORAGE_KEYS = {
+        SETTINGS: 'tn_timologio_v20_settings',
+        LEGACY_SETTINGS: 'tn_timologio_v15_settings',
+        STATE: 'tn_timologio_v20_state',
+      };
+
+      const DEFAULT_SETTINGS = {
+        hourlyRate: 25,
+        extraFirstHour: 20,
+        travelRate: 20,
+        helperRate: 5,
+        markup: 0.20,
+        afterHoursRate: 0.30,
+        bonusRate: 0.20,
+        vatRate: 0.24,
+        discountRate: 0.15,
+        iban: 'GR3601722460005246017763471',
+      };
+
+      const WORK_TYPES = ['Επισκευή', 'Βλάβη', 'Συντήρηση', 'Έλεγχος', 'Κατασκευή', 'Αντικατάσταση'];
+
+      const DEFAULT_STATE = {
+        mode: 'A',
+        clientName: '',
+        workType: '',
+        materials: [{ id: 1, name: '', value: '' }],
+        hours: 0,
+        travelHours: 0,
+        helperOn: false,
+        afterHoursOn: false,
+        bonusOn: false,
+        discountOn: false,
+        showMaterialPrices: false,
+        paymentMethod: 'cash',
+      };
+
+      function cloneObj(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      // Parses both Greek comma (12,50) and dot (12.50) cleanly
+      function parseDecimal(raw) {
+        if (typeof raw === 'number') {
+          return Number.isFinite(raw) ? raw : 0;
+        }
+        if (raw == null) return 0;
+        const normalized = String(raw).trim().replace(/\s+/g, '').replace(',', '.');
+        if (!normalized) return 0;
+        const n = Number(normalized);
+        return Number.isFinite(n) ? n : 0;
+      }
+
+      function formatInputNum(num) {
+        const val = Number.isFinite(num) ? num : 0;
+        if (val === 0) return '0';
+        return String(Math.round(val * 100) / 100).replace('.', ',');
+      }
+
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS) || localStorage.getItem(STORAGE_KEYS.LEGACY_SETTINGS);
+          if (!raw) return cloneObj(DEFAULT_SETTINGS);
+          return Object.assign(cloneObj(DEFAULT_SETTINGS), JSON.parse(raw));
+        } catch (err) {
+          return cloneObj(DEFAULT_SETTINGS);
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.STATE);
+          if (!raw) return cloneObj(DEFAULT_STATE);
+          return Object.assign(cloneObj(DEFAULT_STATE), JSON.parse(raw));
+        } catch (err) {
+          return cloneObj(DEFAULT_STATE);
+        }
+      }
+
+      let settings = loadSettings();
+      let state = loadState();
+      let toastTimer = null;
+
+      if (!Array.isArray(state.materials) || state.materials.length === 0) {
+        state.materials = [{ id: 1, name: '', value: '' }];
+      }
+      if (typeof state.workType !== 'string' || (state.workType && !WORK_TYPES.includes(state.workType))) {
+        state.workType = '';
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+        } catch (err) {
+          // Ignore storage quota errors
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(state));
+        } catch (err) {
+          // Ignore storage quota errors
+        }
+      }
+
+      function fmtEuro(num) {
+        const val = Number.isFinite(num) ? num : 0;
+        return val.toLocaleString('el-GR', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }) + ' €';
+      }
+
+      function fmtPct(rate) {
+        return (Math.round(rate * 1000) / 10).toLocaleString('el-GR') + '%';
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(message) {
+        const toast = document.getElementById('toast');
+        const text = document.getElementById('toastText');
+        if (!toast || !text) return;
+        text.textContent = message;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('show');
+        }, 2200);
+      }
+
+      function getTodayFormatted() {
+        return new Date().toLocaleDateString('el-GR', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        });
+      }
+
+      function getPaymentNote() {
+        const iban = (settings.iban || DEFAULT_SETTINGS.iban).trim();
+        if (state.paymentMethod === 'card') {
+          return 'Τρόπος πληρωμής: Κάρτα';
+        }
+        if (state.paymentMethod === 'bank') {
+          return `Τρόπος πληρωμής: Μεταφορά σε λογαριασμό - ${iban}`;
+        }
+        return 'Τρόπος πληρωμής: Μετρητά';
+      }
+
+      // Core calculation engine
+      // - Extra first hour applies only when hours > 0
+      // - Per-material display keeps gross * (1 + markup) intentionally
+      function calculate() {
+        const hours = Math.max(0, parseDecimal(state.hours));
+        const travelHours = Math.max(0, parseDecimal(state.travelHours));
+
+        // 1. Materials
+        const materialsInputGross = state.materials.reduce(
+          (sum, item) => sum + Math.max(0, parseDecimal(item.value)),
+          0
+        );
+        const materialsNet = materialsInputGross / (1 + settings.vatRate);
+        const materialsNetWithMarkup = materialsNet * (1 + settings.markup);
+        const materialsGrossWithMarkup = materialsInputGross * (1 + settings.markup);
+        const materialsVatIncluded = materialsInputGross - materialsNet;
+        const materialsProfit = materialsNetWithMarkup - materialsNet;
+
+        // 2. Labor & Additive Surcharges
+        const baseHoursCost = hours * settings.hourlyRate;
+        const extraFirstHourApplied = hours > 0 ? settings.extraFirstHour : 0;
+        const afterHoursAmount = state.afterHoursOn ? baseHoursCost * settings.afterHoursRate : 0;
+        const bonusAmount = state.bonusOn ? baseHoursCost * settings.bonusRate : 0;
+        const travelCost = travelHours * settings.travelRate;
+        const helperCost = state.helperOn ? settings.helperRate * hours : 0;
+        const workBeforeDiscount = baseHoursCost + afterHoursAmount + bonusAmount + extraFirstHourApplied + travelCost + helperCost;
+        const discountAmount = state.discountOn ? workBeforeDiscount * settings.discountRate : 0;
+        const workNet = workBeforeDiscount - discountAmount;
+
+        // 3. Totals
+        const isModeA = state.mode === 'A';
+        const vatAmount = isModeA ? (materialsNetWithMarkup + workNet) * settings.vatRate : 0;
+        const finalTotal = isModeA
+          ? materialsNetWithMarkup + workNet + vatAmount
+          : materialsGrossWithMarkup + workNet;
+
+        // 4. Internal VAT & Profit Analysis
+        const workVatInfo = isModeA ? workNet * settings.vatRate : 0;
+        const totalVatInfo = materialsVatIncluded + workVatInfo;
+
+        return {
+          isModeA,
+          hours,
+          travelHours,
+          materialsInputGross,
+          materialsNet,
+          materialsNetWithMarkup,
+          materialsGrossWithMarkup,
+          materialsVatIncluded,
+          materialsProfit,
+          baseHoursCost,
+          extraFirstHourApplied,
+          afterHoursAmount,
+          bonusAmount,
+          travelCost,
+          helperCost,
+          workBeforeDiscount,
+          discountAmount,
+          workNet,
+          vatAmount,
+          finalTotal,
+          workVatInfo,
+          totalVatInfo,
+        };
+      }
+
+      // Build clean printable invoice sheet HTML (ZERO parentheses anywhere)
+      function buildInvoiceSheetHtml(calc) {
+        const validItems = state.materials
+          .map((m) => ({
+            name: (m.name || '').trim(),
+            displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
+          }))
+          .filter((m) => m.name || m.displayValue > 0);
+
+        let materialsSectionHtml = '';
+        if (state.showMaterialPrices && validItems.length > 0) {
+          const rows = validItems
+            .map((m) => `
+              <li>
+                <span>${escapeHtml(m.name || 'Υλικό')}</span>
+                <span class="mat-price tabular-nums">${fmtEuro(m.displayValue)}</span>
+              </li>
+            `)
+            .join('');
+          materialsSectionHtml = `
+            <div class="sheet-materials">
+              <div class="sheet-materials-title">Περιγραφή Υλικών</div>
+              <ul class="sheet-materials-list">${rows}</ul>
+            </div>
+          `;
+        } else {
+          const namesText = validItems.map((m) => m.name).filter(Boolean).join(', ');
+          if (namesText) {
+            materialsSectionHtml = `
+              <div class="sheet-materials">
+                <div class="sheet-materials-title">Περιγραφή Υλικών</div>
+                <div class="sheet-materials-text">${escapeHtml(namesText)}</div>
+              </div>
+            `;
+          }
+        }
+
+        const clientBlock = (state.clientName || '').trim()
+          ? `<div class="sheet-client"><strong>Πελάτης / Έργο:</strong> ${escapeHtml(state.clientName.trim())}</div>`
+          : '';
+        const workTypeBlock = (state.workType || '').trim()
+          ? `<div class="sheet-client"><strong>Είδος εργασίας:</strong> ${escapeHtml(state.workType.trim())}</div>`
+          : '';
+
+        const modeHeading = calc.isModeA ? 'Προσφορά / Χρέωση Έργου' : 'Κοστολόγηση Έργου';
+
+        let linesHtml = '';
+        if (calc.isModeA) {
+          linesHtml += `
+            <tr>
+              <td class="left">Συνολική αξία υλικών</td>
+              <td class="right tabular-nums">${fmtEuro(calc.materialsNetWithMarkup)}</td>
+            </tr>
+            <tr>
+              <td class="left">Εργασία</td>
+              <td class="right tabular-nums">${fmtEuro(calc.workBeforeDiscount)}</td>
+            </tr>
+          `;
+          if (state.discountOn) {
+            linesHtml += `
+              <tr>
+                <td class="left">Έκπτωση</td>
+                <td class="right accent tabular-nums">-${fmtEuro(calc.discountAmount)}</td>
+              </tr>
+            `;
+          }
+          linesHtml += `
+            <tr>
+              <td class="left">ΦΠΑ</td>
+              <td class="right tabular-nums">${fmtEuro(calc.vatAmount)}</td>
+            </tr>
+          `;
+        } else {
+          linesHtml += `
+            <tr>
+              <td class="left">Υλικά</td>
+              <td class="right tabular-nums">${fmtEuro(calc.materialsGrossWithMarkup)}</td>
+            </tr>
+            <tr>
+              <td class="left">Σύνολο εργασιών</td>
+              <td class="right tabular-nums">${fmtEuro(calc.workBeforeDiscount)}</td>
+            </tr>
+          `;
+          if (state.discountOn) {
+            linesHtml += `
+              <tr>
+                <td class="left">Έκπτωση</td>
+                <td class="right accent tabular-nums">-${fmtEuro(calc.discountAmount)}</td>
+              </tr>
+            `;
+          }
+        }
+
+        return `
+          <div class="sheet-wrap">
+            <div class="sheet-header">
+              <div class="sheet-brand">
+                <div class="sheet-logo">TN</div>
+                <div>
+                  <h2 class="sheet-brand-name">TN • Νεκτάριος Τομπούδης</h2>
+                  <p class="sheet-brand-info">Άγιος Χριστόφορος Παγγαίου, Καβάλα</p>
+                  <p class="sheet-brand-info">6939403195 | electricalchief@gmail.com</p>
+                </div>
+              </div>
+              <div class="sheet-meta">
+                <div class="sheet-heading">${modeHeading}</div>
+                <div class="sheet-date">${getTodayFormatted()}</div>
+              </div>
+            </div>
+
+            ${clientBlock}
+            ${workTypeBlock}
+            ${materialsSectionHtml}
+
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th class="left">Περιγραφή</th>
+                  <th class="right">Ποσό</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${linesHtml}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td class="left sheet-total-label">Τελικό Σύνολο</td>
+                  <td class="right sheet-total-value tabular-nums">${fmtEuro(calc.finalTotal)}</td>
+                </tr>
+              </tfoot>
+            </table>
+
+            <div class="sheet-footer">
+              <div class="sheet-payment">${escapeHtml(getPaymentNote())}</div>
+              <div class="sheet-thanks">Ευχαριστούμε για τη συνεργασία!</div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Build clean plain text summary for Viber / WhatsApp / SMS / Email (NO parentheses)
+      function buildSummaryText() {
+        const calc = calculate();
+        const lines = [
+          'TN • Νεκτάριος Τομπούδης',
+          'Άγιος Χριστόφορος Παγγαίου, Καβάλα',
+          '6939403195 | electricalchief@gmail.com',
+        ];
+        if ((state.clientName || '').trim()) {
+          lines.push(`Πελάτης / Έργο: ${state.clientName.trim()}`);
+        }
+        if ((state.workType || '').trim()) {
+          lines.push(`Είδος εργασίας: ${state.workType.trim()}`);
+        }
+        lines.push(`Ημερομηνία: ${getTodayFormatted()}`);
+        lines.push('');
+
+        const validItems = state.materials
+          .map((m) => ({
+            name: (m.name || '').trim(),
+            displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
+          }))
+          .filter((m) => m.name || m.displayValue > 0);
+
+        if (state.showMaterialPrices && validItems.length > 0) {
+          lines.push('Περιγραφή Υλικών:');
+          validItems.forEach((m) => {
+            lines.push(`- ${m.name || 'Υλικό'}: ${fmtEuro(m.displayValue)}`);
+          });
+        } else {
+          const namesText = validItems.map((m) => m.name).filter(Boolean).join(', ');
+          if (namesText) {
+            lines.push(`Περιγραφή Υλικών: ${namesText}`);
+          }
+        }
+
+        if (calc.isModeA) {
+          lines.push(`Συνολική αξία υλικών: ${fmtEuro(calc.materialsNetWithMarkup)}`);
+          lines.push(`Εργασία: ${fmtEuro(calc.workBeforeDiscount)}`);
+          if (state.discountOn) {
+            lines.push(`Έκπτωση: -${fmtEuro(calc.discountAmount)}`);
+          }
+          lines.push(`ΦΠΑ: ${fmtEuro(calc.vatAmount)}`);
+        } else {
+          lines.push(`Υλικά: ${fmtEuro(calc.materialsGrossWithMarkup)}`);
+          lines.push(`Σύνολο εργασιών: ${fmtEuro(calc.workBeforeDiscount)}`);
+          if (state.discountOn) {
+            lines.push(`Έκπτωση: -${fmtEuro(calc.discountAmount)}`);
+          }
+        }
+        lines.push(`Τελικό Σύνολο: ${fmtEuro(calc.finalTotal)}`);
+        lines.push('');
+        lines.push(getPaymentNote());
+        lines.push('Ευχαριστούμε για τη συνεργασία!');
+        return lines.join('\n');
+      }
+
+      // Android Chrome & WebView safe legacy copy (avoid opacity:0, readonly, -9999px)
+      function fallbackCopy(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('contenteditable', 'true');
+        textarea.style.position = 'fixed';
+        textarea.style.left = '0';
+        textarea.style.top = '0';
+        textarea.style.width = '2em';
+        textarea.style.height = '2em';
+        textarea.style.padding = '0';
+        textarea.style.border = '0';
+        textarea.style.outline = '0';
+        textarea.style.boxShadow = 'none';
+        textarea.style.background = 'transparent';
+        textarea.style.color = 'transparent';
+        textarea.style.fontSize = '16px';
+        textarea.style.zIndex = '9999';
+        document.body.appendChild(textarea);
+
+        let ok = false;
+        try {
+          textarea.focus({ preventScroll: true });
+        } catch (err) {
+          textarea.focus();
+        }
+        try {
+          textarea.select();
+          textarea.setSelectionRange(0, text.length);
+          const range = document.createRange();
+          range.selectNodeContents(textarea);
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+          textarea.setSelectionRange(0, 999999);
+          ok = document.execCommand('copy');
+        } catch (err) {
+          ok = false;
+        }
+        document.body.removeChild(textarea);
+        return ok;
+      }
+
+      function openCopyModal(text) {
+        const area = document.getElementById('copyFallbackArea');
+        area.value = text;
+        document.getElementById('copyModal').classList.add('open');
+        updateBodyScrollLock();
+        setTimeout(() => {
+          area.focus({ preventScroll: true });
+          area.select();
+          area.setSelectionRange(0, area.value.length);
+        }, 60);
+      }
+
+      function closeCopyModal() {
+        document.getElementById('copyModal').classList.remove('open');
+        updateBodyScrollLock();
+      }
+
+      async function copySummary() {
+        const text = buildSummaryText();
+        if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(text);
+            showToast('Η σύνοψη αντιγράφηκε!');
+            return;
+          } catch (err) {
+            // Fall through to legacy fallback
+          }
+        }
+        if (fallbackCopy(text)) {
+          showToast('Αντιγράφηκε! Αν δεν επικολλάται, δες το παράθυρο');
+          // In non-secure contexts (file:// / WebView) Android may falsely return true
+          if (!window.isSecureContext) {
+            openCopyModal(text);
+          }
+        } else {
+          openCopyModal(text);
+        }
+      }
+
+      // =====================================================================
+      // 100% Offline Pure-JS A4 PDF Generator (Canvas 2D -> JPEG -> PDF 1.4)
+      // Guarantees crisp Greek text, exact brand styling, ZERO external libs
+      // =====================================================================
+      function drawRoundRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function wrapCanvasText(ctx, text, maxWidth) {
+        const str = String(text || '');
+        if (!str) return [];
+        const words = str.split(/\s+/);
+        const lines = [];
+        let line = '';
+        for (let i = 0; i < words.length; i++) {
+          const word = words[i];
+          const test = line ? line + ' ' + word : word;
+          if (ctx.measureText(test).width <= maxWidth) {
+            line = test;
+          } else {
+            if (line) lines.push(line);
+            if (ctx.measureText(word).width <= maxWidth) {
+              line = word;
+            } else {
+              // Break overly long token (e.g. IBAN) character by character
+              let part = '';
+              for (let c = 0; c < word.length; c++) {
+                const ch = word[c];
+                if (ctx.measureText(part + ch).width <= maxWidth) {
+                  part += ch;
+                } else {
+                  if (part) lines.push(part);
+                  part = ch;
+                }
+              }
+              line = part;
+            }
+          }
+        }
+        if (line) lines.push(line);
+        return lines;
+      }
+
+      function canvasToJpegBytes(canvas, quality) {
+        const dataUrl = canvas.toDataURL('image/jpeg', quality || 0.9);
+        const base64 = dataUrl.split(',')[1];
+        const bin = atob(base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      function buildPdfFromJpegs(pages) {
+        const encoder = new TextEncoder();
+        const chunks = [];
+        let offset = 0;
+
+        function pushStr(str) {
+          const bytes = encoder.encode(str);
+          chunks.push(bytes);
+          offset += bytes.length;
+        }
+        function pushBytes(bytes) {
+          chunks.push(bytes);
+          offset += bytes.length;
+        }
+
+        const offsets = [0];
+        pushStr('%PDF-1.4\n');
+        pushBytes(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+        const pageObjNums = pages.map((_, i) => 3 + i * 3);
+
+        offsets[1] = offset;
+        pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+        offsets[2] = offset;
+        pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageObjNums.map((n) => n + ' 0 R').join(' ')}] /Count ${pages.length} >>\nendobj\n`);
+
+        pages.forEach((p, i) => {
+          const pageObj = 3 + i * 3;
+          const imgObj = 4 + i * 3;
+          const contObj = 5 + i * 3;
+          const wPt = p.widthPt.toFixed(2);
+          const hPt = p.heightPt.toFixed(2);
+
+          offsets[pageObj] = offset;
+          pushStr(
+            `${pageObj} 0 obj\n` +
+            `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wPt} ${hPt}] ` +
+            `/Resources << /XObject << /Im0 ${imgObj} 0 R >> >> /Contents ${contObj} 0 R >>\n` +
+            `endobj\n`
+          );
+
+          offsets[imgObj] = offset;
+          pushStr(
+            `${imgObj} 0 obj\n` +
+            `<< /Type /XObject /Subtype /Image /Width ${p.widthPx} /Height ${p.heightPx} ` +
+            `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpegBytes.length} >>\n` +
+            `stream\n`
+          );
+          pushBytes(p.jpegBytes);
+          pushStr('\nendstream\nendobj\n');
+
+          const content = `q\n${wPt} 0 0 ${hPt} 0 0 cm\n/Im0 Do\nQ\n`;
+          offsets[contObj] = offset;
+          pushStr(
+            `${contObj} 0 obj\n` +
+            `<< /Length ${content.length} >>\n` +
+            `stream\n${content}endstream\nendobj\n`
+          );
+        });
+
+        const xrefOffset = offset;
+        const totalObjects = offsets.length;
+        pushStr(`xref\n0 ${totalObjects}\n`);
+        pushStr('0000000000 65535 f \n');
+        for (let i = 1; i < totalObjects; i++) {
+          pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+        }
+        pushStr(
+          `trailer\n<< /Size ${totalObjects} /Root 1 0 R >>\n` +
+          `startxref\n${xrefOffset}\n%%EOF\n`
+        );
+
+        return new Blob(chunks, { type: 'application/pdf' });
+      }
+
+      function generateOfferPdf() {
+        const calc = calculate();
+        const W = 1240; // A4 @ 150 DPI
+        const H = 1754;
+        const M = 80;
+        const CW = W - M * 2;
+        const MAX_Y = H - M;
+        const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+
+        const canvases = [];
+        let canvas = null;
+        let ctx = null;
+        let y = M;
+
+        function newPage(isContinuation) {
+          canvas = document.createElement('canvas');
+          canvas.width = W;
+          canvas.height = H;
+          ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, W, H);
+          canvases.push(canvas);
+          y = M;
+
+          if (isContinuation) {
+            ctx.textBaseline = 'top';
+            ctx.font = `700 22px ${FONT}`;
+            ctx.fillStyle = '#71717a';
+            ctx.textAlign = 'left';
+            ctx.fillText('TN • Νεκτάριος Τομπούδης', M, y);
+            ctx.textAlign = 'right';
+            ctx.fillText(getTodayFormatted(), W - M, y);
+            y += 38;
+            ctx.fillStyle = '#e4e4e7';
+            ctx.fillRect(M, y, CW, 2);
+            y += 28;
+          }
+        }
+
+        function drawHeader() {
+          // Dark rounded logo box
+          drawRoundRect(ctx, M, y, 92, 92, 20);
+          ctx.fillStyle = '#18181b';
+          ctx.fill();
+
+          ctx.fillStyle = '#f97316';
+          ctx.font = `800 40px ${FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('TN', M + 46, y + 48);
+
+          // Brand details
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = '#18181b';
+          ctx.font = `800 34px ${FONT}`;
+          ctx.fillText('TN • Νεκτάριος Τομπούδης', M + 114, y + 4);
+
+          ctx.fillStyle = '#52525b';
+          ctx.font = `400 21px ${FONT}`;
+          ctx.fillText('Άγιος Χριστόφορος Παγγαίου, Καβάλα', M + 114, y + 48);
+          ctx.fillText('6939403195 | electricalchief@gmail.com', M + 114, y + 76);
+
+          // Right meta
+          const modeHeading = calc.isModeA ? 'ΠΡΟΣΦΟΡΑ / ΧΡΕΩΣΗ ΕΡΓΟΥ' : 'ΚΟΣΤΟΛΟΓΗΣΗ ΕΡΓΟΥ';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#ea580c';
+          ctx.font = `800 20px ${FONT}`;
+          ctx.fillText(modeHeading, W - M, y + 18);
+
+          ctx.fillStyle = '#3f3f46';
+          ctx.font = `600 24px ${FONT}`;
+          ctx.fillText(getTodayFormatted(), W - M, y + 48);
+
+          y += 126;
+          ctx.fillStyle = '#18181b';
+          ctx.fillRect(M, y, CW, 4);
+          y += 34;
+        }
+
+        newPage(false);
+        drawHeader();
+
+        // Client block
+        const clientText = (state.clientName || '').trim();
+        if (clientText) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          const prefix = 'Πελάτης / Έργο: ';
+          ctx.font = `700 25px ${FONT}`;
+          const prefixW = ctx.measureText(prefix).width;
+          ctx.fillStyle = '#18181b';
+          ctx.fillText(prefix, M, y);
+
+          ctx.font = `400 25px ${FONT}`;
+          ctx.fillStyle = '#3f3f46';
+          const clientLines = wrapCanvasText(ctx, clientText, CW - prefixW);
+          if (clientLines.length > 0) {
+            ctx.fillText(clientLines[0], M + prefixW, y);
+            y += 36;
+            for (let i = 1; i < clientLines.length; i++) {
+              ctx.fillText(clientLines[i], M, y);
+              y += 34;
+            }
+          } else {
+            y += 36;
+          }
+          y += 10;
+        }
+
+        // Optional work type block
+        const workTypeText = (state.workType || '').trim();
+        if (workTypeText) {
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          const wtPrefix = 'Είδος εργασίας: ';
+          ctx.font = `700 25px ${FONT}`;
+          const wtPrefixW = ctx.measureText(wtPrefix).width;
+          ctx.fillStyle = '#18181b';
+          ctx.fillText(wtPrefix, M, y);
+
+          ctx.font = `400 25px ${FONT}`;
+          ctx.fillStyle = '#3f3f46';
+          const wtLines = wrapCanvasText(ctx, workTypeText, CW - wtPrefixW);
+          if (wtLines.length > 0) {
+            ctx.fillText(wtLines[0], M + wtPrefixW, y);
+            y += 36;
+            for (let i = 1; i < wtLines.length; i++) {
+              ctx.fillText(wtLines[i], M, y);
+              y += 34;
+            }
+          } else {
+            y += 36;
+          }
+          y += 16;
+        } else if (clientText) {
+          y += 6;
+        }
+
+        // Materials block
+        const validItems = state.materials
+          .map((m) => ({
+            name: (m.name || '').trim(),
+            displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
+          }))
+          .filter((m) => m.name || m.displayValue > 0);
+
+        if (validItems.length > 0) {
+          const padX = 28;
+          const padY = 24;
+          const innerW = CW - padX * 2;
+
+          if (state.showMaterialPrices) {
+            const measuredRows = validItems.map((m) => {
+              const priceStr = fmtEuro(m.displayValue);
+              ctx.font = `700 23px ${FONT}`;
+              const priceW = ctx.measureText(priceStr).width + 28;
+              ctx.font = `400 23px ${FONT}`;
+              const nameLines = wrapCanvasText(ctx, m.name || 'Υλικό', innerW - priceW);
+              const rowH = Math.max(1, nameLines.length) * 32 + 18;
+              return { nameLines, priceStr, rowH };
+            });
+
+            let idx = 0;
+            let firstChunk = true;
+            while (idx < measuredRows.length) {
+              const titleH = 34;
+              let availableH = MAX_Y - y - padY * 2 - titleH - 32;
+              if (availableH < measuredRows[idx].rowH) {
+                newPage(true);
+                availableH = MAX_Y - y - padY * 2 - titleH - 32;
+              }
+              let chunkH = 0;
+              let endIdx = idx;
+              while (endIdx < measuredRows.length && (chunkH + measuredRows[endIdx].rowH <= availableH || endIdx === idx)) {
+                chunkH += measuredRows[endIdx].rowH;
+                endIdx++;
+              }
+
+              const boxH = padY * 2 + titleH + chunkH;
+              drawRoundRect(ctx, M, y, CW, boxH, 16);
+              ctx.fillStyle = '#fafafa';
+              ctx.fill();
+              ctx.strokeStyle = '#e4e4e7';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              let ry = y + padY;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'top';
+              ctx.fillStyle = '#71717a';
+              ctx.font = `800 19px ${FONT}`;
+              ctx.fillText(firstChunk ? 'ΠΕΡΙΓΡΑΦΗ ΥΛΙΚΩΝ' : 'ΠΕΡΙΓΡΑΦΗ ΥΛΙΚΩΝ - ΣΥΝΕΧΕΙΑ', M + padX, ry);
+              ry += titleH;
+
+              for (let k = idx; k < endIdx; k++) {
+                const row = measuredRows[k];
+                const rowTop = ry + 9;
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#27272a';
+                ctx.font = `400 23px ${FONT}`;
+                row.nameLines.forEach((ln, li) => {
+                  ctx.fillText(ln, M + padX, rowTop + li * 32);
+                });
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#18181b';
+                ctx.font = `700 23px ${FONT}`;
+                ctx.fillText(row.priceStr, W - M - padX, rowTop);
+
+                ry += row.rowH;
+                if (k < endIdx - 1) {
+                  ctx.fillStyle = '#e4e4e7';
+                  ctx.fillRect(M + padX, ry - 1, innerW, 1.5);
+                }
+              }
+
+              y += boxH + 30;
+              idx = endIdx;
+              firstChunk = false;
+            }
+          } else {
+            const namesText = validItems.map((m) => m.name).filter(Boolean).join(', ');
+            if (namesText) {
+              ctx.font = `400 23px ${FONT}`;
+              const textLines = wrapCanvasText(ctx, namesText, innerW);
+              let li = 0;
+              let firstChunk = true;
+              while (li < textLines.length) {
+                const titleH = 34;
+                let availableLines = Math.floor((MAX_Y - y - padY * 2 - titleH - 32) / 34);
+                if (availableLines < 1) {
+                  newPage(true);
+                  availableLines = Math.floor((MAX_Y - y - padY * 2 - titleH - 32) / 34);
+                }
+                const slice = textLines.slice(li, li + Math.max(1, availableLines));
+                const boxH = padY * 2 + titleH + slice.length * 34;
+                drawRoundRect(ctx, M, y, CW, boxH, 16);
+                ctx.fillStyle = '#fafafa';
+                ctx.fill();
+                ctx.strokeStyle = '#e4e4e7';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'top';
+                ctx.fillStyle = '#71717a';
+                ctx.font = `800 19px ${FONT}`;
+                ctx.fillText(firstChunk ? 'ΠΕΡΙΓΡΑΦΗ ΥΛΙΚΩΝ' : 'ΠΕΡΙΓΡΑΦΗ ΥΛΙΚΩΝ - ΣΥΝΕΧΕΙΑ', M + padX, y + padY);
+
+                ctx.fillStyle = '#27272a';
+                ctx.font = `400 23px ${FONT}`;
+                slice.forEach((ln, si) => {
+                  ctx.fillText(ln, M + padX, y + padY + titleH + si * 34);
+                });
+
+                y += boxH + 30;
+                li += slice.length;
+                firstChunk = false;
+              }
+            }
+          }
+        }
+
+        // Totals rows
+        const rows = [];
+        if (calc.isModeA) {
+          rows.push({ label: 'Συνολική αξία υλικών', value: fmtEuro(calc.materialsNetWithMarkup), accent: false });
+          rows.push({ label: 'Εργασία', value: fmtEuro(calc.workBeforeDiscount), accent: false });
+          if (state.discountOn) {
+            rows.push({ label: 'Έκπτωση', value: '-' + fmtEuro(calc.discountAmount), accent: true });
+          }
+          rows.push({ label: 'ΦΠΑ', value: fmtEuro(calc.vatAmount), accent: false });
+        } else {
+          rows.push({ label: 'Υλικά', value: fmtEuro(calc.materialsGrossWithMarkup), accent: false });
+          rows.push({ label: 'Σύνολο εργασιών', value: fmtEuro(calc.workBeforeDiscount), accent: false });
+          if (state.discountOn) {
+            rows.push({ label: 'Έκπτωση', value: '-' + fmtEuro(calc.discountAmount), accent: true });
+          }
+        }
+
+        ctx.font = `600 23px ${FONT}`;
+        const payLines = wrapCanvasText(ctx, getPaymentNote(), CW);
+        const tableAndFooterH = 54 + rows.length * 64 + 86 + 38 + payLines.length * 32 + 56;
+        if (y + tableAndFooterH > MAX_Y) {
+          newPage(true);
+        }
+
+        // Table header
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#71717a';
+        ctx.font = `800 19px ${FONT}`;
+        ctx.textAlign = 'left';
+        ctx.fillText('ΠΕΡΙΓΡΑΦΗ', M, y);
+        ctx.textAlign = 'right';
+        ctx.fillText('ΠΟΣΟ', W - M, y);
+        y += 32;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(M, y, CW, 4);
+        y += 4;
+
+        // Body rows
+        rows.forEach((r) => {
+          const rowMid = y + 32;
+          ctx.textBaseline = 'middle';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#27272a';
+          ctx.font = `500 26px ${FONT}`;
+          ctx.fillText(r.label, M, rowMid);
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = r.accent ? '#ea580c' : '#18181b';
+          ctx.font = `700 26px ${FONT}`;
+          ctx.fillText(r.value, W - M, rowMid);
+
+          y += 64;
+          ctx.fillStyle = '#e4e4e7';
+          ctx.fillRect(M, y - 2, CW, 2);
+        });
+
+        // Total row
+        y += 40;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#18181b';
+        ctx.font = `800 34px ${FONT}`;
+        ctx.fillText('Τελικό Σύνολο', M, y);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#ea580c';
+        ctx.font = `800 42px ${FONT}`;
+        ctx.fillText(fmtEuro(calc.finalTotal), W - M, y);
+        y += 58;
+
+        // Footer
+        ctx.fillStyle = '#e4e4e7';
+        ctx.fillRect(M, y, CW, 2);
+        y += 28;
+
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#27272a';
+        ctx.font = `600 23px ${FONT}`;
+        payLines.forEach((ln) => {
+          ctx.fillText(ln, M, y);
+          y += 32;
+        });
+
+        y += 18;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#3f3f46';
+        ctx.font = `700 23px ${FONT}`;
+        ctx.fillText('Ευχαριστούμε για τη συνεργασία!', W / 2, y);
+
+        const pages = canvases.map((c) => ({
+          jpegBytes: canvasToJpegBytes(c, 0.9),
+          widthPx: W,
+          heightPx: H,
+          widthPt: 595.28,
+          heightPt: 841.89,
+        }));
+
+        const blob = buildPdfFromJpegs(pages);
+        const dateSlug = getTodayFormatted().replace(/\//g, '-');
+        const filename = `Kostologisi_Ergasiwn_TN_${dateSlug}.pdf`;
+        return { blob, filename };
+      }
+
+      function downloadPdfBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      function buildMailtoHref() {
+        const subject = `Κοστολόγηση Εργασιών - TN Νεκτάριος Τομπούδης - ${getTodayFormatted()}`;
+        const body = buildSummaryText();
+        return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      }
+
+      async function sharePdf() {
+        let pdfResult;
+        try {
+          pdfResult = generateOfferPdf();
+        } catch (err) {
+          showToast('Σφάλμα δημιουργίας PDF');
+          return;
+        }
+
+        const { blob, filename } = pdfResult;
+        let file = null;
+        try {
+          file = new File([blob], filename, { type: 'application/pdf' });
+        } catch (err) {
+          file = null;
+        }
+
+        if (file && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: 'Κοστολόγηση Εργασιών • TN Νεκτάριος Τομπούδης',
+            });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+
+        try {
+          downloadPdfBlob(blob, filename);
+          if (!window.isSecureContext) {
+            showToast('Το PDF αποθηκεύτηκε στις Λήψεις. Για απευθείας αποστολή σε Viber/Mail χρειάζεται HTTPS.');
+          } else {
+            showToast('Το PDF αποθηκεύτηκε στις Λήψεις για επισύναψη.');
+          }
+        } catch (err) {
+          showToast('Άνοιξε το αρχείο από Chrome ή ανέβασέ το σε HTTPS.');
+        }
+      }
+
+      function renderMaterials() {
+        const container = document.getElementById('materialsContainer');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const onlyOne = state.materials.length <= 1;
+        state.materials.forEach((item, index) => {
+          const row = document.createElement('div');
+          row.className = 'mat-row';
+          const displayVal = item.value === '' || item.value == null ? '' : String(item.value);
+          row.innerHTML = `
+            <input
+              type="text"
+              enterkeyhint="next"
+              autocomplete="off"
+              data-role="mat-name"
+              data-id="${item.id}"
+              value="${escapeHtml(item.name)}"
+              placeholder="Περιγραφή υλικού ${index + 1}"
+              class="mat-name-input"
+            />
+            <div class="mat-controls">
+              <div class="mat-val-wrap">
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  enterkeyhint="done"
+                  autocomplete="off"
+                  data-role="mat-value"
+                  data-id="${item.id}"
+                  value="${escapeHtml(displayVal)}"
+                  placeholder="0,00"
+                  class="mat-val-input tabular-nums"
+                />
+                <span class="mat-euro">€</span>
+              </div>
+              <button
+                type="button"
+                data-role="mat-remove"
+                data-id="${item.id}"
+                title="Διαγραφή υλικού"
+                aria-label="Διαγραφή υλικού"
+                class="btn-remove"
+                ${onlyOne ? 'disabled' : ''}
+              >
+                <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          `;
+          container.appendChild(row);
+        });
+      }
+
+      function addMaterialRow() {
+        const nextId = Date.now() + Math.floor(Math.random() * 10000);
+        state.materials.push({ id: nextId, name: '', value: '' });
+        saveState();
+        renderMaterials();
+        render();
+        const newInput = document.querySelector(`input[data-role="mat-name"][data-id="${nextId}"]`);
+        if (newInput) {
+          newInput.focus({ preventScroll: false });
+        }
+      }
+
+      function syncChips() {
+        const hVal = Math.max(0, parseDecimal(state.hours));
+        const tVal = Math.max(0, parseDecimal(state.travelHours));
+        const selectedWorkType = (state.workType || '').trim();
+        document.querySelectorAll('button[data-chip-target="hours"]').forEach((btn) => {
+          btn.classList.toggle('active', Math.abs(parseDecimal(btn.dataset.chipVal) - hVal) < 0.001);
+        });
+        document.querySelectorAll('button[data-chip-target="travelHours"]').forEach((btn) => {
+          btn.classList.toggle('active', Math.abs(parseDecimal(btn.dataset.chipVal) - tVal) < 0.001);
+        });
+        document.querySelectorAll('button[data-work-type]').forEach((btn) => {
+          const isActive = btn.dataset.workType === selectedWorkType;
+          btn.classList.toggle('active', isActive);
+          btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+      }
+
+      function syncFormControls() {
+        document.getElementById('todayDateLabel').textContent = getTodayFormatted();
+        document.getElementById('clientName').value = state.clientName || '';
+        document.getElementById('inputHours').value = formatInputNum(parseDecimal(state.hours));
+        document.getElementById('inputTravelHours').value = formatInputNum(parseDecimal(state.travelHours));
+
+        document.getElementById('toggleHelper').checked = !!state.helperOn;
+        document.getElementById('toggleAfterHours').checked = !!state.afterHoursOn;
+        document.getElementById('toggleBonus').checked = !!state.bonusOn;
+        document.getElementById('toggleDiscount').checked = !!state.discountOn;
+        document.getElementById('toggleShowMatPrices').checked = !!state.showMaterialPrices;
+        document.getElementById('toggleShowMatPricesModal').checked = !!state.showMaterialPrices;
+
+        document.getElementById('hintMarkup').textContent = `Εμφανίζει τιμή αγοράς × (1 + ${fmtPct(settings.markup)}) ανά υλικό`;
+        document.getElementById('hintHourly').textContent = `Ωρομίσθιο: ${fmtEuro(settings.hourlyRate)}/ώρα • Έξτρα 1ης ώρας: ${fmtEuro(settings.extraFirstHour)} (με >0 ώρες)`;
+        document.getElementById('hintTravel').textContent = `Χρέωση μετάβασης: ${fmtEuro(settings.travelRate)}/ώρα`;
+        document.getElementById('hintHelper').textContent = `Χρέωση βοηθού: ${fmtEuro(settings.helperRate)}/ώρα`;
+        document.getElementById('labelAfterHours').textContent = `Εκτός ωραρίου (+${fmtPct(settings.afterHoursRate)})`;
+        document.getElementById('hintAfterHours').textContent = `Προσθετική προσαύξηση ${fmtPct(settings.afterHoursRate)} στο ώρες × ωρομίσθιο`;
+        document.getElementById('labelBonus').textContent = `Bonus εξυπηρέτησης (+${fmtPct(settings.bonusRate)})`;
+        document.getElementById('hintBonus').textContent = `Προσθετική προσαύξηση ${fmtPct(settings.bonusRate)} στο ώρες × ωρομίσθιο`;
+        document.getElementById('labelDiscount').textContent = `Έκπτωση (-${fmtPct(settings.discountRate)})`;
+        document.getElementById('hintDiscount').textContent = `Έκπτωση ${fmtPct(settings.discountRate)} επί του συνόλου εργασίας μετά τις προσαυξήσεις`;
+
+        const isModeB = state.mode === 'B';
+        if (isModeB && state.paymentMethod !== 'cash') {
+          state.paymentMethod = 'cash';
+          saveState();
+        }
+        const method = state.paymentMethod || 'cash';
+        document.querySelectorAll('input[name="paymentMethod"]').forEach((radio) => {
+          const isRestricted = isModeB && radio.value !== 'cash';
+          radio.disabled = isRestricted;
+          radio.checked = radio.value === method;
+        });
+
+        document.getElementById('labelPaymentCard').classList.toggle('disabled', isModeB);
+        document.getElementById('labelPaymentBank').classList.toggle('disabled', isModeB);
+        document.getElementById('paymentModeBNote').classList.toggle('hidden', !isModeB);
+
+        document.getElementById('paymentIbanDisplay').textContent = (settings.iban || DEFAULT_SETTINGS.iban).trim();
+        document.getElementById('paymentIbanBox').classList.toggle('hidden', method !== 'bank');
+
+        document.getElementById('modeBtnA').classList.toggle('active', state.mode === 'A');
+        document.getElementById('modeBtnB').classList.toggle('active', state.mode === 'B');
+        syncChips();
+      }
+
+      function summaryRow(label, value, isAccent) {
+        return `
+          <div class="summary-row">
+            <span class="summary-row-label">${label}</span>
+            <span class="summary-row-value tabular-nums${isAccent ? ' accent' : ''}">${value}</span>
+          </div>
+        `;
+      }
+
+      function render() {
+        const calc = calculate();
+
+        document.getElementById('materialsInputSum').textContent = fmtEuro(calc.materialsInputGross);
+        document.getElementById('summaryModeLabel').textContent = calc.isModeA
+          ? 'Α) Τιμή έργου με ΦΠΑ'
+          : 'Β) Τιμή χωρίς ΦΠΑ';
+
+        // Mobile sticky bottom bar
+        document.getElementById('mbbPrice').textContent = fmtEuro(calc.finalTotal);
+        document.getElementById('mbbModePill').textContent = calc.isModeA ? 'με ΦΠΑ' : 'χωρίς ΦΠΑ';
+
+        let summaryHtml = '';
+        if (calc.isModeA) {
+          summaryHtml += summaryRow('Συνολική αξία υλικών', fmtEuro(calc.materialsNetWithMarkup), false);
+          summaryHtml += summaryRow('Εργασία', fmtEuro(calc.workBeforeDiscount), false);
+          if (state.discountOn) {
+            summaryHtml += summaryRow('Έκπτωση', '-' + fmtEuro(calc.discountAmount), true);
+          }
+          summaryHtml += summaryRow('ΦΠΑ', fmtEuro(calc.vatAmount), false);
+        } else {
+          summaryHtml += summaryRow('Υλικά', fmtEuro(calc.materialsGrossWithMarkup), false);
+          summaryHtml += summaryRow('Σύνολο εργασιών', fmtEuro(calc.workBeforeDiscount), false);
+          if (state.discountOn) {
+            summaryHtml += summaryRow('Έκπτωση', '-' + fmtEuro(calc.discountAmount), true);
+          }
+        }
+        summaryHtml += `
+          <div class="summary-total-row">
+            <span class="summary-total-label">Τελικό Σύνολο</span>
+            <span class="summary-total-value tabular-nums">${fmtEuro(calc.finalTotal)}</span>
+          </div>
+        `;
+
+        const summaryWorkTypeEl = document.getElementById('summaryWorkType');
+        const workTypeVal = (state.workType || '').trim();
+        if (summaryWorkTypeEl) {
+          summaryWorkTypeEl.textContent = workTypeVal ? `Είδος εργασίας: ${workTypeVal}` : '';
+          summaryWorkTypeEl.classList.toggle('hidden', !workTypeVal);
+        }
+
+        document.getElementById('liveSummaryLines').innerHTML = summaryHtml;
+        document.getElementById('livePaymentNote').textContent = getPaymentNote();
+
+        // Internal non-printable analysis panel
+        document.getElementById('infoMatVat').textContent = fmtEuro(calc.materialsVatIncluded);
+        document.getElementById('infoWorkVat').textContent = fmtEuro(calc.workVatInfo);
+        document.getElementById('infoTotalVat').textContent = fmtEuro(calc.totalVatInfo);
+        document.getElementById('infoMatProfit').textContent = fmtEuro(calc.materialsProfit);
+        document.getElementById('infoWorkBeforeDiscount').textContent = `Εργασία προ έκπτωσης: ${fmtEuro(calc.workBeforeDiscount)}`;
+        document.getElementById('infoSurcharges').textContent = `Προσαυξήσεις: ${fmtEuro(calc.afterHoursAmount + calc.bonusAmount)}`;
+
+        // Keep active chips synced while typing
+        syncChips();
+
+        // Update native mailto links live (reliable on Android Chrome & WebView)
+        const mailtoHref = buildMailtoHref();
+        const emailLink = document.getElementById('btnEmailSummary');
+        const mbbEmailLink = document.getElementById('mbbBtnEmail');
+        if (emailLink) emailLink.setAttribute('href', mailtoHref);
+        if (mbbEmailLink) mbbEmailLink.setAttribute('href', mailtoHref);
+
+        // Update both print preview modal & print-only sheet
+        const sheetHtml = buildInvoiceSheetHtml(calc);
+        document.getElementById('modalSheetContent').innerHTML = sheetHtml;
+        document.getElementById('printOnlySheet').innerHTML = sheetHtml;
+      }
+
+      // Modals + body scroll lock
+      function updateBodyScrollLock() {
+        const anyOpen =
+          document.getElementById('settingsModal').classList.contains('open') ||
+          document.getElementById('printModal').classList.contains('open') ||
+          document.getElementById('copyModal').classList.contains('open');
+        document.body.classList.toggle('modal-open', anyOpen);
+      }
+
+      function openSettingsModal() {
+        document.getElementById('setHourlyRate').value = formatInputNum(settings.hourlyRate);
+        document.getElementById('setExtraFirstHour').value = formatInputNum(settings.extraFirstHour);
+        document.getElementById('setTravelRate').value = formatInputNum(settings.travelRate);
+        document.getElementById('setHelperRate').value = formatInputNum(settings.helperRate);
+        document.getElementById('setMarkup').value = formatInputNum(Math.round(settings.markup * 1000) / 10);
+        document.getElementById('setAfterHoursRate').value = formatInputNum(Math.round(settings.afterHoursRate * 1000) / 10);
+        document.getElementById('setBonusRate').value = formatInputNum(Math.round(settings.bonusRate * 1000) / 10);
+        document.getElementById('setVatRate').value = formatInputNum(Math.round(settings.vatRate * 1000) / 10);
+        document.getElementById('setDiscountRate').value = formatInputNum(Math.round(settings.discountRate * 1000) / 10);
+        document.getElementById('setIban').value = settings.iban || DEFAULT_SETTINGS.iban;
+        document.getElementById('settingsModal').classList.add('open');
+        updateBodyScrollLock();
+      }
+
+      function closeSettingsModal() {
+        document.getElementById('settingsModal').classList.remove('open');
+        updateBodyScrollLock();
+      }
+
+      function openPrintModal() {
+        syncFormControls();
+        render();
+        document.getElementById('printModal').classList.add('open');
+        updateBodyScrollLock();
+      }
+
+      function closePrintModal() {
+        document.getElementById('printModal').classList.remove('open');
+        updateBodyScrollLock();
+      }
+
+      function resetNewJob() {
+        const hasData =
+          (state.clientName || '').trim() !== '' ||
+          (state.workType || '').trim() !== '' ||
+          parseDecimal(state.hours) > 0 ||
+          parseDecimal(state.travelHours) > 0 ||
+          state.helperOn ||
+          state.afterHoursOn ||
+          state.bonusOn ||
+          state.discountOn ||
+          state.materials.some((m) => (m.name || '').trim() !== '' || parseDecimal(m.value) > 0);
+
+        if (hasData && !window.confirm('Καθαρισμός τρέχουσας εργασίας και έναρξη νέας;')) {
+          return;
+        }
+        const currentMode = state.mode;
+        state = cloneObj(DEFAULT_STATE);
+        state.mode = currentMode;
+        saveState();
+        renderMaterials();
+        syncFormControls();
+        render();
+        showToast('Έτοιμο για νέα εργασία');
+      }
+
+      function bindEvents() {
+        // New Job / Reset
+        document.getElementById('btnNewJob').addEventListener('click', resetNewJob);
+
+        // Mode A / B switch
+        document.getElementById('modeBtnA').addEventListener('click', () => {
+          state.mode = 'A';
+          saveState();
+          syncFormControls();
+          render();
+        });
+        document.getElementById('modeBtnB').addEventListener('click', () => {
+          state.mode = 'B';
+          if (state.paymentMethod !== 'cash') {
+            state.paymentMethod = 'cash';
+          }
+          saveState();
+          syncFormControls();
+          render();
+        });
+
+        // Client name
+        document.getElementById('clientName').addEventListener('input', (e) => {
+          state.clientName = e.target.value;
+          saveState();
+          render();
+        });
+
+        // Optional work type chips (tap active chip again to clear)
+        document.querySelectorAll('button[data-work-type]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const val = btn.dataset.workType || '';
+            state.workType = state.workType === val ? '' : val;
+            saveState();
+            syncChips();
+            render();
+          });
+        });
+
+        // Hours & Travel direct input (supports comma & dot)
+        const inputHours = document.getElementById('inputHours');
+        inputHours.addEventListener('input', (e) => {
+          state.hours = Math.max(0, parseDecimal(e.target.value));
+          saveState();
+          render();
+        });
+        inputHours.addEventListener('blur', () => {
+          inputHours.value = formatInputNum(parseDecimal(state.hours));
+        });
+
+        const inputTravel = document.getElementById('inputTravelHours');
+        inputTravel.addEventListener('input', (e) => {
+          state.travelHours = Math.max(0, parseDecimal(e.target.value));
+          saveState();
+          render();
+        });
+        inputTravel.addEventListener('blur', () => {
+          inputTravel.value = formatInputNum(parseDecimal(state.travelHours));
+        });
+
+        // Stepper - / + buttons
+        document.querySelectorAll('button[data-step-target]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const target = btn.dataset.stepTarget;
+            const delta = parseDecimal(btn.dataset.stepDelta);
+            const next = Math.max(0, Math.round((parseDecimal(state[target]) + delta) * 100) / 100);
+            state[target] = next;
+            saveState();
+            if (target === 'hours') {
+              inputHours.value = formatInputNum(next);
+            } else {
+              inputTravel.value = formatInputNum(next);
+            }
+            render();
+          });
+        });
+
+        // Quick preset chips
+        document.querySelectorAll('button[data-chip-target]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const target = btn.dataset.chipTarget;
+            const val = Math.max(0, parseDecimal(btn.dataset.chipVal));
+            state[target] = val;
+            saveState();
+            if (target === 'hours') {
+              inputHours.value = formatInputNum(val);
+            } else {
+              inputTravel.value = formatInputNum(val);
+            }
+            render();
+          });
+        });
+
+        // Toggles
+        document.getElementById('toggleHelper').addEventListener('change', (e) => {
+          state.helperOn = e.target.checked;
+          saveState();
+          render();
+        });
+        document.getElementById('toggleAfterHours').addEventListener('change', (e) => {
+          state.afterHoursOn = e.target.checked;
+          saveState();
+          render();
+        });
+        document.getElementById('toggleBonus').addEventListener('change', (e) => {
+          state.bonusOn = e.target.checked;
+          saveState();
+          render();
+        });
+        document.getElementById('toggleDiscount').addEventListener('change', (e) => {
+          state.discountOn = e.target.checked;
+          saveState();
+          render();
+        });
+
+        // Synced Show Material Prices toggles
+        const handleShowMatPrices = (e) => {
+          state.showMaterialPrices = e.target.checked;
+          saveState();
+          syncFormControls();
+          render();
+        };
+        document.getElementById('toggleShowMatPrices').addEventListener('change', handleShowMatPrices);
+        document.getElementById('toggleShowMatPricesModal').addEventListener('change', handleShowMatPrices);
+
+        // Payment Method radios
+        document.querySelectorAll('input[name="paymentMethod"]').forEach((radio) => {
+          radio.addEventListener('change', (e) => {
+            if (e.target.disabled) return;
+            if (e.target.checked) {
+              state.paymentMethod = state.mode === 'B' ? 'cash' : e.target.value;
+              saveState();
+              syncFormControls();
+              render();
+            }
+          });
+        });
+
+        // Add Material buttons (top & bottom)
+        document.getElementById('btnAddMaterial').addEventListener('click', addMaterialRow);
+        document.getElementById('btnAddMaterialBottom').addEventListener('click', addMaterialRow);
+
+        // Materials delegation
+        const materialsContainer = document.getElementById('materialsContainer');
+        materialsContainer.addEventListener('input', (e) => {
+          const target = e.target;
+          const id = Number(target.dataset.id);
+          const item = state.materials.find((m) => m.id === id);
+          if (!item) return;
+          if (target.dataset.role === 'mat-name') {
+            item.name = target.value;
+          } else if (target.dataset.role === 'mat-value') {
+            item.value = target.value;
+          }
+          saveState();
+          render();
+        });
+        materialsContainer.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-role="mat-remove"]');
+          if (!btn || state.materials.length <= 1) return;
+          const id = Number(btn.dataset.id);
+          state.materials = state.materials.filter((m) => m.id !== id);
+          saveState();
+          renderMaterials();
+          render();
+        });
+
+        // Copy, Email & Share PDF
+        document.getElementById('btnCopySummary').addEventListener('click', copySummary);
+        document.getElementById('btnCloseCopy').addEventListener('click', closeCopyModal);
+        document.getElementById('copyModal').addEventListener('click', (e) => {
+          if (e.target.id === 'copyModal') closeCopyModal();
+        });
+        document.getElementById('btnSelectAllCopy').addEventListener('click', () => {
+          const area = document.getElementById('copyFallbackArea');
+          area.focus({ preventScroll: true });
+          area.select();
+          area.setSelectionRange(0, area.value.length);
+        });
+        document.getElementById('btnRetryCopy').addEventListener('click', () => {
+          const area = document.getElementById('copyFallbackArea');
+          area.focus({ preventScroll: true });
+          area.select();
+          area.setSelectionRange(0, area.value.length);
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+          showToast(ok ? 'Αντιγράφηκε!' : 'Κράτα πατημένο στο κείμενο → Αντιγραφή');
+        });
+        document.getElementById('btnEmailSummary').addEventListener('click', () => {
+          showToast('Για επισύναψη PDF πατήστε Αποστολή PDF');
+        });
+        document.getElementById('mbbBtnEmail').addEventListener('click', () => {
+          showToast('Για επισύναψη PDF πατήστε PDF');
+        });
+        document.getElementById('btnShareSummary').addEventListener('click', sharePdf);
+        document.getElementById('mbbBtnShare').addEventListener('click', sharePdf);
+        document.getElementById('btnModalSharePdf').addEventListener('click', sharePdf);
+
+        // Mobile bottom bar jump to summary
+        document.getElementById('mbbJumpSummary').addEventListener('click', () => {
+          const el = document.getElementById('summaryCard');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+
+        // Settings modal
+        document.getElementById('btnOpenSettings').addEventListener('click', openSettingsModal);
+        document.getElementById('btnCloseSettings').addEventListener('click', closeSettingsModal);
+        document.getElementById('btnCancelSettings').addEventListener('click', closeSettingsModal);
+        document.getElementById('settingsModal').addEventListener('click', (e) => {
+          if (e.target.id === 'settingsModal') closeSettingsModal();
+        });
+
+        document.getElementById('settingsForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          settings.hourlyRate = Math.max(0, parseDecimal(document.getElementById('setHourlyRate').value));
+          settings.extraFirstHour = Math.max(0, parseDecimal(document.getElementById('setExtraFirstHour').value));
+          settings.travelRate = Math.max(0, parseDecimal(document.getElementById('setTravelRate').value));
+          settings.helperRate = Math.max(0, parseDecimal(document.getElementById('setHelperRate').value));
+          settings.markup = Math.max(0, parseDecimal(document.getElementById('setMarkup').value)) / 100;
+          settings.afterHoursRate = Math.max(0, parseDecimal(document.getElementById('setAfterHoursRate').value)) / 100;
+          settings.bonusRate = Math.max(0, parseDecimal(document.getElementById('setBonusRate').value)) / 100;
+          settings.vatRate = Math.max(0, parseDecimal(document.getElementById('setVatRate').value)) / 100;
+          settings.discountRate = Math.max(0, parseDecimal(document.getElementById('setDiscountRate').value)) / 100;
+          settings.iban = (document.getElementById('setIban').value || '').trim() || DEFAULT_SETTINGS.iban;
+          saveSettings();
+          syncFormControls();
+          render();
+          closeSettingsModal();
+          showToast('Οι ρυθμίσεις αποθηκεύτηκαν');
+        });
+
+        document.getElementById('btnResetSettings').addEventListener('click', () => {
+          if (!window.confirm('Επαναφορά όλων των ρυθμίσεων στις προεπιλογές;')) return;
+          settings = cloneObj(DEFAULT_SETTINGS);
+          saveSettings();
+          openSettingsModal();
+          syncFormControls();
+          render();
+          showToast('Επαναφορά στις προεπιλογές');
+        });
+
+        // Print modal
+        document.getElementById('btnHeaderPrint').addEventListener('click', openPrintModal);
+        document.getElementById('btnCardPrint').addEventListener('click', openPrintModal);
+        document.getElementById('btnClosePrint').addEventListener('click', closePrintModal);
+        document.getElementById('printModal').addEventListener('click', (e) => {
+          if (e.target.id === 'printModal') closePrintModal();
+        });
+        document.getElementById('btnDoPrint').addEventListener('click', () => {
+          render();
+          window.print();
+        });
+
+        // Escape key closes modals
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeSettingsModal();
+            closePrintModal();
+            closeCopyModal();
+          }
+        });
+      }
+
+      // Structured quote export payload (ready for TN Suite Phase 1 / Vision Board 2027)
+      function getQuotePayload() {
+        const calc = calculate();
+        const now = new Date();
+        const isoDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const validMaterials = state.materials
+          .map((m) => {
+            const purchaseGross = Math.max(0, parseDecimal(m.value));
+            return {
+              name: (m.name || '').trim(),
+              purchaseGross: Number(purchaseGross.toFixed(2)),
+              saleGrossWithMarkup: Number((purchaseGross * (1 + settings.markup)).toFixed(2)),
+            };
+          })
+          .filter((m) => m.name || m.purchaseGross > 0);
+
+        return {
+          schema: 'tn-timologio-quote-v1',
+          appVersion: APP_VERSION,
+          appVersionDate: APP_VERSION_DATE,
+          createdAt: now.toISOString(),
+          date: isoDate,
+          mode: state.mode,
+          clientName: (state.clientName || '').trim(),
+          workType: (state.workType || '').trim(),
+          hours: calc.hours,
+          travelHours: calc.travelHours,
+          helperOn: !!state.helperOn,
+          afterHoursOn: !!state.afterHoursOn,
+          bonusOn: !!state.bonusOn,
+          discountOn: !!state.discountOn,
+          paymentMethod: state.paymentMethod || 'cash',
+          materials: validMaterials,
+          totals: {
+            materialsInputGross: Number(calc.materialsInputGross.toFixed(2)),
+            materialsNetWithMarkup: Number(calc.materialsNetWithMarkup.toFixed(2)),
+            materialsGrossWithMarkup: Number(calc.materialsGrossWithMarkup.toFixed(2)),
+            materialsProfit: Number(calc.materialsProfit.toFixed(2)),
+            workBeforeDiscount: Number(calc.workBeforeDiscount.toFixed(2)),
+            discountAmount: Number(calc.discountAmount.toFixed(2)),
+            workNet: Number(calc.workNet.toFixed(2)),
+            vatAmount: Number(calc.vatAmount.toFixed(2)),
+            finalTotal: Number(calc.finalTotal.toFixed(2)),
+          },
+        };
+      }
+      window.tnTimologioExportQuote = getQuotePayload;
+
+      // Initialize app
+      const versionText = `Έκδοση ${APP_VERSION} • ${APP_VERSION_DATE}`;
+      const footerVersionEl = document.getElementById('appVersionFooter');
+      const settingsVersionEl = document.getElementById('settingsVersionLabel');
+      if (footerVersionEl) footerVersionEl.textContent = versionText;
+      if (settingsVersionEl) settingsVersionEl.textContent = versionText;
+      renderMaterials();
+      syncFormControls();
+      bindEvents();
+      render();
+    })();
+  </script>
+  <!-- TN Suite Bridge (Non-intrusive floating bar for Vision Board, Cloud Sync & Suite Hub) -->
+  <script src="../shared/tn-sync.js"></script>
+  <div id="tnSuiteMiniBar" class="no-print" style="position:fixed; bottom:12px; left:12px; z-index:999; display:flex; gap:6px; flex-wrap:wrap; background:rgba(15,23,42,0.92); padding:6px 9px; border-radius:999px; box-shadow:0 6px 20px rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.14);">
+    <a href="../index.html" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,0.1);">🏠 TN Suite</a>
+    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.1</span>
+    <button type="button" id="tnTimologioCloudBtn" style="border:none; cursor:pointer; color:#f8fafc; font-size:12px; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(59,130,246,0.35);">☁️ Sync</button>
+    <button type="button" id="tnSendQuoteBtn" style="border:none; cursor:pointer; color:#0f172a; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:#f59e0b;">⚡ Αποστολή στο Vision Board</button>
+  </div>
+  <script>
+    (function () {
+      var cloudBtn = document.getElementById('tnTimologioCloudBtn');
+      if (cloudBtn && window.TNSync && typeof window.TNSync.mountCloudButton === 'function') {
+        window.TNSync.mountCloudButton(cloudBtn, {
+          appKey: 'mytimologio',
+          onSynced: function (res, silent) {
+            if (!silent && res && res.merged && res.merged.pulledRemote) {
+              location.reload();
+            }
+          }
+        });
+      }
+      var btn = document.getElementById('tnSendQuoteBtn');
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        if (!window.TNSync || typeof window.tnTimologioExportQuote !== 'function') {
+          alert('Το TN Suite Sync δεν είναι διαθέσιμο.');
+          return;
+        }
+        var res = window.TNSync.sendMyTimologioQuote(window.tnTimologioExportQuote());
+        if (res.ok && res.sentToVb) {
+          btn.textContent = '✓ Εστάλη (' + res.amount.toFixed(2) + ' €)';
+          setTimeout(function () { btn.textContent = '⚡ Αποστολή στο Vision Board'; }, 2800);
+        } else if (res.ok) {
+          alert(res.amount > 0 ? 'Αυτή η εκτίμηση έχει ήδη σταλεί στο Vision Board.' : 'Συμπληρώστε πρώτα ποσό/εργασία για αποστολή.');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
