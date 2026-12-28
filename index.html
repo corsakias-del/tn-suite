@@ -161,7 +161,7 @@
         <div>
           <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             TN Web Suite
-            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v1.3 • 28/12/2026</span>
+            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v1.4 • 28/12/2026</span>
           </h1>
           <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
         </div>
@@ -178,7 +178,7 @@
         <div>
           <div class="app-head">
             <div class="app-ico">📒</div>
-            <span class="app-tag amber">Οικοδομή • v2.5</span>
+            <span class="app-tag amber">Οικοδομή • v2.6</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Ημερολόγιο Έργου</h3>
           <p class="app-desc">Εργασίες, βοηθοί, υλικά, παραγγελίες, πρίζες-διακόπτες, σχέδια, ΥΔΕ Portfolio &amp; Geek Info.</p>
@@ -292,7 +292,7 @@
     </section>
 
       <footer class="footer">
-      TN Web Suite <strong>v1.3</strong> (28/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+      TN Web Suite <strong>v1.4</strong> (28/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
     </footer>
   </div>
 
@@ -357,9 +357,17 @@
         return `✓ Vision Board → Ημερολόγιο: +${res.importedPayments} πληρωμές & +${res.createdProjects} ανοιχτά έργα (${summaryParts.join(' · ')})`;
       }
 
-      document.getElementById('btn-bridge-vb-to-imer').addEventListener('click', () => {
+      document.getElementById('btn-bridge-vb-to-imer').addEventListener('click', async () => {
+        const msg = document.getElementById('bridge-msg');
+        if (TS.getCurrentUser && TS.getCurrentUser()) {
+          msg.textContent = '⏳ Ανάγνωση τελευταίων δεδομένων Vision Board από Cloud...';
+          await TS.pullVisionBoardFromCloud();
+        }
         const res = TS.syncVisionBoardToImerologio({ createMissingOpenProjects: true });
-        document.getElementById('bridge-msg').textContent = formatVbToImerResult(res);
+        msg.textContent = formatVbToImerResult(res);
+        if (res.ok && TS.getCurrentUser && TS.getCurrentUser()) {
+          await TS.syncAppDoc('imerologio');
+        }
         refreshKpis();
       });
 
@@ -448,10 +456,19 @@
         const msg = document.getElementById('fb-msg');
         msg.textContent = '⏳ 2-Way Merge με Firestore (cashflowv2026)...';
         const res = await TS.syncAllCloud();
-        const okAll = Object.values(res).every((r) => r && r.ok);
-        msg.textContent = okAll
-          ? '✓ Ολοκληρώθηκε το 2-Way Cloud Sync (Ημερολόγιο, Αποθήκη & Outbox)!'
-          : '⚠️ ' + (Object.values(res).find((r) => r && !r.ok)?.message || 'Σφάλμα sync');
+        const coreOk = ['imerologio', 'apothiki', 'mytimologio', 'outbox'].every((k) => res[k] && res[k].ok);
+        if (coreOk) {
+          const imer = readKey(TS.STORAGE_KEYS.imerologio);
+          const vb = readKey(TS.STORAGE_KEYS.visionBoard);
+          const ap = readKey(TS.STORAGE_KEYS.apothiki);
+          const pCnt = (imer && imer.projects) ? imer.projects.length : 0;
+          const vbCnt = (vb && vb.payments) ? vb.payments.length : 0;
+          const apCnt = (ap && ap.items) ? ap.items.length : 0;
+          msg.textContent = `✓ Cloud Sync OK! (Ημερολόγιο: ${pCnt} έργα · Vision Board: ${vbCnt} εισπράξεις · Αποθήκη: ${apCnt} είδη)`;
+        } else {
+          const firstErr = Object.values(res).find((r) => r && !r.ok);
+          msg.textContent = '⚠️ ' + ((firstErr && firstErr.message) || 'Σφάλμα sync');
+        }
         refreshKpis();
       });
 
@@ -472,14 +489,33 @@
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = () => {
+        reader.onload = async () => {
+          const bkMsg = document.getElementById('bk-msg');
           try {
             const parsed = JSON.parse(reader.result);
             TS.restoreMasterBackup(parsed, 'merge');
-            document.getElementById('bk-msg').textContent = '✓ Έγινε έξυπνη συγχώνευση (Merge) του Master Backup!';
+            // Auto-pull Vision Board & match payments + push to Cloud immediately if signed in
+            let extra = '';
+            if (TS.getCurrentUser && TS.getCurrentUser()) {
+              bkMsg.textContent = '⏳ Εισαγωγή OK — γίνεται αυτόματο Cloud Sync & ταίριασμα Vision Board...';
+              await TS.pullVisionBoardFromCloud();
+              const vbRes = TS.syncVisionBoardToImerologio({ createMissingOpenProjects: true });
+              const cloudRes = await TS.syncAllCloud();
+              const okCloud = cloudRes.imerologio && cloudRes.imerologio.ok;
+              extra = okCloud
+                ? ` • ☁️ Ανέβηκαν στο Cloud!${vbRes && vbRes.ok && vbRes.importedPayments > 0 ? ` (+${vbRes.importedPayments} πληρωμές VB)` : ''}`
+                : ` • ⚠️ Cloud: ${(cloudRes.imerologio && cloudRes.imerologio.message) || 'σφάλμα'}`;
+            } else {
+              // Still match local Vision Board if present
+              const vbRes = TS.syncVisionBoardToImerologio({ createMissingOpenProjects: true });
+              if (vbRes && vbRes.ok && vbRes.importedPayments > 0) extra = ` (+${vbRes.importedPayments} πληρωμές VB)`;
+            }
+            const imer = readKey(TS.STORAGE_KEYS.imerologio);
+            const pCnt = (imer && imer.projects) ? imer.projects.length : 0;
+            bkMsg.textContent = `✓ Έγινε έξυπνη συγχώνευση (${pCnt} έργα στο Ημερολόγιο)!${extra}`;
             refreshKpis();
           } catch (err) {
-            document.getElementById('bk-msg').textContent = '⚠️ ' + (err.message || 'Μη έγκυρο JSON');
+            bkMsg.textContent = '⚠️ ' + (err.message || 'Μη έγκυρο JSON');
           }
         };
         reader.readAsText(file);

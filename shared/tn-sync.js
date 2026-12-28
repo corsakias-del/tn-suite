@@ -114,6 +114,32 @@ window.TNSync = (function () {
     return Array.from(map.values());
   }
 
+  function cleanForFirestore(obj) {
+    // Firestore rejects any field whose value is `undefined` — strip cleanly via JSON round-trip
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function isEmptySampleProject(p) {
+    if (!p) return false;
+    const name = String(p.name || '');
+    return name.startsWith('Δείγμα Έργου') &&
+      (p.materials || []).length === 0 &&
+      (p.transactions || []).length === 0 &&
+      Object.keys(p.diaryDays || {}).length === 0;
+  }
+
+  function isSameLogicalProject(vbProj, richProj) {
+    if (!vbProj || !richProj || vbProj.id === richProj.id) return false;
+    if (!String(vbProj.id || '').startsWith('prj_vb_')) return false;
+    if (String(richProj.id || '').startsWith('prj_vb_')) return false;
+    const a = normGr(`${vbProj.name || ''} ${vbProj.location || ''}`);
+    const b = normGr(`${richProj.name || ''} ${richProj.location || ''} ${richProj.employer || ''}`);
+    const stop = new Set(['ζωγραφοσ', 'εργο', 'νεα', 'εγκατασταση', 'ανακαινιση', 'υδε', '4']);
+    const tokens = a.split(' ').filter((t) => t.length >= 4 && !stop.has(t));
+    if (!tokens.length) return false;
+    return tokens.every((t) => b.includes(t));
+  }
+
   function mergeImerologioStates(localSt, remoteSt) {
     if (!localSt) return remoteSt;
     if (!remoteSt) return localSt;
@@ -132,12 +158,12 @@ window.TNSync = (function () {
       }
       const newer = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rp : lp;
       const mergedP = Object.assign({}, lp, rp, {
-        name: newer.name,
-        employer: newer.employer,
-        location: newer.location,
-        budget: newer.budget,
-        status: newer.status,
-        completedAt: newer.completedAt,
+        name: newer.name || lp.name || rp.name || '',
+        employer: newer.employer || lp.employer || rp.employer || '',
+        location: newer.location || lp.location || rp.location || '',
+        budget: newer.budget != null ? newer.budget : (lp.budget != null ? lp.budget : (rp.budget != null ? rp.budget : null)),
+        status: newer.status || lp.status || rp.status || 'active',
+        completedAt: newer.completedAt != null ? newer.completedAt : null,
         oneDriveFolderPath: newer.oneDriveFolderPath || lp.oneDriveFolderPath || rp.oneDriveFolderPath || '',
         diaryDays: Object.assign({}, lp.diaryDays || {}, rp.diaryDays || {}),
         materials: mergeArrayById(lp.materials, rp.materials, delSet),
@@ -147,13 +173,59 @@ window.TNSync = (function () {
         ydeRecords: mergeArrayById(lp.ydeRecords, rp.ydeRecords, delSet),
         transactions: mergeArrayById(lp.transactions, rp.transactions, delSet),
         subUnits: mergeArrayById(lp.subUnits, rp.subUnits, delSet),
+        socketSheets: (lp.socketSheets && lp.socketSheets.sheets && lp.socketSheets.sheets.length)
+          ? lp.socketSheets
+          : (rp.socketSheets || null),
         updatedAt: new Date(Math.max(toTs(lp.updatedAt), toTs(rp.updatedAt), Date.now())).toISOString()
       });
       projMap.set(rp.id, mergedP);
     });
 
+    let projects = Array.from(projMap.values());
+
+    // Absorb any temporary prj_vb_* auto-created duplicates into matching rich seeded/manual projects
+    const richProjects = projects.filter((p) => !String(p.id || '').startsWith('prj_vb_') && !isEmptySampleProject(p));
+    const absorbedIds = new Set();
+    projects.forEach((p) => {
+      if (!String(p.id || '').startsWith('prj_vb_')) return;
+      const match = richProjects.find((rp) => isSameLogicalProject(p, rp));
+      if (!match) return;
+      // Merge transactions from prj_vb_* into the rich project without duplicates
+      const existingTxs = Array.isArray(match.transactions) ? match.transactions : [];
+      (p.transactions || []).forEach((tx) => {
+        const dup = existingTxs.some((e) =>
+          e.id === tx.id ||
+          (tx.vbPaymentId && e.vbPaymentId === tx.vbPaymentId) ||
+          (e.kind === tx.kind && e.date === tx.date && Math.abs((Number(e.amount) || 0) - (Number(tx.amount) || 0)) < 0.01)
+        );
+        if (!dup) existingTxs.unshift(tx);
+      });
+      match.transactions = existingTxs;
+      if ((!match.budget || match.budget <= 0) && p.budget > 0) match.budget = p.budget;
+      match.updatedAt = new Date().toISOString();
+      absorbedIds.add(p.id);
+      delSet.add(p.id);
+    });
+    if (absorbedIds.size > 0) {
+      projects = projects.filter((p) => !absorbedIds.has(p.id));
+    }
+
+    // Drop untouched empty "Δείγμα Έργου" once real projects exist
+    const nonSample = projects.filter((p) => !isEmptySampleProject(p));
+    if (nonSample.length > 0 && nonSample.length < projects.length) {
+      projects.filter((p) => isEmptySampleProject(p)).forEach((p) => delSet.add(p.id));
+      projects = nonSample;
+    }
+
+    // Ensure activeProjectId points to a valid remaining project
+    let activeProjectId = localSt.activeProjectId || remoteSt.activeProjectId || '';
+    if (!projects.some((p) => p.id === activeProjectId)) {
+      activeProjectId = (projects[0] && projects[0].id) || '';
+    }
+
     return Object.assign({}, remoteSt, localSt, {
-      projects: Array.from(projMap.values()),
+      projects,
+      activeProjectId,
       helpers: mergeArrayById(localSt.helpers, remoteSt.helpers, delSet),
       workButtons: Array.from(new Set([...(localSt.workButtons || []), ...(remoteSt.workButtons || [])])),
       materialAliases: Object.assign({}, remoteSt.materialAliases || {}, localSt.materialAliases || {}),
@@ -708,14 +780,16 @@ window.TNSync = (function () {
     if (apps.imerologio) {
       const next = isReplace ? apps.imerologio : mergeImerologioStates(readJson(STORAGE_KEYS.imerologio, null), apps.imerologio);
       writeJson(STORAGE_KEYS.imerologio, next);
+      markDirty('imerologio');
     }
     if (apps.apothiki) {
       const next = isReplace ? apps.apothiki : mergeApothikiStates(readJson(STORAGE_KEYS.apothiki, null), apps.apothiki);
       writeJson(STORAGE_KEYS.apothiki, next);
+      markDirty('apothiki');
     }
-    if (apps.mytimologioState) writeJson(STORAGE_KEYS.mytimologioState, apps.mytimologioState);
+    if (apps.mytimologioState) { writeJson(STORAGE_KEYS.mytimologioState, apps.mytimologioState); markDirty('mytimologio'); }
     if (apps.mytimologioSettings) writeJson(STORAGE_KEYS.mytimologioSettings, apps.mytimologioSettings);
-    if (Array.isArray(apps.outbox)) writeJson(STORAGE_KEYS.outbox, apps.outbox);
+    if (Array.isArray(apps.outbox)) { writeJson(STORAGE_KEYS.outbox, apps.outbox); markDirty('outbox'); }
     return true;
   }
 
@@ -853,7 +927,7 @@ window.TNSync = (function () {
               itemsCount: slim.materialCatalog.items.length
             };
           }
-          await fbFns.setDoc(ref, Object.assign({}, slim, { _suiteSyncedAt: Date.now() }), { merge: true });
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })), { merge: true });
         }
       } else if (appKey === 'apothiki') {
         merged = mergeApothikiStates(localData, remoteData);
@@ -862,7 +936,7 @@ window.TNSync = (function () {
           const slim = Object.assign({}, merged);
           if (slim.catalog) slim.catalog = { sourceFile: slim.catalog.sourceFile || '', updatedAt: slim.catalog.updatedAt || '' };
           if (slim.settings) slim.settings = { hasGeminiKey: Boolean(slim.settings.geminiApiKey) }; // Never upload API key to cloud!
-          await fbFns.setDoc(ref, Object.assign({}, slim, { _suiteSyncedAt: Date.now() }), { merge: true });
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })), { merge: true });
         }
       } else if (appKey === 'mytimologio') {
         const localState = readJson(STORAGE_KEYS.mytimologioState, null);
@@ -878,31 +952,65 @@ window.TNSync = (function () {
         }
         merged = { state: nextState, settings: nextSettings, pulledRemote };
         if (nextState || nextSettings) {
-          await fbFns.setDoc(ref, {
+          await fbFns.setDoc(ref, cleanForFirestore({
             state: nextState || null,
             settings: nextSettings || null,
             _suiteSyncedAt: Date.now()
-          }, { merge: true });
+          }), { merge: true });
         }
       } else if (appKey === 'outbox') {
         const mergedList = mergeArrayById(localData || [], (remoteData && remoteData.items) || [], []);
         writeJson(storageKey, mergedList);
-        await fbFns.setDoc(ref, { items: mergedList, _suiteSyncedAt: Date.now() }, { merge: true });
+        await fbFns.setDoc(ref, cleanForFirestore({ items: mergedList, _suiteSyncedAt: Date.now() }), { merge: true });
       }
 
       const m = getMeta();
       if (m.dirty) delete m.dirty[appKey];
       if (!m.lastCloudSync) m.lastCloudSync = {};
       m.lastCloudSync[appKey] = new Date().toISOString();
+      if (m.lastError) delete m.lastError[appKey];
       saveMeta(m);
       return { ok: true, merged };
     } catch (err) {
-      return { ok: false, message: 'Σφάλμα Cloud Sync (' + appKey + '): ' + (err.message || err) };
+      const errMsg = 'Σφάλμα Cloud Sync (' + appKey + '): ' + (err.message || err);
+      const m = getMeta();
+      if (!m.lastError) m.lastError = {};
+      m.lastError[appKey] = errMsg;
+      saveMeta(m);
+      return { ok: false, message: errMsg };
+    }
+  }
+
+  async function pullVisionBoardFromCloud() {
+    const initRes = await initCloud();
+    if (!initRes.ok) return initRes;
+    if (!currentUser) return { ok: false, needsAuth: true, message: 'Απαιτείται σύνδεση Firebase.' };
+    try {
+      const ref = fbFns.doc(fbDb, 'cashflowUsers', currentUser.uid, 'state', DOC_IDS.visionBoard);
+      const snap = await fbFns.getDoc(ref);
+      if (!snap.exists()) return { ok: false, message: 'Δεν βρέθηκε ακόμη έγγραφο Vision Board στο Cloud.' };
+      const remote = snap.data() || {};
+      const local = readJson(STORAGE_KEYS.visionBoard, null) || {};
+      const delSet = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])]);
+      const merged = Object.assign({}, local, remote, {
+        payments: mergeArrayById(local.payments || [], remote.payments || [], delSet),
+        expenses: mergeArrayById(local.expenses || [], remote.expenses || [], delSet),
+        helper: mergeArrayById(local.helper || [], remote.helper || [], delSet),
+        materials: mergeArrayById(local.materials || [], remote.materials || [], delSet),
+        projectExtras: mergeArrayById(local.projectExtras || [], remote.projectExtras || [], delSet),
+        quickItems: mergeArrayById(local.quickItems || [], remote.quickItems || [], delSet),
+        deletedIds: Array.from(delSet)
+      });
+      writeJson(STORAGE_KEYS.visionBoard, merged);
+      return { ok: true, paymentsCount: (merged.payments || []).length, data: merged };
+    } catch (err) {
+      return { ok: false, message: 'Σφάλμα ανάγνωσης Vision Board Cloud: ' + (err.message || err) };
     }
   }
 
   async function syncAllCloud() {
     const results = {};
+    results.visionBoard = await pullVisionBoardFromCloud();
     for (const key of ['imerologio', 'apothiki', 'mytimologio', 'outbox']) {
       results[key] = await syncAppDoc(key);
       if (results[key].needsAuth || results[key].offline) break;
@@ -1061,15 +1169,25 @@ window.TNSync = (function () {
         btnEl.title = 'Cloud Sync (διαθέσιμο online μέσω HTTPS)';
         btnEl.style.opacity = '0.82';
       } else if (user) {
-        btnEl.innerHTML = '☁️ <span class="hide-xs">Sync OK</span>';
-        btnEl.title = 'Cloud Sync συνδεδεμένο (' + user.email + ') — κλικ για συγχρονισμό';
-        btnEl.style.opacity = '1';
         if (!autoPulledOnce && cfg.autoPull !== false && cfg.appKey) {
           autoPulledOnce = true;
+          btnEl.innerHTML = '⏳ <span class="hide-xs">Sync…</span>';
+          btnEl.title = 'Γίνεται 2-Way Sync με Firebase…';
           syncAppDoc(cfg.appKey).then((res) => {
-            if (res && res.ok && typeof cfg.onSynced === 'function') cfg.onSynced(res, true);
+            if (res && res.ok) {
+              btnEl.innerHTML = '☁️ <span class="hide-xs">Sync OK</span>';
+              btnEl.title = 'Cloud Sync OK (' + user.email + ') — κλικ για άμεσο sync';
+              if (typeof cfg.onSynced === 'function') cfg.onSynced(res, true);
+            } else {
+              btnEl.innerHTML = '⚠️ <span class="hide-xs">Sync Err</span>';
+              btnEl.title = (res && res.message) || 'Σφάλμα Cloud Sync — κλικ για λεπτομέρειες';
+            }
           });
+        } else {
+          btnEl.innerHTML = '☁️ <span class="hide-xs">Sync OK</span>';
+          btnEl.title = 'Cloud Sync συνδεδεμένο (' + user.email + ') — κλικ για συγχρονισμό';
         }
+        btnEl.style.opacity = '1';
       } else {
         btnEl.innerHTML = '☁️ <span class="hide-xs">Sync</span>';
         btnEl.title = 'Σύνδεση στο Cloud Sync (cashflowv2026)';
@@ -1112,6 +1230,7 @@ window.TNSync = (function () {
     signOut,
     onAuthChange,
     syncAppDoc,
+    pullVisionBoardFromCloud,
     syncAllCloud,
     openCloudModal,
     mountCloudButton,
