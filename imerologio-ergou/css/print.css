@@ -1,0 +1,227 @@
+/* =========================================================
+   Print Stylesheet — Clean A4 Reports in Greek
+   ========================================================= */
+
+@page {
+  size: A4 portrait;
+  margin: 14mm 14mm 16mm 14mm;
+}
+
+html, body {
+  background: #ffffff !important;
+  color: #000000 !important;
+  font-size: 11pt;
+}
+
+.no-print {
+  display: none !important;
+}
+
+.print-sheet {
+  display: block !important;
+  width: 100%;
+  color: #0f172a;
+}
+
+.print-header {
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.print-header h1 {
+  margin: 0 0 4px;
+  font-size: 17pt;
+}
+
+.print-header .print-meta {
+  font-size: 9.5pt;
+  color: #334155;
+}
+
+.print-badge {
+  font-size: 9pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  border: 1.5px solid #0f172a;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+
+.print-project-box {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px 16px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  margin-bottom: 16px;
+  font-size: 9.5pt;
+}
+
+.print-section {
+  margin-bottom: 18px;
+  page-break-inside: avoid;
+}
+
+.print-section h2 {
+  font-size: 12pt;
+  margin: 0 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+}
+
+.print-table th,
+.print-table td {
+  border: 1px solid #cbd5e1;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.print-table th {
+  background: #f1f5f9;
+  font-weight: 700;
+}
+
+.print-table td.num,
+.print-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.print-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.print-summary-grid.cols-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Compact 1-line-per-row tables for Materials, Movements & Transactions */
+.print-table-compact {
+  font-size: 8.1pt;
+  table-layout: fixed;
+}
+
+.print-table-compact th,
+.print-table-compact td {
+  padding: 3px 5px;
+  line-height: 1.25;
+}
+
+.print-table-compact .single-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.print-cat-header td {
+  background: #e2e8f0;
+  font-weight: 700;
+  font-size: 8.2pt;
+  color: #0f172a;
+  padding: 4px 6px;
+}
+
+.print-cat-subtotal td {
+  background: #f8fafc;
+  font-weight: 700;
+  font-size: 8pt;
+  color: #334155;
+}
+
+.print-section-breakable {
+  page-break-inside: auto;
+}
+
+.print-section-breakable tr {
+  page-break-inside: avoid;
+}
+
+.print-summary-box {
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.print-summary-box span {
+  display: block;
+  font-size: 8.5pt;
+  color: #475569;
+}
+
+.print-summary-box strong {
+  font-size: 12pt;
+}
+
+.print-footer {
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid #cbd5e1;
+  font-size: 8.5pt;
+  color: #64748b;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Compact 1-page A4 layout for Sockets & Switches measurement sheet */
+.print-sockets-compact {
+  font-size: 8.4pt;
+}
+
+.print-sockets-compact .print-header {
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.print-sockets-compact .print-header h1 {
+  font-size: 13.5pt;
+}
+
+.print-sockets-compact .print-project-box {
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  font-size: 8.4pt;
+}
+
+.print-sockets-compact .print-table {
+  font-size: 8.2pt;
+}
+
+.print-sockets-compact .print-table th,
+.print-sockets-compact .print-table td {
+  padding: 3px 6px;
+}
+
+.print-sockets-compact .print-group-row td {
+  background: #e2e8f0;
+  font-weight: 700;
+  font-size: 7.8pt;
+  letter-spacing: 0.03em;
+  padding: 2.5px 6px;
+}
+
+.print-sockets-compact .print-total-row td {
+  background: #f1f5f9;
+  font-weight: 700;
+}
+
+.print-sockets-compact .print-footer {
+  margin-top: 10px;
+  padding-top: 5px;
+  font-size: 7.8pt;
+}
