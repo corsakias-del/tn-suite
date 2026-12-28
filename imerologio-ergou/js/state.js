@@ -105,8 +105,66 @@ window.AppState = (function () {
       serviceIntervalKm: 15000,   // Περίοδος σέρβις (km)
       coffeesPerDay: 1,           // Καφέδες / ημέρα
       coffeePrice: 2.2,           // Τιμή καφέ €
+      includeMaterialsInExtreme: true, // Περίληψη κόστους υλικών καρτέλας στο Ακραίο Κέρδος
+      materialsPriceMode: 'net',  // 'net' | 'gross'
+      manualLightingCount: 0,     // Προαιρετικός χειροκίνητος αριθμός φωτιστικών (για σύγκριση)
       customExtras: []            // { id, label, amount, mode: 'per_day' | 'once' }
     };
+  }
+
+  function resolveMaterialCategory(m, catalogByCode, catalogByDesc) {
+    if (m && m.category && m.category.trim() && m.category !== 'Χειροκίνητο') {
+      return m.category.trim();
+    }
+    const code = ((m && m.catalogCode) || '').trim().toUpperCase();
+    if (code && catalogByCode && catalogByCode.has(code)) return catalogByCode.get(code);
+    const descNorm = ((m && m.description) || '').trim().toLowerCase();
+    if (descNorm && catalogByDesc && catalogByDesc.has(descNorm)) return catalogByDesc.get(descNorm);
+
+    if (/καλωδ|nym|nya|nyy|utp|coax|tv\b|h07|h05|ευκαμπ|μονοκλ|j-y\(st\)|liyy/.test(descNorm)) return '01. Καλώδια & Αγωγοί';
+    if (/σωλην|κουβιδ|σπιραλ|καναλ|καμπυλ|μουφ|στηριγμ|κολαρ|ταπ/.test(descNorm)) return '02. Σωλήνες & Κανάλια';
+    if (/κυτι|κουτι|πινακ|box|χωνευτ|διακλαδ|στεγαν/.test(descNorm)) return '03. Κυτία & Πίνακες';
+    if (/ασφαλ|ρελε|διαρρο|ραγο|μπαρ|mcb|rcd|rcbo|spd|αντικεραυν|διακοπτ.*φορτ|ενδεικτ/.test(descNorm)) return '04. Ραγοϋλικό & Προστασία';
+    if (/πριζ|διακοπτ|πλαισ|μηχανισμ|dimmer|μπουτον|αλε|κομιτατερ/.test(descNorm)) return '05. Πρίζες & Διακόπτες';
+    if (/φωτ|led|spot|σποτ|ταινι|λαμπ|τροφοδοτ|ντουι|απλικ|προβολ|exit/.test(descNorm)) return '06. Φωτισμός & LED';
+    if (/γειωσ|ηλεκτροδ|χαλκ|κλεμ|ακροδεκτ|σφιγκτ|θεμελιακ|wago/.test(descNorm)) return '07. Γείωση & Συνδετήρες';
+    return '08. Λοιπά Υλικά';
+  }
+
+  function computeMaterialsByCategory(project) {
+    const mats = (project && project.materials) || [];
+    const catalogByCode = new Map();
+    const catalogByDesc = new Map();
+    const catItems = (state && state.materialCatalog && state.materialCatalog.items) || [];
+    catItems.forEach((it) => {
+      if (!it || !it.category) return;
+      if (it.code) catalogByCode.set(String(it.code).trim().toUpperCase(), it.category.trim());
+      if (it.description) catalogByDesc.set(String(it.description).trim().toLowerCase(), it.category.trim());
+    });
+
+    const map = new Map();
+    mats.forEach((mat) => {
+      const q = Number(mat.qty) || 0;
+      const rn = q * (Number(mat.unitNetPrice) || 0);
+      const rg = q * (Number(mat.unitGrossPrice) || 0);
+      const cat = resolveMaterialCategory(mat, catalogByCode, catalogByDesc);
+      if (!map.has(cat)) map.set(cat, { category: cat, netTotal: 0, grossTotal: 0, itemCodes: new Set(), qtySum: 0 });
+      const entry = map.get(cat);
+      entry.netTotal += rn;
+      entry.grossTotal += rg;
+      entry.qtySum += q;
+      entry.itemCodes.add((mat.catalogCode || mat.description || '').trim().toLowerCase());
+    });
+    return Array.from(map.values())
+      .map((c) => ({
+        category: c.category,
+        netTotal: c.netTotal,
+        grossTotal: c.grossTotal,
+        itemCount: c.itemCodes.size,
+        qtySum: c.qtySum
+      }))
+      .filter((c) => c.netTotal > 0.005 || c.itemCount > 0)
+      .sort((a, b) => b.netTotal - a.netTotal);
   }
 
   function sanitizeFolderName(name) {
@@ -389,8 +447,29 @@ window.AppState = (function () {
       customExtrasCost += ex.mode === 'per_day' ? val * workDays : val;
     });
 
+    let materialsEdraNet = 0;
+    let materialsEmporosNet = 0;
+    let materialsTotalGross = 0;
+    (project.materials || []).forEach((mat) => {
+      const q = Number(mat.qty) || 0;
+      const net = q * (Number(mat.unitNetPrice) || 0);
+      const gross = q * (Number(mat.unitGrossPrice) || 0);
+      if (mat.origin === 'edra' || mat.origin === 'return_to_edra') materialsEdraNet += net;
+      else materialsEmporosNet += net;
+      materialsTotalGross += gross;
+    });
+    const materialsTotalNet = materialsEdraNet + materialsEmporosNet;
+    const includeMaterialsInExtreme = m.includeMaterialsInExtreme !== false;
+    const materialsPriceMode = m.materialsPriceMode === 'gross' ? 'gross' : 'net';
+    const materialsCostBase = materialsPriceMode === 'gross' ? materialsTotalGross : materialsTotalNet;
+    // Subtract materials cost from Extreme Profit WITHOUT double-counting manual expenseCategory='materials' transactions
+    const materialsCostForExtreme = includeMaterialsInExtreme
+      ? Math.max(0, materialsCostBase - (expenseByCategory.materials || 0))
+      : 0;
+    const materialsByCategory = computeMaterialsByCategory(project);
+
     const totalMicroscopeHiddenCost = commuteFuelCost + vehicleWearCost + coffeesCost + customExtrasCost;
-    const extremeNetProfit = netResult - totalMicroscopeHiddenCost;
+    const extremeNetProfit = netResult - materialsCostForExtreme - totalMicroscopeHiddenCost;
 
     // Extra Microscope Analytics (Driving time, Real hourly wage, Materials from Edra %, Coffee/Hidden index)
     const commuteMinutesOneWay = Number(m.commuteMinutesOneWay) || 0;
@@ -401,23 +480,12 @@ window.AppState = (function () {
     const totalHoursInvested = (workDays * workHoursPerDay) + totalDrivingHours;
     const realHourlyWage = totalHoursInvested > 0 ? extremeNetProfit / totalHoursInvested : 0;
 
-    let materialsEdraNet = 0;
-    let materialsEmporosNet = 0;
-    let materialsTotalGross = 0;
-    (project.materials || []).forEach((mat) => {
-      const q = Number(mat.qty) || 0;
-      const net = q * (Number(mat.unitNetPrice) || 0);
-      const gross = q * (Number(mat.unitGrossPrice) || 0);
-      if (mat.origin === 'edra') materialsEdraNet += net;
-      else materialsEmporosNet += net;
-      materialsTotalGross += gross;
-    });
-    const materialsTotalNet = materialsEdraNet + materialsEmporosNet;
     const revenueBase = totalIncome > 0 ? totalIncome : (budget && budget > 0 ? budget : 0);
     const materialsVsRevenuePct = revenueBase > 0 ? (materialsTotalNet / revenueBase) * 100 : 0;
     const edraVsRevenuePct = revenueBase > 0 ? (materialsEdraNet / revenueBase) * 100 : 0;
-    const hiddenVsProfitPct = netResult > 0 ? (totalMicroscopeHiddenCost / netResult) * 100 : 0;
-    const coffeesAndExtrasPct = netResult > 0 ? ((coffeesCost + customExtrasCost) / netResult) * 100 : 0;
+    const profitBeforeHidden = netResult - materialsCostForExtreme;
+    const hiddenVsProfitPct = profitBeforeHidden > 0 ? (totalMicroscopeHiddenCost / profitBeforeHidden) * 100 : 0;
+    const coffeesAndExtrasPct = profitBeforeHidden > 0 ? ((coffeesCost + customExtrasCost) / profitBeforeHidden) * 100 : 0;
 
     // Notes & observations counts
     const notesAll = project.notes || [];
@@ -492,6 +560,10 @@ window.AppState = (function () {
         materialsEmporosNet,
         materialsTotalNet,
         materialsTotalGross,
+        materialsCostForExtreme,
+        includeMaterialsInExtreme,
+        materialsPriceMode,
+        materialsByCategory,
         materialsVsRevenuePct,
         edraVsRevenuePct,
         hiddenVsProfitPct,
@@ -645,6 +717,8 @@ window.AppState = (function () {
     helperPayLabel,
     getProjectPendingCount,
     getProjectWorkDaysCount,
+    resolveMaterialCategory,
+    computeMaterialsByCategory,
     computeTxWithholding,
     computeProjectStats,
     init,

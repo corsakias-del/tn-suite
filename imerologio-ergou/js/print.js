@@ -749,6 +749,115 @@ window.AppPrint = (function () {
     `;
   }
 
+  function buildGeekSection(project, stats) {
+    const ms = stats.microscope;
+    const myDailyWage = stats.workDays > 0 ? ms.extremeNetProfit / stats.workDays : 0;
+    const swStats = (window.RenderMicroscope && typeof window.RenderMicroscope.computeSwitchLightingAnalytics === 'function')
+      ? window.RenderMicroscope.computeSwitchLightingAnalytics(project)
+      : null;
+
+    function renderPrintBarsTable(rows, col1Title, col2Title) {
+      if (!rows || !rows.length) return '<p style="font-size:8.5pt; color:#64748b;">Δεν υπάρχουν δεδομένα.</p>';
+      const maxVal = Math.max(...rows.map((r) => r.value || 0), 1);
+      return `
+        <table class="print-table print-table-compact">
+          <thead>
+            <tr>
+              <th style="width:42%;">${col1Title}</th>
+              <th style="width:36%;">Γράφημα</th>
+              <th class="num" style="width:22%;">${col2Title}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r) => {
+              const pct = Math.max(2, Math.round(((r.value || 0) / maxVal) * 100));
+              return `
+                <tr>
+                  <td class="single-line">${S.escapeHtml(r.label)}</td>
+                  <td>
+                    <div class="print-bar-track">
+                      <div class="print-bar-fill" style="width:${pct}%; background:${r.color || '#2563eb'};"></div>
+                    </div>
+                  </td>
+                  <td class="num single-line"><strong>${S.escapeHtml(r.displayValue)}</strong></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    const catList = ms.materialsByCategory || [];
+    const catTotalNet = catList.reduce((acc, c) => acc + c.netTotal, 0);
+    const catColors = ['#2563eb', '#f59e0b', '#10b981', '#7c3aed', '#e11d48', '#0891b2', '#ea580c', '#64748b'];
+    const catBarRows = catList.map((c, idx) => {
+      const pct = catTotalNet > 0 ? ((c.netTotal / catTotalNet) * 100).toFixed(1) : '0.0';
+      return {
+        label: `${c.category} (${c.itemCount} είδη)`,
+        value: c.netTotal,
+        displayValue: `${S.formatMoney(c.netTotal)} (${pct}%)`,
+        color: catColors[idx % catColors.length]
+      };
+    });
+
+    const finRows = [
+      { label: 'Συνολικά Έσοδα', value: stats.totalIncome, displayValue: S.formatMoney(stats.totalIncome), color: '#059669' },
+      { label: `Υλικά Έργου (${ms.includeMaterialsInExtreme ? (ms.materialsPriceMode === 'gross' ? 'Με ΦΠΑ' : 'Καθαρά') : 'Εξαιρούνται'})`, value: ms.materialsCostForExtreme, displayValue: S.formatMoney(ms.materialsCostForExtreme), color: '#0891b2' },
+      { label: 'Καταχωρημένα Έξοδα + Βοηθοί', value: stats.totalAllExpenses, displayValue: S.formatMoney(stats.totalAllExpenses), color: '#e11d48' },
+      { label: 'Κρυφά Έξοδα (km / φθορά / καφέδες)', value: ms.totalMicroscopeHiddenCost, displayValue: S.formatMoney(ms.totalMicroscopeHiddenCost), color: '#f59e0b' },
+      { label: 'Ακραίο Καθαρό Κέρδος', value: Math.max(0, ms.extremeNetProfit), displayValue: S.formatMoney(ms.extremeNetProfit), color: ms.extremeNetProfit >= 0 ? '#2563eb' : '#e11d48' }
+    ];
+
+    return `
+      <div class="print-section print-section-breakable">
+        <h2>🤓 Geek Info — Οικονομική &amp; Τεχνική Ακτινογραφία</h2>
+        <div class="print-summary-grid cols-4">
+          <div class="print-summary-box">
+            <span>Ακραίο Καθαρό Κέρδος</span>
+            <strong>${S.formatMoney(ms.extremeNetProfit)}</strong>
+            <span>Ημερομίσθιο: ${S.formatMoney(myDailyWage)}/ημ.</span>
+          </div>
+          <div class="print-summary-box">
+            <span>Πραγματικό Ωρομίσθιο</span>
+            <strong>${S.formatMoney(ms.realHourlyWage)}/ώρα</strong>
+            <span>${ms.totalHoursInvested.toFixed(1)} ώρες (με οδήγηση)</span>
+          </div>
+          <div class="print-summary-box">
+            <span>Μετακίνηση &amp; Φθορά</span>
+            <strong>${S.formatMoney(ms.commuteFuelCost + ms.vehicleWearCost)}</strong>
+            <span>${ms.totalRoundTripKm} km • ${ms.totalDrivingHours.toFixed(1)} ώρ. τιμόνι</span>
+          </div>
+          <div class="print-summary-box">
+            <span>Υλικά / Έσοδα &amp; Καφέδες</span>
+            <strong>${ms.materialsVsRevenuePct.toFixed(1)}%</strong>
+            <span>Καφέδες/κρυφά: ${S.formatMoney(ms.coffeesCost + ms.customExtrasCost)}</span>
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          ${renderPrintBarsTable(finRows, 'Οικονομική Σύγκριση (Έσοδα vs Κόστη)', 'Ποσό (€)')}
+        </div>
+      </div>
+
+      <div class="print-section print-section-breakable">
+        <h2>📦 Κατηγορίες Υλικών που Χρησιμοποιήθηκαν (${S.formatMoney(catTotalNet)} καθ.)</h2>
+        ${renderPrintBarsTable(catBarRows, 'Κατηγορία Υλικών', 'Καθαρή Αξία (%)')}
+      </div>
+
+      ${swStats ? `
+        <div class="print-section print-section-breakable">
+          <h2>🔌 Πρίζες, Διακόπτες &amp; Λοιπό Διακοπτικό Υλικό (${swStats.totalMechanisms} μηχανισμοί • ${swStats.framesCount} πλαίσια)</h2>
+          ${renderPrintBarsTable(swStats.switchgearBars, 'Ομάδα Διακοπτικού Υλικού', 'Ποσότητα')}
+        </div>
+
+        <div class="print-section print-section-breakable">
+          <h2>💡 Συγκριτικό: Διακόπτες vs Φωτιστικά ${swStats.switchesCount > 0 && swStats.totalLighting > 0 ? `(Αναλογία ${swStats.lightsPerSwitch.toFixed(2)} φωτιστικά/διακόπτη)` : ''}</h2>
+          ${renderPrintBarsTable(swStats.compareBars, 'Κατηγορία', 'Πλήθος')}
+        </div>
+      ` : ''}
+    `;
+  }
+
   function printReport(project, mode, opts) {
     const sheet = document.getElementById('print-sheet');
     if (!sheet || !project) return;
@@ -759,6 +868,8 @@ window.AppPrint = (function () {
       html = buildSocketsSheetReport(project, opts && opts.sheetId);
     } else if (mode === 'sockets_all') {
       html = buildSocketsAllReport(project);
+    } else if (mode === 'geek') {
+      html = buildHeader(project, 'Geek Info Έργου', true) + buildGeekSection(project, stats);
     } else if (mode === 'income') {
       html = buildHeader(project, 'Πληρωμές Εσόδων', true) + buildIncomeSection(project, stats);
     } else if (mode === 'transactions') {

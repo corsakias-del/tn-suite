@@ -461,9 +461,24 @@ window.TNSync = (function () {
           if (hits === projTokens.length) score += 85;
           else if (hits > 0) score += hits * 35;
         }
-        // If VB payment has no project field, match by exact client name when project name includes client
-        if (!normProj && normClient && normClient.length >= 4 && (pName.includes(normClient) || (pEmp && pEmp === normClient && pName === normClient))) {
-          score += 75;
+        // If VB payment has no project field, match by client name bidirectionally (e.g. short surname <-> full client name)
+        if (!normProj && normClient && normClient.length >= 4) {
+          if (pName.includes(normClient) || (pName.length >= 4 && normClient.includes(pName))) {
+            score += 80;
+          } else {
+            const clientTokens = normClient.split(' ').filter((t) => t.length >= 4);
+            const cHits = clientTokens.filter((t) => hay.includes(t)).length;
+            if (clientTokens.length > 0 && cHits === clientTokens.length) score += 80;
+            else if (cHits > 0) score += cHits * 42;
+          }
+        }
+        // Also allow matching combined client+project tokens when project names differ slightly
+        if (normProj && normClient) {
+          const comboTokens = normGr(`${normClient} ${normProj}`).split(' ').filter((t) => t.length >= 4 && !stopWords.has(t));
+          if (comboTokens.length >= 2) {
+            const cHits = comboTokens.filter((t) => hay.includes(t)).length;
+            if (cHits >= 2 && score < 75) score = Math.max(score, 75);
+          }
         }
         if (normClient && pEmp && (pEmp.includes(normClient) || normClient.includes(pEmp))) {
           score += 15;
@@ -524,14 +539,58 @@ window.TNSync = (function () {
         (pay.tnSyncRef && pay.tnSyncRef === `imer_tx:${targetProj.id}:${t.id}`) ||
         (t.kind === 'income' && t.date === pay.date && Math.abs((Number(t.amount) || 0) - (Number(pay.amount) || 0)) < 0.01)
       );
+      function ensureKnownMaterialsExpense(proj, p) {
+        const km = Number(p.knownMaterials) || 0;
+        if (!(km > 0)) return false;
+        // Skip if project already tracks detailed Excel materials in its Materials tab (prevent double-counting!)
+        if ((proj.materials || []).length > 0) return false;
+        const matTxId = `vb_mat_${p.id || (p.date + '_' + km)}`;
+        const already = (proj.transactions || []).some((t) =>
+          t.id === matTxId ||
+          (t.kind === 'expense' && t.expenseCategory === 'materials' && t.date === p.date && Math.abs((Number(t.amount) || 0) - km) < 0.01)
+        );
+        if (already) return false;
+        proj.transactions.unshift({
+          id: matTxId,
+          vbMaterialFromPaymentId: String(p.id || ''),
+          kind: 'expense',
+          date: p.date || new Date().toISOString().slice(0, 10),
+          amount: km,
+          vatIncluded: false,
+          vatRate: 24,
+          paymentStatus: null,
+          paymentMethod: null,
+          expenseCategory: 'materials',
+          subUnitId: '',
+          description: `Υλικά έργου${p.project ? ' — ' + p.project : ''} (από Vision Board)`,
+          source: 'vision_board',
+          syncStatus: 'synced',
+          visionBoardCompleted: true,
+          createdAt: new Date().toISOString()
+        });
+        proj.updatedAt = new Date().toISOString();
+        return true;
+      }
+
       if (existingTx) {
+        let updated = false;
         // Backfill withholding3 flag from Vision Board if missing on existing synced payment
         if (pay.withholding3 && !existingTx.withholding3) {
           existingTx.withholding3 = true;
-          targetProj.updatedAt = new Date().toISOString();
+          updated = true;
         }
+        if ((!targetProj.budget || targetProj.budget <= 0) && Number(pay.quoteTotal) > 0) {
+          targetProj.budget = Number(pay.quoteTotal);
+          updated = true;
+        }
+        if (ensureKnownMaterialsExpense(targetProj, pay)) {
+          importedPayments++;
+          matchedSummary[targetProj.name] = (matchedSummary[targetProj.name] || 0) + 1;
+          updated = true;
+        }
+        if (updated) targetProj.updatedAt = new Date().toISOString();
         skippedPayments++;
-        return false;
+        return updated;
       }
       const descParts = [];
       if (pay.project) descParts.push(pay.project);
@@ -556,6 +615,8 @@ window.TNSync = (function () {
         visionBoardCompleted: true,
         createdAt: new Date().toISOString()
       });
+
+      ensureKnownMaterialsExpense(targetProj, pay);
 
       if ((!targetProj.budget || targetProj.budget <= 0) && Number(pay.quoteTotal) > 0) {
         targetProj.budget = Number(pay.quoteTotal);
