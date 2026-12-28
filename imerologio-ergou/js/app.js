@@ -148,10 +148,11 @@ window.App = (function () {
   }
 
   function bindGlobalEvents() {
-    const st = S.get();
+    // Always fetch fresh S.get() inside every handler so Cloud Sync reloads never leave stale state references!
 
     // Project switcher
     document.getElementById('project-selector').addEventListener('change', (e) => {
+      const st = S.get();
       st.activeProjectId = e.target.value;
       st.activeTab = 'diary'; // Open selected project directly on Diary tab
       st.selectedDate = S.todayISO();
@@ -176,7 +177,7 @@ window.App = (function () {
 
     // Header Quick Amount button
     document.getElementById('btn-open-amount-header').addEventListener('click', () => {
-      window.AppModals.openAmountModal(st.selectedDate);
+      window.AppModals.openAmountModal(S.get().selectedDate);
     });
 
     // Settings / Helpers / Backup
@@ -186,14 +187,14 @@ window.App = (function () {
 
     // Clicking the Lamp jumps directly to Notes / Tasks tab
     document.getElementById('task-lamp-btn').addEventListener('click', () => {
-      st.activeTab = 'notes';
+      S.get().activeTab = 'notes';
       render();
     });
 
     // Navigation Tabs
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        st.activeTab = btn.getAttribute('data-tab');
+        S.get().activeTab = btn.getAttribute('data-tab');
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
@@ -220,7 +221,13 @@ window.App = (function () {
         window.TNSync.mountCloudButton(cloudBtn, {
           appKey: 'imerologio',
           onSynced: (_res, silent) => {
+            const prevTab = S.get() ? S.get().activeTab : 'diary';
+            const prevDate = S.get() ? S.get().selectedDate : S.todayISO();
             S.init();
+            if (S.get()) {
+              S.get().activeTab = prevTab || 'diary';
+              S.get().selectedDate = prevDate || S.todayISO();
+            }
             render();
             if (!silent) toast('☁️ Συγχρονισμός Ημερολογίου ολοκληρώθηκε!');
           }

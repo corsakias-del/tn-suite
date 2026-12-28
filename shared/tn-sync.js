@@ -483,7 +483,11 @@ window.TNSync = (function () {
       const g = groups[key];
       g.payments.push(pay);
       if (pay.kind === 'advance') g.hasAdvance = true;
-      if (pay.kind === 'final' && !normGr(pay.project || '').includes('υδε') && !normGr(pay.project || '').includes('εργοταξ')) {
+      const isSubPhaseFinal = /\([^)]+\)/.test(String(pay.project || '')) ||
+        normGr(pay.project || '').includes('υδε') ||
+        normGr(pay.project || '').includes('εργοταξ') ||
+        normGr(pay.project || '').includes('θεμελιωσ');
+      if (pay.kind === 'final' && !isSubPhaseFinal) {
         g.hasFinal = true;
       }
       if (Number(pay.quoteTotal) > g.maxQuote) g.maxQuote = Number(pay.quoteTotal);
