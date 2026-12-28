@@ -146,8 +146,10 @@ window.AppModals = (function () {
         delBtn.addEventListener('click', () => {
           if (!confirm(`Σίγουρα θέλετε να διαγράψετε το έργο «${existingProject.name}» και όλα τα δεδομένα του;`)) return;
           const st = S.get();
+          if (!Array.isArray(st.deletedIds)) st.deletedIds = [];
+          if (!st.deletedIds.includes(existingProject.id)) st.deletedIds.push(existingProject.id);
           st.projects = st.projects.filter((item) => item.id !== existingProject.id);
-          st.activeProjectId = st.projects[0].id;
+          st.activeProjectId = (st.projects[0] && st.projects[0].id) || '';
           S.persist();
           close();
           window.App.render();

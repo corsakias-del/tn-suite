@@ -210,6 +210,16 @@ window.TNSync = (function () {
       projects = projects.filter((p) => !absorbedIds.has(p.id));
     }
 
+    // Drop any previously auto-created non-project wallet/expense prj_vb_* entries
+    const nonProjCleanRe = /πορτοφολ|ταμειο|αναληψ|μεταφορ|επιστροφ.*φπα|εξοδ|προσωπικ|καρτα|κλεισιμο/;
+    projects = projects.filter((p) => {
+      if (String(p.id || '').startsWith('prj_vb_') && nonProjCleanRe.test(normGr(`${p.name || ''} ${p.location || ''}`))) {
+        delSet.add(p.id);
+        return false;
+      }
+      return true;
+    });
+
     // Drop untouched empty "Δείγμα Έργου" once real projects exist
     const nonSample = projects.filter((p) => !isEmptySampleProject(p));
     if (nonSample.length > 0 && nonSample.length < projects.length) {
@@ -468,20 +478,25 @@ window.TNSync = (function () {
     }
 
     // Group Vision Board payments by normalized group key to detect OPEN projects (have advance & no final)
+    const nonProjectRe = /πορτοφολ|ταμειο|αναληψ|μεταφορ|επιστροφ.*φπα|εξοδ|προσωπικ|καρτα|κλεισιμο/;
     const groups = {};
     vb.payments.forEach((pay) => {
       if (!pay || pay.kind === 'wage') return;
       const src = normGr(pay.source || '');
-      if (src.includes('βλαβη') || src.includes('ημερομισθ')) return;
+      if (src.includes('βλαβη') || src.includes('ημερομισθ') || src.includes('επιστροφ')) return;
       const baseProj = cleanVbProjectBaseName(pay.project || '');
       const client = String(pay.client || '').trim();
+      const combinedText = normGr(`${pay.source || ''} ${client} ${baseProj} ${pay.notes || ''}`);
+      if (nonProjectRe.test(combinedText)) return;
       const key = normGr(baseProj ? `${client}|${baseProj}` : `${client}|__noproj__`);
       if (!key || key === '|__noproj__') return;
+      const isProjectSource = src.includes('εγκαταστασ') || src.includes('ανακαινισ') || src.includes('συνεργασ') || src.includes('υπεργολαβ');
       if (!groups[key]) {
-        groups[key] = { client, baseProj, payments: [], hasAdvance: false, hasFinal: false, maxQuote: 0, minDate: '' };
+        groups[key] = { client, baseProj, payments: [], hasAdvance: false, hasFinal: false, isProjectSource: false, maxQuote: 0, minDate: '' };
       }
       const g = groups[key];
       g.payments.push(pay);
+      if (isProjectSource) g.isProjectSource = true;
       if (pay.kind === 'advance') g.hasAdvance = true;
       const isSubPhaseFinal = /\([^)]+\)/.test(String(pay.project || '')) ||
         normGr(pay.project || '').includes('υδε') ||
@@ -558,18 +573,21 @@ window.TNSync = (function () {
       const existingProj = findMatchingImerProject(samplePay);
       if (existingProj) {
         g.payments.forEach((pay) => attachPaymentToProject(existingProj, pay));
-      } else if (createMissingOpen && g.hasAdvance && !g.hasFinal) {
+      } else if (createMissingOpen && g.isProjectSource && g.hasAdvance && !g.hasFinal) {
         unmatchedOpenGroups.push(g);
       }
     });
 
     // Pass 2: Create missing OPEN projects from Vision Board (only unfinished projects with advance!)
+    const imerDelSet = new Set(imer.deletedIds || []);
     unmatchedOpenGroups.forEach((g) => {
       const projName = g.baseProj
         ? (g.client ? `${g.client} — ${g.baseProj}` : g.baseProj)
         : g.client;
+      const newProjId = 'prj_vb_' + normGr(projName).replace(/\s+/g, '_').slice(0, 32);
+      if (imerDelSet.has(newProjId)) return;
       const newProj = {
-        id: 'prj_vb_' + normGr(projName).replace(/\s+/g, '_').slice(0, 32),
+        id: newProjId,
         name: projName,
         employer: g.client || projName,
         location: g.baseProj || '',
