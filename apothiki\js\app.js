@@ -1,0 +1,1375 @@
+/* =========================================================
+   Αποθήκη Έδρας — Main UI Controller (Tabs, Modals, Print, CSV)
+   ========================================================= */
+
+window.ApothikiApp = (function () {
+  const S = window.ApothikiState;
+  const Xlsx = window.ApothikiXlsx;
+  const SStore = window.ApothikiStorage;
+  const Scanner = window.ApothikiScanner;
+
+  let stockSearch = '';
+  let stockCatFilter = 'all';
+  let stockStatusFilter = 'all'; // 'all' | 'low' | 'pos'
+  let ledgerTypeFilter = 'all';
+  let ledgerSearch = '';
+  let receiveDestination = 'warehouse'; // 'warehouse' | 'direct_project' | 'return_from_project'
+  let receiveProjectName = '';
+
+  function toast(msg) {
+    const c = document.getElementById('toast-container');
+    if (!c) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    c.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s';
+      setTimeout(() => el.remove(), 260);
+    }, 2900);
+  }
+
+  /* ---------------- Modal Helpers ---------------- */
+  function openModal(html, onMount) {
+    const root = document.getElementById('modal-root');
+    const dialog = document.getElementById('modal-dialog');
+    dialog.innerHTML = html;
+    root.hidden = false;
+    document.body.style.overflow = 'hidden';
+    dialog.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', closeModal));
+    if (typeof onMount === 'function') onMount(dialog);
+  }
+
+  function closeModal() {
+    const root = document.getElementById('modal-root');
+    const dialog = document.getElementById('modal-dialog');
+    root.hidden = true;
+    dialog.innerHTML = '';
+    document.body.style.overflow = '';
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.target === document.getElementById('modal-root')) closeModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    const root = document.getElementById('modal-root');
+    if (e.key === 'Escape' && root && !root.hidden) closeModal();
+  });
+
+  /* ---------------- Add / Movement Modal ---------------- */
+  function openAddMovementModal(prefillItem) {
+    const st = S.get();
+    const catalogItems = (st.catalog && st.catalog.items) || [];
+    let pickedCat = null;
+
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h2>${prefillItem ? '➕ Νέα Κίνηση Υλικού' : '➕ Προσθήκη Υλικού / Κίνησης Αποθήκης'}</h2>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">Γράψτε ελεύθερα ή επιλέξτε από τη Βάση Τιμών (${catalogItems.length} είδη)</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+      </div>
+
+      <form id="ap-add-form">
+        <div class="form-row">
+          <label class="form-label" for="ap-desc">Περιγραφή Υλικού ή Κωδικός *</label>
+          <input id="ap-desc" class="form-input" autocomplete="off" required value="${S.escapeHtml(prefillItem ? prefillItem.description : '')}" placeholder="π.χ. NYM 3x1.5, K028, πρίζα σούκο..." />
+          <div id="ap-sugg-box" class="sugg-list"></div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="form-label" for="ap-code">Κωδικός Εμπόρου (προαιρ.)</label>
+            <input id="ap-code" class="form-input" value="${S.escapeHtml(prefillItem ? prefillItem.code : '')}" placeholder="π.χ. K028" />
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="ap-cat">Κατηγορία</label>
+            <input id="ap-cat" class="form-input" value="${S.escapeHtml(prefillItem ? prefillItem.category : '')}" placeholder="π.χ. 01. Καλώδια &amp; Αγωγοί" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="form-label" for="ap-type">Τύπος Κίνησης *</label>
+            <select id="ap-type" class="form-select">
+              <option value="invoice_in">📥 Εισαγωγή από Τιμολόγιο (+)</option>
+              <option value="manual_in">➕ Χειροκίνητη Προσθήκη στην Έδρα (+)</option>
+              <option value="project_return_in">↩️ Επιστροφή από Έργο στην Αποθήκη (+)</option>
+              <option value="direct_to_project">🚚 Τιμολόγιο Απευθείας σε Έργο (+ &amp; άμεση αφαίρεση)</option>
+              <option value="manual_out">📤 Εξαγωγή Εκτός Έργου (−)</option>
+              <option value="project_edra_out">🏗️ Μεταφορά σε Έργο από Έδρα (−)</option>
+              <option value="mytimologio_out">🔧 Κατανάλωση Βλάβης / myTimologio (−)</option>
+              <option value="set_balance">⚖️ Ορισμός Ακριβούς Τελικού Υπολοίπου (=)</option>
+            </select>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 90px; gap:8px;">
+            <div class="form-row">
+              <label class="form-label" for="ap-qty">Ποσότητα *</label>
+              <input id="ap-qty" type="number" step="0.01" class="form-input" required placeholder="π.χ. 100" />
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ap-unit">Μ.Μ.</label>
+              <input id="ap-unit" class="form-input" value="${S.escapeHtml(prefillItem ? prefillItem.unit : 'ΤΕΜ')}" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="form-label" for="ap-price">Ενδεικτική Καθαρή Τιμή (€)</label>
+            <input id="ap-price" type="number" step="0.0001" min="0" class="form-input" value="${prefillItem && prefillItem.unitNetPrice ? prefillItem.unitNetPrice : ''}" placeholder="0.00" />
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="ap-date">Ημερομηνία</label>
+            <input id="ap-date" type="date" class="form-input" value="${S.todayISO()}" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="ap-note">Σημείωση / Τιμολόγιο / Έργο</label>
+          <input id="ap-note" class="form-input" placeholder="π.χ. Τιμ. #1245 Μυλωνάς / Αρχική καταγραφή" />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
+          <button type="submit" class="btn btn-primary">Αποθήκευση Κίνησης</button>
+        </div>
+      </form>
+    `, (dialog) => {
+      const descInp = dialog.querySelector('#ap-desc');
+      const codeInp = dialog.querySelector('#ap-code');
+      const catInp = dialog.querySelector('#ap-cat');
+      const unitInp = dialog.querySelector('#ap-unit');
+      const priceInp = dialog.querySelector('#ap-price');
+      const suggBox = dialog.querySelector('#ap-sugg-box');
+
+      descInp.addEventListener('input', () => {
+        const q = descInp.value.trim();
+        if (q.length < 2) { suggBox.innerHTML = ''; return; }
+        const hits = Xlsx.suggestCatalog(q, catalogItems, 5);
+        if (!hits.length) { suggBox.innerHTML = ''; return; }
+        suggBox.innerHTML = hits.map((it, idx) => `
+          <div class="sugg-item">
+            <div style="font-size:0.8rem;">
+              <strong>[${S.escapeHtml(it.code)}]</strong> ${S.escapeHtml(it.description)}
+              <div style="color:var(--ink-muted); font-size:0.74rem;">${S.escapeHtml(it.category || '')} • ${Number(it.netPrice || 0).toFixed(2)} €/${S.escapeHtml(it.unit)}</div>
+            </div>
+            <button type="button" class="btn btn-emerald btn-xs" data-pick-cat="${idx}">Επιλογή</button>
+          </div>
+        `).join('');
+        suggBox.querySelectorAll('[data-pick-cat]').forEach((b) => {
+          b.addEventListener('click', () => {
+            pickedCat = hits[Number(b.getAttribute('data-pick-cat'))];
+            descInp.value = pickedCat.description;
+            codeInp.value = pickedCat.code || '';
+            catInp.value = pickedCat.category || '';
+            unitInp.value = pickedCat.unit || 'ΤΕΜ';
+            priceInp.value = Number(pickedCat.netPrice || 0).toFixed(4);
+            suggBox.innerHTML = '';
+          });
+        });
+      });
+
+      dialog.querySelector('#ap-add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const desc = descInp.value.trim();
+        const code = codeInp.value.trim();
+        const cat = catInp.value.trim();
+        const type = dialog.querySelector('#ap-type').value;
+        const qty = Number(dialog.querySelector('#ap-qty').value);
+        const unit = unitInp.value.trim() || 'ΤΕΜ';
+        const price = Number(priceInp.value) || 0;
+        const date = dialog.querySelector('#ap-date').value || S.todayISO();
+        const note = dialog.querySelector('#ap-note').value.trim();
+
+        if (!desc || isNaN(qty)) return;
+
+        const item = S.findOrCreateItem({
+          code,
+          description: desc,
+          category: cat || (pickedCat && pickedCat.category) || '',
+          unit,
+          unitNetPrice: price
+        });
+
+        if (type === 'set_balance') {
+          S.setDirectBalance(item.id, qty, note || `Ορισμός υπολοίπου σε ${S.formatQty(qty)}`);
+        } else if (type === 'direct_to_project') {
+          S.receiveDirectToProject({
+            itemId: item.id,
+            qty,
+            date,
+            projectName: note || 'Έργο',
+            sourceApp: 'apothiki',
+            note: 'Απευθείας τιμολόγιο/παράδοση σε έργο'
+          });
+          S.persist();
+        } else {
+          const isOut = type === 'manual_out' || type === 'project_edra_out' || type === 'mytimologio_out';
+          const delta = isOut ? -Math.abs(qty) : Math.abs(qty);
+          S.addMovement({ itemId: item.id, type, qtyDelta: delta, date, sourceApp: 'apothiki', note });
+          S.persist();
+        }
+
+        closeModal();
+        render();
+        toast('Η κίνηση αποθηκεύτηκε!');
+      });
+    });
+  }
+
+  /* ---------------- Edit Item & Direct Quantity Modal ---------------- */
+  function openEditItemModal(row) {
+    const it = row.item;
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h2>✎ Επεξεργασία Είδους &amp; Ποσότητας</h2>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(it.code ? '[' + it.code + '] ' : '')}${S.escapeHtml(it.description)}</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+      </div>
+
+      <form id="ap-edit-item-form">
+        <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:12px;">
+          <div class="form-grid-2">
+            <div class="form-row" style="margin-bottom:0;">
+              <label class="form-label" for="ed-bal">Τρέχον Ενδεικτικό Υπόλοιπο (${S.escapeHtml(it.unit)})</label>
+              <input id="ed-bal" type="number" step="0.01" class="form-input" style="font-weight:800;" value="${row.balance}" />
+            </div>
+            <div class="form-row" style="margin-bottom:0;">
+              <label class="form-label" for="ed-bal-note">Αιτιολογία Διόρθωσης (αν αλλάξει)</label>
+              <input id="ed-bal-note" class="form-input" placeholder="π.χ. Γρήγορη ματιά ραφιού" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="ed-desc">Περιγραφή *</label>
+          <input id="ed-desc" class="form-input" required value="${S.escapeHtml(it.description)}" />
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="form-label" for="ed-code">Κωδικός</label>
+            <input id="ed-code" class="form-input" value="${S.escapeHtml(it.code || '')}" />
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="ed-cat">Κατηγορία</label>
+            <input id="ed-cat" class="form-input" value="${S.escapeHtml(it.category || '')}" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="form-label" for="ed-unit">Μονάδα Μέτρησης</label>
+            <input id="ed-unit" class="form-input" value="${S.escapeHtml(it.unit || 'ΤΕΜ')}" />
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="ed-price">Ενδεικτική Καθαρή Τιμή (€)</label>
+            <input id="ed-price" type="number" step="0.0001" min="0" class="form-input" value="${it.unitNetPrice || 0}" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="ed-min">Όριο Ειδοποίησης Χαμηλού Αποθέματος (0 = μόνο ≤ 0)</label>
+          <input id="ed-min" type="number" step="1" min="0" class="form-input" value="${it.minThreshold || 0}" />
+        </div>
+
+        <div class="modal-footer" style="justify-content:space-between;">
+          <button type="button" id="ed-delete-item" class="btn btn-danger-soft btn-sm">🗑️ Διαγραφή Είδους</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
+            <button type="submit" class="btn btn-primary">Αποθήκευση</button>
+          </div>
+        </div>
+      </form>
+    `, (dialog) => {
+      dialog.querySelector('#ed-delete-item').addEventListener('click', () => {
+        if (!confirm(`Να διαγραφεί το είδος «${it.description}» και όλες οι κινήσεις του;`)) return;
+        S.deleteItem(it.id);
+        closeModal();
+        render();
+        toast('Το είδος διαγράφηκε');
+      });
+
+      dialog.querySelector('#ap-edit-item-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        it.description = dialog.querySelector('#ed-desc').value.trim() || it.description;
+        it.code = dialog.querySelector('#ed-code').value.trim();
+        it.category = dialog.querySelector('#ed-cat').value.trim() || 'Γενικά Υλικά';
+        it.unit = dialog.querySelector('#ed-unit').value.trim() || 'ΤΕΜ';
+        it.unitNetPrice = Number(dialog.querySelector('#ed-price').value) || 0;
+        it.minThreshold = Number(dialog.querySelector('#ed-min').value) || 0;
+        it.updatedAt = new Date().toISOString();
+
+        const targetBal = Number(dialog.querySelector('#ed-bal').value);
+        const balNote = dialog.querySelector('#ed-bal-note').value.trim();
+        if (!isNaN(targetBal) && Math.abs(targetBal - row.balance) >= 0.0001) {
+          S.setDirectBalance(it.id, targetBal, balNote);
+        } else {
+          S.persist();
+        }
+        closeModal();
+        render();
+        toast('Οι αλλαγές αποθηκεύτηκαν!');
+      });
+    });
+  }
+
+  /* ---------------- Print & CSV Export ---------------- */
+  function printStockReport() {
+    const stock = S.computeStock();
+    const sheet = document.getElementById('print-sheet');
+    if (!sheet) return;
+
+    sheet.innerHTML = `
+      <div class="print-header">
+        <div>
+          <h1>Αποθήκη Έδρας — Ενδεικτικό Υπόλοιπο Υλικών</h1>
+          <div class="print-meta">Ημερομηνία εκτύπωσης: ${S.formatDateGR(S.todayISO())} • TN Web Suite</div>
+        </div>
+        <div class="print-badge">ΕΝΔΕΙΚΤΙΚΗ ΕΙΚΟΝΑ</div>
+      </div>
+      <div class="print-disclaimer">
+        <strong>⚠️ ΣΗΜΕΙΩΣΗ:</strong> Τα παρακάτω υπόλοιπα είναι <strong>ενδεικτικά</strong> (υπολογίζονται από εισαγωγές τιμολογίων, μεταφορές «Από Έδρα» και καταγεγραμμένες εργασίες) και <strong>δεν αντιστοιχούν σε πραγματική φυσική απογραφή</strong>.
+      </div>
+      ${stock.rows.length === 0 ? '<p>Δεν υπάρχουν καταγεγραμμένα είδη.</p>' : `
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>Κωδικός</th>
+              <th>Περιγραφή Υλικού</th>
+              <th>Μ.Μ.</th>
+              <th class="num">Εισαγ. (+)</th>
+              <th class="num">Έργα/Εργ. (−)</th>
+              <th class="num">Ενδ. Υπόλοιπο</th>
+              <th class="num">Ενδ. Αξία Καθ.</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${stock.rows.map((r) => `
+              <tr>
+                <td>${S.escapeHtml(r.item.code || '—')}</td>
+                <td>${S.escapeHtml(r.item.description)}</td>
+                <td>${S.escapeHtml(r.item.unit)}</td>
+                <td class="num">${S.formatQty(r.inQty)}</td>
+                <td class="num">${S.formatQty(r.projectOutQty + r.timologioOutQty + r.manualOutQty)}</td>
+                <td class="num"><strong>${S.formatQty(r.balance)}</strong></td>
+                <td class="num">${S.formatMoney(r.indicativeValueNet)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `}
+      <div class="print-footer">
+        <span>Αποθήκη Έδρας (Ενδεικτικό)</span>
+        <span>Ενδεικτική Καθαρή Αξία Θετικού Αποθέματος: ${S.formatMoney(stock.totalPositiveValueNet)}</span>
+      </div>
+    `;
+    sheet.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      window.print();
+      sheet.setAttribute('aria-hidden', 'true');
+    }, 80);
+  }
+
+  function exportStockCsv() {
+    const stock = S.computeStock();
+    const rows = [
+      ['Κωδικός', 'Περιγραφή', 'Κατηγορία', 'Μ.Μ.', 'Εισαγωγές (+)', 'Έργα (Από Έδρα)', 'myTimologio', 'Χειροκ. Εξαγωγές', 'Διορθώσεις', 'Ενδεικτικό Υπόλοιπο', 'Τιμή Καθ. (€)', 'Ενδ. Αξία Καθ. (€)']
+    ];
+    stock.rows.forEach((r) => {
+      rows.push([
+        r.item.code || '',
+        r.item.description,
+        r.item.category || '',
+        r.item.unit,
+        r.inQty,
+        r.projectOutQty,
+        r.timologioOutQty,
+        r.manualOutQty,
+        r.manualAdjQty,
+        r.balance,
+        r.item.unitNetPrice || 0,
+        Math.round(r.indicativeValueNet * 100) / 100
+      ]);
+    });
+    const csv = '\uFEFF' + rows.map((r) => r.map((c) => `"${String(c == null ? '' : c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Apothiki_Edras_${S.todayISO()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('Κατέβηκε το Excel CSV!');
+  }
+
+  /* ---------------- Tab 1: Stock Overview ---------------- */
+  function renderStockTab(main) {
+    const stock = S.computeStock();
+    const categories = Array.from(new Set(stock.rows.map((r) => r.item.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'el'));
+
+    const filtered = stock.rows.filter((r) => {
+      if (stockCatFilter !== 'all' && r.item.category !== stockCatFilter) return false;
+      if (stockStatusFilter === 'low' && !r.isLow) return false;
+      if (stockStatusFilter === 'pos' && !(r.balance > 0)) return false;
+      if (stockSearch) {
+        const hay = Xlsx.normalizeText(`${r.item.code} ${r.item.description} ${r.item.category}`);
+        const toks = Xlsx.normalizeText(stockSearch).split(/\s+/).filter(Boolean);
+        return toks.every((t) => hay.includes(t));
+      }
+      return true;
+    });
+
+    main.innerHTML = `
+      <!-- KPIs -->
+      <div class="grid-4">
+        <div class="kpi-card">
+          <div class="kpi-label">Είδη σε Παρακολούθηση</div>
+          <div class="kpi-value text-primary">${stock.totalItems}</div>
+          <div class="kpi-sub">Από τιμολόγια &amp; χειροκίνητες εγγραφές</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ενδεικτική Αξία (Καθ.)</div>
+          <div class="kpi-value text-emerald">${S.formatMoney(stock.totalPositiveValueNet)}</div>
+          <div class="kpi-sub">Μόνο για θετικά υπόλοιπα (&gt; 0)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Χαμηλό / Αρνητικό</div>
+          <div class="kpi-value ${stock.lowOrNegCount > 0 ? 'text-rose' : 'text-emerald'}">${stock.lowOrNegCount}</div>
+          <div class="kpi-sub">Κάτω ή ίσο από το όριο / ≤ 0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Καταγεγραμμένες Κινήσεις</div>
+          <div class="kpi-value">${stock.totalMovements}</div>
+          <div class="kpi-sub">Τιμολόγια, Έργα, myTimologio, Διορθ.</div>
+        </div>
+      </div>
+
+      <!-- Filters & Stock Table -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📦 Ενδεικτικά Υπόλοιπα Αποθήκης (${filtered.length})</h2>
+            <p class="card-subtitle">Χρησιμοποιήστε <strong>−</strong> / <strong>+</strong> ή <strong>✎ Ορισμός</strong> για άμεση χειροκίνητη διόρθωση ποσότητας</p>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="st-add-new" class="btn btn-primary btn-xs">+ Νέο Υλικό / Κίνηση</button>
+            <button type="button" id="st-export-csv" class="btn btn-outline btn-xs">📊 Excel CSV</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input id="st-search" class="form-input" style="flex:1; min-width:200px;" placeholder="Αναζήτηση κωδικού ή περιγραφής..." value="${S.escapeHtml(stockSearch)}" />
+          <select id="st-cat" class="form-select" style="width:auto; min-width:170px;">
+            <option value="all">Όλες οι κατηγορίες</option>
+            ${categories.map((c) => `<option value="${S.escapeHtml(c)}" ${stockCatFilter === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
+          </select>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="btn btn-xs ${stockStatusFilter === 'all' ? 'btn-primary' : 'btn-outline'}" data-st-status="all">Όλα</button>
+            <button type="button" class="btn btn-xs ${stockStatusFilter === 'low' ? 'btn-amber' : 'btn-outline'}" data-st-status="low">⚠️ Χαμηλό / ≤0</button>
+            <button type="button" class="btn btn-xs ${stockStatusFilter === 'pos' ? 'btn-emerald' : 'btn-outline'}" data-st-status="pos">✓ Θετικά</button>
+          </div>
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="empty-state">
+            ${stock.totalItems === 0
+              ? 'Η αποθήκη είναι ακόμα άδεια. Πατήστε <strong>«+ Νέο Υλικό / Κίνηση»</strong> ή πηγαίνετε στην καρτέλα <strong>«🔄 Εισαγωγές &amp; Σύνδεση»</strong> για να φορτώσετε τιμολόγια Excel ή υλικά από το Ημερολόγιο Έργου!'
+              : 'Δεν βρέθηκαν υλικά με αυτά τα φίλτρα.'}
+          </div>
+        ` : `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Υλικό / Κωδικός</th>
+                  <th class="num">Εισαγ. (+)</th>
+                  <th class="num">Έργα / myTim. (−)</th>
+                  <th class="num">Ενδ. Υπόλοιπο</th>
+                  <th class="num">Ενδ. Αξία</th>
+                  <th class="num">Γρήγορη Επεξεργασία</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map((r) => {
+                  const totalOut = r.projectOutQty + r.timologioOutQty + r.manualOutQty;
+                  const balPill = r.balance < 0 ? 'pill-rose' : (r.isLow ? 'pill-amber' : 'pill-green');
+                  return `
+                    <tr>
+                      <td>
+                        <div style="font-weight:700;">
+                          ${r.item.code ? `<span style="color:var(--primary);">[${S.escapeHtml(r.item.code)}]</span> ` : ''}
+                          ${S.escapeHtml(r.item.description)}
+                        </div>
+                        <div style="font-size:0.74rem; color:var(--ink-muted);">
+                          ${S.escapeHtml(r.item.category || '')}
+                          ${r.item.unitNetPrice > 0 ? ` • ${Number(r.item.unitNetPrice).toFixed(2)} €/${S.escapeHtml(r.item.unit)}` : ''}
+                          ${r.item.minThreshold > 0 ? ` • Όριο: ${r.item.minThreshold}` : ''}
+                        </div>
+                      </td>
+                      <td class="num text-emerald">+${S.formatQty(r.inQty)}</td>
+                      <td class="num text-amber">−${S.formatQty(totalOut)}</td>
+                      <td class="num">
+                        <span class="pill ${balPill}" style="font-size:0.84rem; padding:3px 10px;">
+                          ${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}
+                        </span>
+                      </td>
+                      <td class="num" style="color:var(--ink-secondary);">${S.formatMoney(r.indicativeValueNet)}</td>
+                      <td class="num">
+                        <div class="qty-controls">
+                          <button type="button" class="btn btn-outline btn-xs" data-step-item="${r.item.id}" data-step-delta="-1" title="Αφαίρεση 1">−1</button>
+                          <button type="button" class="btn btn-outline btn-xs" data-step-item="${r.item.id}" data-step-delta="1" title="Προσθήκη 1">+1</button>
+                          <button type="button" class="btn btn-outline btn-xs" data-edit-item="${r.item.id}" title="Ορισμός ποσότητας / Επεξεργασία">✎ Ορισμός</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+    `;
+
+    main.querySelector('#st-add-new').addEventListener('click', () => openAddMovementModal(null));
+    main.querySelector('#st-export-csv').addEventListener('click', exportStockCsv);
+
+    const searchEl = main.querySelector('#st-search');
+    searchEl.addEventListener('input', () => {
+      stockSearch = searchEl.value;
+      render();
+      const next = document.getElementById('st-search');
+      if (next) { next.focus(); next.setSelectionRange(stockSearch.length, stockSearch.length); }
+    });
+
+    main.querySelector('#st-cat').addEventListener('change', (e) => {
+      stockCatFilter = e.target.value;
+      render();
+    });
+
+    main.querySelectorAll('[data-st-status]').forEach((b) => {
+      b.addEventListener('click', () => {
+        stockStatusFilter = b.getAttribute('data-st-status');
+        render();
+      });
+    });
+
+    main.querySelectorAll('[data-step-item]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.getAttribute('data-step-item');
+        const delta = Number(b.getAttribute('data-step-delta'));
+        S.addMovement({
+          itemId: id,
+          type: delta > 0 ? 'manual_in' : 'manual_out',
+          qtyDelta: delta,
+          date: S.todayISO(),
+          sourceApp: 'apothiki',
+          note: 'Γρήγορη προσαρμογή ±1'
+        });
+        S.persist();
+        render();
+      });
+    });
+
+    main.querySelectorAll('[data-edit-item]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.getAttribute('data-edit-item');
+        const row = stock.rows.find((r) => r.item.id === id);
+        if (row) openEditItemModal(row);
+      });
+    });
+  }
+
+  /* ---------------- Tab 2: Receive via Photo AI Vision & Live QR/Barcode ---------------- */
+  function renderReceiveTab(main) {
+    const st = S.get();
+    const pending = st.pendingReceipts || [];
+    const apiKey = (st.settings && st.settings.geminiApiKey) || '';
+
+    main.innerHTML = `
+      <div class="grid-2">
+        <!-- A. Live QR / Barcode Scanner -->
+        <section class="card">
+          <h2 class="card-title">📲 1. Σκανάρισμα QR / Barcode (100% Offline)</h2>
+          <p class="card-subtitle" style="margin-bottom:10px;">
+            Σκανάρετε Barcode ή QR κουτιού/ετικέτας με την κάμερα του κινητού — την 1η φορά συνδέεται με το είδος, από τη 2η αναγνωρίζεται ακαριαία!
+          </p>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <button type="button" id="qr-start-btn" class="btn btn-primary btn-sm">📷 Άνοιγμα Κάμερας QR/Barcode</button>
+            <button type="button" id="qr-stop-btn" class="btn btn-outline btn-sm" hidden>⏹ Διακοπή Κάμερας</button>
+          </div>
+
+          <div id="qr-video-wrap" hidden style="margin-bottom:10px; border-radius:10px; overflow:hidden; background:#000; position:relative;">
+            <video id="qr-video" playsinline muted style="width:100%; max-height:260px; object-fit:cover; display:block;"></video>
+          </div>
+          <div id="qr-status" style="font-size:0.78rem; color:var(--ink-secondary); margin-bottom:10px;"></div>
+
+          <form id="qr-manual-form" style="display:flex; gap:6px;">
+            <input id="qr-manual-input" class="form-input" style="flex:1;" placeholder="Ή πληκτρολογήστε / σκανάρετε (USB scanner) Barcode / Κωδικό..." />
+            <button type="submit" class="btn btn-outline btn-sm">+ Προσθήκη</button>
+          </form>
+        </section>
+
+        <!-- B. Photo Capture & AI Vision -->
+        <section class="card">
+          <h2 class="card-title">📸 2. Εισαγωγή από Φωτογραφία (AI Vision / Ετικέτα / Δελτίο)</h2>
+          <p class="card-subtitle" style="margin-bottom:10px;">
+            Βγάλτε φωτογραφία ετικέτας, υλικού ή δελτίου αποστολής — ανιχνεύει αυτόματα QR/Barcode (offline) και τύπο/κωδικό (με Gemini AI) και τα στέλνει στη λίστα <strong>Προς Παραλαβή</strong>!
+          </p>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <label class="btn btn-amber btn-sm" style="cursor:pointer;">
+              📸 Λήψη / Επιλογή Φωτογραφίας
+              <input id="photo-vision-input" type="file" accept="image/*" capture="environment" hidden />
+            </label>
+          </div>
+          <div id="photo-vision-status" style="font-size:0.8rem; color:var(--ink-secondary); margin-bottom:10px;"></div>
+
+          <details style="font-size:0.8rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
+            <summary style="cursor:pointer; font-weight:700; color:var(--ink-secondary);">
+              🔑 Ρύθμιση Gemini API Key για Αυτόματη Ανάγνωση Φωτογραφιών ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-slate" style="margin-left:6px;">Προαιρετικό</span>'}
+            </summary>
+            <div style="margin-top:8px;">
+              <p style="margin:0 0 6px; font-size:0.75rem; color:var(--ink-muted);">
+                Αποθηκεύεται <strong>μόνο τοπικά</strong> σε αυτή τη συσκευή (για ανάλυση ετικετών/δελτίων με Gemini Flash). Χωρίς κλειδί, η φωτό μπαίνει κανονικά στην ουρά για γρήγορη χειροκίνητη συμπλήρωση ή ανάλυση αργότερα.
+              </p>
+              <div style="display:flex; gap:6px;">
+                <input id="gemini-key-input" type="password" class="form-input" value="${S.escapeHtml(apiKey)}" placeholder="AIza..." />
+                <button type="button" id="gemini-key-save" class="btn btn-primary btn-xs">Αποθήκευση</button>
+              </div>
+            </div>
+          </details>
+        </section>
+      </div>
+
+      <!-- C. Pending Receipts Queue («Προς Παραλαβή») -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📥 Λίστα Υλικών Προς Παραλαβή (${pending.length})</h2>
+            <p class="card-subtitle">Ελέγξτε κωδικό, περιγραφή &amp; ποσότητα, επιλέξτε προορισμό και πατήστε <strong>✓ Παραλαβή</strong></p>
+          </div>
+          ${pending.length > 0 ? '<button type="button" id="rcp-confirm-all" class="btn btn-emerald btn-sm">✓ Επιβεβαίωση Όλων (' + pending.length + ')</button>' : ''}
+        </div>
+
+        <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:12px;">
+          <div class="form-grid-2">
+            <div class="form-row" style="margin-bottom:0;">
+              <label class="form-label" for="rcp-dest">Προορισμός Παραλαβής</label>
+              <select id="rcp-dest" class="form-select">
+                <option value="warehouse" ${receiveDestination === 'warehouse' ? 'selected' : ''}>📦 Παραλαβή στην Αποθήκη Έδρας (+)</option>
+                <option value="direct_project" ${receiveDestination === 'direct_project' ? 'selected' : ''}>🚚 Απευθείας σε Έργο (Είσοδος + Άμεση Αφαίρεση)</option>
+                <option value="return_from_project" ${receiveDestination === 'return_from_project' ? 'selected' : ''}>↩️ Επιστροφή από Έργο στην Αποθήκη (+)</option>
+              </select>
+            </div>
+            <div class="form-row" style="margin-bottom:0;">
+              <label class="form-label" for="rcp-prj-name">Όνομα Έργου (για Απευθείας σε Έργο ή Επιστροφή)</label>
+              <input id="rcp-prj-name" class="form-input" value="${S.escapeHtml(receiveProjectName)}" placeholder="π.χ. Όνομα Έργου / Πελάτη" />
+            </div>
+          </div>
+        </div>
+
+        ${pending.length === 0 ? `
+          <div class="empty-state">
+            Η λίστα «Προς Παραλαβή» είναι άδεια. Σκανάρετε ένα QR/Barcode ή βγάλτε φωτογραφία υλικού παραπάνω!
+          </div>
+        ` : `
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${pending.map((rec) => `
+              <div class="card" style="padding:12px; margin-bottom:0; background:var(--surface-alt);">
+                <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-start;">
+                  ${rec.photoThumb ? `<img src="${rec.photoThumb}" alt="Φωτό υλικού" style="width:74px; height:74px; object-fit:cover; border-radius:8px; border:1px solid var(--border-strong); flex-shrink:0;" />` : ''}
+                  <div style="flex:1; min-width:220px;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center;">
+                      <span class="pill ${rec.source === 'barcode_scan' ? 'pill-blue' : 'pill-violet'}">
+                        ${rec.source === 'barcode_scan' ? '📲 QR/Barcode' : '📸 Φωτογραφία'}
+                      </span>
+                      ${rec.barcode ? `<span class="pill pill-slate">BC: ${S.escapeHtml(rec.barcode.slice(0, 22))}</span>` : ''}
+                      <span style="font-size:0.74rem; color:var(--ink-muted);">${S.formatDateGR(rec.createdAt)}</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 120px 1fr 85px 75px; gap:6px;">
+                      <input class="form-input" data-rcp-field="code" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.code)}" placeholder="Κωδικός" style="padding:5px 7px; font-size:0.82rem;" />
+                      <input class="form-input" data-rcp-field="description" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.description)}" placeholder="Περιγραφή / Τύπος υλικού" style="padding:5px 7px; font-size:0.82rem; font-weight:700;" />
+                      <input type="number" step="0.01" min="0.01" class="form-input" data-rcp-field="qty" data-rcp-id="${rec.id}" value="${rec.qty}" style="padding:5px 7px; font-size:0.82rem; text-align:center; font-weight:700;" />
+                      <input class="form-input" data-rcp-field="unit" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.unit)}" placeholder="Μ.Μ." style="padding:5px 7px; font-size:0.82rem;" />
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    ${rec.photoThumb && apiKey ? `<button type="button" class="btn btn-outline btn-xs" data-rcp-ai="${rec.id}" title="Ανάλυση φωτογραφίας με Gemini AI">🤖 AI</button>` : ''}
+                    <button type="button" class="btn btn-emerald btn-xs" data-rcp-confirm="${rec.id}">✓ Παραλαβή</button>
+                    <button type="button" class="btn btn-danger-soft btn-xs" data-rcp-del="${rec.id}" title="Αφαίρεση">✕</button>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </section>
+    `;
+
+    // Bind destination & project name
+    main.querySelector('#rcp-dest').addEventListener('change', (e) => { receiveDestination = e.target.value; });
+    main.querySelector('#rcp-prj-name').addEventListener('input', (e) => { receiveProjectName = e.target.value; });
+
+    // Save Gemini API key
+    main.querySelector('#gemini-key-save').addEventListener('click', () => {
+      const val = main.querySelector('#gemini-key-input').value.trim();
+      if (!st.settings) st.settings = {};
+      st.settings.geminiApiKey = val;
+      S.persist();
+      render();
+      toast(val ? 'Το Gemini API Key αποθηκεύτηκε τοπικά!' : 'Το Gemini API Key αφαιρέθηκε');
+    });
+
+    // Live QR/Barcode Camera Scanner
+    const startBtn = main.querySelector('#qr-start-btn');
+    const stopBtn = main.querySelector('#qr-stop-btn');
+    const videoWrap = main.querySelector('#qr-video-wrap');
+    const videoEl = main.querySelector('#qr-video');
+    const qrStatus = main.querySelector('#qr-status');
+
+    function handleDetectedCode(rawVal) {
+      const m = Scanner.matchScannedCode(rawVal);
+      if (!m) return;
+      S.enqueuePendingReceipt({
+        code: m.code,
+        barcode: m.barcode,
+        description: m.description,
+        qty: 1,
+        unit: m.unit,
+        unitNetPrice: m.unitNetPrice,
+        source: 'barcode_scan',
+        note: m.matched ? 'Αυτόματη αναγνώριση QR/Barcode' : 'Νέο Barcode (θα αποθηκευτεί με την παραλαβή)'
+      });
+      render();
+      toast(m.matched ? `Αναγνωρίστηκε: ${m.description}` : `Σκαναρίστηκε νέο Barcode: ${rawVal}`);
+    }
+
+    startBtn.addEventListener('click', () => {
+      videoWrap.hidden = false;
+      stopBtn.hidden = false;
+      qrStatus.textContent = 'Στρέψτε την κάμερα σε Barcode ή QR…';
+      Scanner.startLiveQrScanner(
+        videoEl,
+        (rawVal) => handleDetectedCode(rawVal),
+        (errMsg) => {
+          videoWrap.hidden = true;
+          stopBtn.hidden = true;
+          qrStatus.textContent = '⚠️ ' + errMsg;
+        }
+      );
+    });
+
+    stopBtn.addEventListener('click', () => {
+      Scanner.stopCamera();
+      videoWrap.hidden = true;
+      stopBtn.hidden = true;
+      qrStatus.textContent = '';
+    });
+
+    // Manual Barcode / USB Scanner input
+    main.querySelector('#qr-manual-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = main.querySelector('#qr-manual-input');
+      const val = inp.value.trim();
+      if (!val) return;
+      inp.value = '';
+      handleDetectedCode(val);
+    });
+
+    // Photo Capture & AI Vision
+    const photoStatus = main.querySelector('#photo-vision-status');
+    main.querySelector('#photo-vision-input').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας…';
+      try {
+        const aiJpeg = await Scanner.resizeImageToJpeg(file, 1280, 0.82);
+        const thumbJpeg = await Scanner.resizeImageToJpeg(file, 360, 0.72);
+
+        // Layer 1: Try offline Barcode/QR detection inside the photo first!
+        const codes = await Scanner.detectBarcodeInImageDataUrl(aiJpeg);
+        if (codes.length > 0 && !apiKey) {
+          codes.forEach((rawVal) => {
+            const m = Scanner.matchScannedCode(rawVal);
+            S.enqueuePendingReceipt({
+              code: m.code,
+              barcode: m.barcode,
+              description: m.description,
+              qty: 1,
+              unit: m.unit,
+              unitNetPrice: m.unitNetPrice,
+              source: 'barcode_scan',
+              photoThumb: thumbJpeg,
+              note: 'Εντοπίστηκε QR/Barcode από φωτογραφία'
+            });
+          });
+          render();
+          toast(`Εντοπίστηκαν ${codes.length} QR/Barcode από τη φωτογραφία!`);
+          return;
+        }
+
+        // Layer 2: Gemini AI Vision if key exists and online
+        if (apiKey && navigator.onLine !== false) {
+          photoStatus.textContent = '🤖 Ανάλυση φωτογραφίας με Gemini AI…';
+          try {
+            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey);
+            if (detected.length > 0) {
+              detected.forEach((d) => {
+                S.enqueuePendingReceipt({
+                  code: d.code,
+                  barcode: codes[0] || '',
+                  description: d.description,
+                  qty: d.qty,
+                  unit: d.unit,
+                  unitNetPrice: d.unitNetPrice,
+                  source: 'photo_vision',
+                  photoThumb: thumbJpeg,
+                  note: d.matchedCatalog ? 'AI Vision + ταίριασμα Βάσης Τιμών' : 'AI Vision (ελέγξτε κωδικό/τύπο)'
+                });
+              });
+              render();
+              toast(`AI εντόπισε ${detected.length} υλικά → Προς Παραλαβή!`);
+              return;
+            }
+          } catch (aiErr) {
+            photoStatus.textContent = '⚠️ ' + aiErr.message + ' — η φωτό μπήκε στην ουρά Προς Παραλαβή.';
+          }
+        }
+
+        // Layer 3: Fallback — queue photo into «Προς Παραλαβή» for quick manual/later AI analysis
+        S.enqueuePendingReceipt({
+          code: codes[0] || '',
+          barcode: codes[0] || '',
+          description: '',
+          qty: 1,
+          unit: 'ΤΕΜ',
+          source: 'photo_vision',
+          photoThumb: thumbJpeg,
+          note: apiKey ? 'Αναμονή ανάλυσης / χειροκίνητη συμπλήρωση' : 'Φωτογραφία υλικού (συμπληρώστε τύπο/κωδικό ή βάλτε Gemini API Key)'
+        });
+        render();
+        toast('Η φωτογραφία προστέθηκε στη λίστα «Προς Παραλαβή»!');
+      } catch (err) {
+        photoStatus.textContent = '⚠️ Σφάλμα εικόνας: ' + (err.message || '');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    // Inline edits on pending receipts
+    main.querySelectorAll('[data-rcp-field]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const id = inp.getAttribute('data-rcp-id');
+        const field = inp.getAttribute('data-rcp-field');
+        const rec = (st.pendingReceipts || []).find((r) => r.id === id);
+        if (!rec) return;
+        rec[field] = field === 'qty' ? (Number(inp.value) || 1) : inp.value.trim();
+        S.persist();
+      });
+    });
+
+    // Retry AI analysis on queued thumbnail
+    main.querySelectorAll('[data-rcp-ai]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-rcp-ai');
+        const rec = (st.pendingReceipts || []).find((r) => r.id === id);
+        if (!rec || !rec.photoThumb || !apiKey) return;
+        btn.disabled = true;
+        btn.textContent = '⏳';
+        try {
+          const detected = await Scanner.analyzePhotoWithGemini(rec.photoThumb, apiKey);
+          if (detected.length > 0) {
+            rec.code = detected[0].code || rec.code;
+            rec.description = detected[0].description || rec.description;
+            rec.qty = detected[0].qty || rec.qty;
+            rec.unit = detected[0].unit || rec.unit;
+            rec.unitNetPrice = detected[0].unitNetPrice || rec.unitNetPrice;
+            for (let i = 1; i < detected.length; i++) {
+              S.enqueuePendingReceipt({ ...detected[i], source: 'photo_vision', photoThumb: rec.photoThumb });
+            }
+            S.persist();
+            render();
+            toast(`AI αναγνώρισε ${detected.length} είδη!`);
+          }
+        } catch (err) {
+          toast('Σφάλμα AI: ' + err.message);
+          render();
+        }
+      });
+    });
+
+    // Confirm single receipt
+    main.querySelectorAll('[data-rcp-confirm]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-rcp-confirm');
+        S.confirmPendingReceipt(id, {
+          destination: receiveDestination,
+          projectName: receiveProjectName.trim(),
+          date: S.todayISO()
+        });
+        render();
+        toast(receiveDestination === 'direct_project'
+          ? 'Καταχωρήθηκε είσοδος + άμεση αφαίρεση προς το έργο!'
+          : 'Ολοκληρώθηκε η παραλαβή στην Αποθήκη!');
+      });
+    });
+
+    // Delete single receipt
+    main.querySelectorAll('[data-rcp-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.deletePendingReceipt(btn.getAttribute('data-rcp-del'));
+        render();
+      });
+    });
+
+    // Confirm ALL pending receipts
+    const allBtn = main.querySelector('#rcp-confirm-all');
+    if (allBtn) {
+      allBtn.addEventListener('click', () => {
+        const ids = (st.pendingReceipts || []).map((r) => r.id);
+        ids.forEach((id) => {
+          S.confirmPendingReceipt(id, {
+            destination: receiveDestination,
+            projectName: receiveProjectName.trim(),
+            date: S.todayISO()
+          });
+        });
+        render();
+        toast(`Επιβεβαιώθηκαν ${ids.length} παραλαβές!`);
+      });
+    }
+  }
+
+  /* ---------------- Tab 3: Movements Ledger ---------------- */
+  function renderLedgerTab(main) {
+    const st = S.get();
+    const list = (st.movements || []).filter((mv) => {
+      if (ledgerTypeFilter !== 'all' && mv.type !== ledgerTypeFilter) return false;
+      if (ledgerSearch) {
+        const hay = Xlsx.normalizeText(`${mv.code} ${mv.description} ${mv.note}`);
+        const toks = Xlsx.normalizeText(ledgerSearch).split(/\s+/).filter(Boolean);
+        return toks.every((t) => hay.includes(t));
+      }
+      return true;
+    });
+
+    main.innerHTML = `
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📋 Ιστορικό Κινήσεων Αποθήκης (${list.length})</h2>
+            <p class="card-subtitle">Κάθε εισαγωγή τιμολογίου, μεταφορά «Από Έδρα», κατανάλωση myTimologio και χειροκίνητη διόρθωση</p>
+          </div>
+          <button type="button" id="lg-add-btn" class="btn btn-primary btn-xs">+ Νέα Κίνηση</button>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input id="lg-search" class="form-input" style="flex:1; min-width:180px;" placeholder="Αναζήτηση υλικού, έργου ή σημείωσης..." value="${S.escapeHtml(ledgerSearch)}" />
+          <select id="lg-type" class="form-select" style="width:auto; min-width:210px;">
+            <option value="all">Όλοι οι τύποι κίνησης</option>
+            ${Object.entries(S.MOVEMENT_META).map(([k, meta]) => `
+              <option value="${k}" ${ledgerTypeFilter === k ? 'selected' : ''}>${meta.label}</option>
+            `).join('')}
+          </select>
+        </div>
+
+        ${list.length === 0 ? '<div class="empty-state">Δεν υπάρχουν καταγεγραμμένες κινήσεις.</div>' : `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ημ/νία</th>
+                  <th>Τύπος</th>
+                  <th>Υλικό</th>
+                  <th class="num">Μεταβολή</th>
+                  <th>Σημείωση / Προέλευση</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.slice(0, 200).map((mv) => {
+                  const meta = S.MOVEMENT_META[mv.type] || { label: mv.type, pill: 'pill-slate' };
+                  const pos = mv.qtyDelta > 0;
+                  return `
+                    <tr>
+                      <td style="white-space:nowrap;">${S.formatDateGR(mv.date)}</td>
+                      <td><span class="pill ${meta.pill}">${meta.label}</span></td>
+                      <td>
+                        <strong>${mv.code ? '[' + S.escapeHtml(mv.code) + '] ' : ''}${S.escapeHtml(mv.description)}</strong>
+                      </td>
+                      <td class="num" style="white-space:nowrap; font-weight:800; color:${pos ? 'var(--emerald)' : 'var(--rose)'};">
+                        ${pos ? '+' : ''}${S.formatQty(mv.qtyDelta)} ${S.escapeHtml(mv.unit || '')}
+                      </td>
+                      <td style="font-size:0.8rem; color:var(--ink-secondary);">${S.escapeHtml(mv.note || '—')}</td>
+                      <td class="num">
+                        <button type="button" class="btn btn-danger-soft btn-xs" data-del-mov="${mv.id}" title="Αναίρεση / Διαγραφή">✕</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+    `;
+
+    main.querySelector('#lg-add-btn').addEventListener('click', () => openAddMovementModal(null));
+    const sEl = main.querySelector('#lg-search');
+    sEl.addEventListener('input', () => {
+      ledgerSearch = sEl.value;
+      render();
+      const next = document.getElementById('lg-search');
+      if (next) { next.focus(); next.setSelectionRange(ledgerSearch.length, ledgerSearch.length); }
+    });
+    main.querySelector('#lg-type').addEventListener('change', (e) => {
+      ledgerTypeFilter = e.target.value;
+      render();
+    });
+    main.querySelectorAll('[data-del-mov]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (!confirm('Να διαγραφεί αυτή η κίνηση από το ιστορικό;')) return;
+        S.deleteMovement(b.getAttribute('data-del-mov'));
+        render();
+        toast('Η κίνηση αφαιρέθηκε');
+      });
+    });
+  }
+
+  /* ---------------- Tab 3: Imports, Suite Bridges & Backup ---------------- */
+  function renderSyncTab(main) {
+    const st = S.get();
+    const hasLocalImer = Boolean(SStore.readLocalImerologio());
+    const hasLocalTim = Boolean(SStore.readLocalMyTimologio());
+
+    main.innerHTML = `
+      <div class="grid-2">
+        <!-- 1. Import Purchase Invoices from Excel -->
+        <section class="card">
+          <h2 class="card-title">📥 1. Εισαγωγή Αγορών / Τιμολογίων από Excel</h2>
+          <p class="card-subtitle" style="margin-bottom:10px;">
+            Ανεβάστε αρχείο Excel (<code>.xlsx</code> / <code>.csv</code>) με αγορές υλικών. Αν παραδόθηκαν απευθείας στο έργο, τικάρετε παρακάτω για <strong>είσοδο + άμεση αφαίρεση</strong>!
+          </p>
+          <div class="form-row" style="margin-bottom:8px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; font-weight:700; cursor:pointer; color:#92400e;">
+              <input id="sync-inv-direct-chk" type="checkbox" />
+              🚚 Παράδοση απευθείας σε έργο (είσοδος τιμολογίου + άμεση αφαίρεση από αποθήκη)
+            </label>
+          </div>
+          <div class="form-row" style="margin-bottom:10px;">
+            <input id="sync-inv-prj-name" class="form-input" placeholder="Όνομα έργου (μόνο αν τικάρατε απευθείας σε έργο)" />
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <label class="btn btn-emerald btn-sm" style="cursor:pointer;">
+              📂 Επιλογή Excel Τιμολογίου (.xlsx / .csv)
+              <input id="sync-upload-invoice" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden />
+            </label>
+          </div>
+        </section>
+
+        <!-- 2. Suite Bridges (Ημερολόγιο & myTimologio) -->
+        <section class="card">
+          <h2 class="card-title">🔗 2. Συγχρονισμός με Ημερολόγιο Έργου &amp; myTimologio</h2>
+          <p class="card-subtitle" style="margin-bottom:8px;">
+            Αφαιρεί αυτόματα υλικά <strong>«Από Έδρα»</strong>, προσθέτει <strong>«↩️ Επιστροφές από Έργο»</strong> και χειρίζεται τα υλικά <strong>«Από Έμπορο»</strong> χωρίς διπλοκαταχωρήσεις.
+          </p>
+
+          <div class="form-row" style="margin-bottom:10px;">
+            <label class="form-label" for="sync-emporos-mode">Υλικά «Από Έμπορο» του Ημερολογίου:</label>
+            <select id="sync-emporos-mode" class="form-select" style="font-size:0.82rem;">
+              <option value="in_and_out">🚚 Είσοδος Τιμολογίου (+) &amp; Άμεση Αφαίρεση (−) στο Έργο (Προτεινόμενο)</option>
+              <option value="deduct_only">➖ Μόνο Αφαίρεση (−) (αν έχετε ήδη ανεβάσει το τιμολόγιο στην Αποθήκη)</option>
+              <option value="skip">⏭ Παράλειψη υλικών «Από Έμπορο»</option>
+            </select>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="sync-local-imer" class="btn btn-primary btn-sm" ${hasLocalImer ? '' : 'title="Δεν βρέθηκαν τοπικά δεδομένα στον ίδιο browser — χρησιμοποιήστε Backup JSON"'}>
+                🏗️ Συγχρονισμός από Τοπικό Ημερολόγιο ${hasLocalImer ? '✓' : ''}
+              </button>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                📄 Ή από Backup JSON Ημερολογίου
+                <input id="sync-file-imer" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="sync-local-tim" class="btn btn-outline btn-sm">
+                🔧 Συγχρονισμός από Τοπικό myTimologio ${hasLocalTim ? '✓' : ''}
+              </button>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                📄 Ή από JSON myTimologio
+                <input id="sync-file-tim" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+
+            <div style="font-size:0.75rem; color:var(--ink-muted); margin-top:4px;">
+              Τελευταία ενημέρωση Ημερολογίου: <strong>${st.lastSyncImerologio ? S.formatDateGR(st.lastSyncImerologio) : '—'}</strong> •
+              myTimologio: <strong>${st.lastSyncMyTimologio ? S.formatDateGR(st.lastSyncMyTimologio) : '—'}</strong>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 3. Backup & Restore -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">💾 3. Backup &amp; Επαναφορά Αποθήκης (100% Offline)</h2>
+            <p class="card-subtitle">Σχήμα έτοιμο με <code>id</code>, <code>updatedAt</code> &amp; <code>deletedIds</code> για το επερχόμενο 2-Way Cloud Sync όλης της TN Suite.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="bk-export-json" class="btn btn-primary btn-sm">💾 Λήψη Backup (.json)</button>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              📂 Επαναφορά Backup (.json)
+              <input id="bk-import-json" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+        </div>
+      </section>
+    `;
+
+    // Upload Invoice Excel
+    main.querySelector('#sync-upload-invoice').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const rows = await Xlsx.parseInvoiceRows(file);
+        if (!rows.length) {
+          toast('Δεν βρέθηκαν γραμμές με Ποσότητα > 0 στο Excel');
+          return;
+        }
+        const isDirect = main.querySelector('#sync-inv-direct-chk').checked;
+        const directPrj = main.querySelector('#sync-inv-prj-name').value.trim();
+        let added = 0;
+        let skipped = 0;
+        rows.forEach((r) => {
+          const item = S.findOrCreateItem({
+            code: r.code,
+            description: r.description,
+            category: r.category,
+            unit: r.unit,
+            unitNetPrice: r.unitNetPrice
+          });
+          const refBase = `invoice_xlsx:${file.name}:${r.rowNum}:${r.code || Xlsx.normalizeText(r.description)}`;
+          if (isDirect) {
+            const res = S.receiveDirectToProject({
+              itemId: item.id,
+              qty: r.qty,
+              date: S.todayISO(),
+              projectName: directPrj || file.name,
+              sourceApp: 'excel_invoice',
+              sourceRefBase: refBase,
+              note: `Excel: ${file.name}`
+            });
+            if (res.addedIn || res.addedOut) added++;
+            else skipped++;
+          } else {
+            const mv = S.addMovement({
+              itemId: item.id,
+              type: 'invoice_in',
+              qtyDelta: r.qty,
+              date: S.todayISO(),
+              sourceApp: 'excel_invoice',
+              sourceRef: refBase,
+              note: `Τιμολόγιο Excel: ${file.name}`
+            });
+            if (mv) added++;
+            else skipped++;
+          }
+        });
+        S.persist();
+        render();
+        toast(isDirect
+          ? `Απευθείας σε έργο: +${added} είσοδος & άμεση αφαίρεση (${skipped} ήδη υπάρχουσες)`
+          : `Εισήχθησαν +${added} εγγραφές τιμολογίου (${skipped} ήδη υπάρχουσες)`);
+      } catch (err) {
+        console.error(err);
+        toast('Σφάλμα ανάγνωσης Excel: ' + (err.message || ''));
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    // Local Imerologio Sync
+    main.querySelector('#sync-local-imer').addEventListener('click', () => {
+      const local = SStore.readLocalImerologio();
+      if (!local) {
+        toast('Δεν βρέθηκαν τοπικά δεδομένα Ημερολογίου στον ίδιο browser — χρησιμοποιήστε το Backup JSON!');
+        return;
+      }
+      try {
+        const emporosMode = main.querySelector('#sync-emporos-mode').value;
+        const res = S.syncFromImerologioData(local, { emporosMode });
+        render();
+        toast(`Ημερολόγιο: ${res.added} νέες κινήσεις (↩️ ${res.returnsAdded} επιστροφές, 🚚 ${res.directAdded} εμπόρου • ${res.skipped} ήδη ενημερωμένες)`);
+      } catch (err) {
+        toast('Σφάλμα συγχρονισμού: ' + err.message);
+      }
+    });
+
+    // Imerologio Backup JSON import
+    main.querySelector('#sync-file-imer').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const emporosMode = main.querySelector('#sync-emporos-mode').value;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const res = S.syncFromImerologioData(parsed, { emporosMode });
+          render();
+          toast(`Ημερολόγιο JSON: ${res.added} νέες κινήσεις (↩️ ${res.returnsAdded} επιστροφές, 🚚 ${res.directAdded} εμπόρου)`);
+        } catch (err) {
+          toast('Μη έγκυρο Backup JSON Ημερολογίου');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Local myTimologio Sync
+    main.querySelector('#sync-local-tim').addEventListener('click', () => {
+      const local = SStore.readLocalMyTimologio();
+      if (!local) {
+        toast('Δεν βρέθηκαν τοπικά δεδομένα myTimologio στον ίδιο browser');
+        return;
+      }
+      try {
+        const res = S.syncFromMyTimologioData(local);
+        render();
+        toast(`myTimologio: +${res.added} νέες καταναλώσεις (${res.skipped} ήδη ενημερωμένες)`);
+      } catch (err) {
+        toast('Σφάλμα: ' + err.message);
+      }
+    });
+
+    // myTimologio JSON file import
+    main.querySelector('#sync-file-tim').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const res = S.syncFromMyTimologioData(parsed);
+          render();
+          toast(`myTimologio JSON: +${res.added} νέες καταναλώσεις (${res.skipped} ήδη ενημερωμένες)`);
+        } catch (err) {
+          toast('Μη έγκυρο JSON myTimologio');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Full Backup Export
+    main.querySelector('#bk-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(S.get(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tn-apothiki-backup-${S.todayISO()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast('Κατέβηκε το Backup της Αποθήκης!');
+    });
+
+    // Full Backup Import
+    main.querySelector('#bk-import-json').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed.items) || !Array.isArray(parsed.movements)) {
+            toast('Μη έγκυρο αρχείο Backup Αποθήκης');
+            return;
+          }
+          if (!confirm('Να γίνει επαναφορά των δεδομένων της Αποθήκης από αυτό το Backup;')) return;
+          SStore.saveState(parsed);
+          S.init();
+          render();
+          toast('Έγινε επαναφορά του Backup!');
+        } catch (err) {
+          toast('Σφάλμα ανάγνωσης JSON');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+  }
+
+  /* ---------------- Main Render & Boot ---------------- */
+  function render() {
+    const st = S.get();
+    if (st.activeTab !== 'receive' && Scanner) Scanner.stopCamera();
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      const act = btn.getAttribute('data-tab') === st.activeTab;
+      btn.classList.toggle('is-active', act);
+      btn.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+
+    const badge = document.getElementById('receive-badge');
+    const pendCount = (st.pendingReceipts || []).length;
+    if (badge) {
+      badge.hidden = pendCount === 0;
+      badge.textContent = String(pendCount);
+    }
+
+    const main = document.getElementById('main-content');
+    if (st.activeTab === 'stock') renderStockTab(main);
+    else if (st.activeTab === 'receive') renderReceiveTab(main);
+    else if (st.activeTab === 'ledger') renderLedgerTab(main);
+    else if (st.activeTab === 'sync') renderSyncTab(main);
+  }
+
+  function boot() {
+    S.init();
+
+    document.getElementById('btn-quick-add').addEventListener('click', () => openAddMovementModal(null));
+    document.getElementById('btn-print-stock').addEventListener('click', printStockReport);
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.get().activeTab = btn.getAttribute('data-tab');
+        S.persist();
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    if (window.TNSync) {
+      const cloudBtn = document.getElementById('btn-cloud-sync-header');
+      if (cloudBtn && typeof window.TNSync.mountCloudButton === 'function') {
+        window.TNSync.mountCloudButton(cloudBtn, {
+          appKey: 'apothiki',
+          onSynced: (_res, silent) => {
+            S.init();
+            render();
+            if (!silent) toast('☁️ Συγχρονισμός Αποθήκης ολοκληρώθηκε!');
+          }
+        });
+      } else {
+        window.TNSync.initCloud();
+      }
+    }
+
+    render();
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+
+  return { render, toast };
+})();

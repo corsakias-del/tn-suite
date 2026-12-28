@@ -1,0 +1,607 @@
+/* =========================================================
+   State Engine — Αποθήκη Έδρας (Sync-Ready Schema)
+   Formula per item:
+   Indicative Balance = Invoices/Manual In
+                      - Project Transfers ("Από Έδρα" from Ημερολόγιο)
+                      - Daily Jobs (myTimologio)
+                      - Manual Out
+                      ± Manual Adjustments
+   ========================================================= */
+
+window.ApothikiState = (function () {
+  const SStore = window.ApothikiStorage;
+  const Xlsx = window.ApothikiXlsx;
+
+  const MOVEMENT_META = {
+    invoice_in: { label: '📥 Τιμολόγιο Αγοράς', pill: 'pill-green', sign: '+' },
+    manual_in: { label: '➕ Χειροκίνητη Εισαγωγή', pill: 'pill-blue', sign: '+' },
+    project_return_in: { label: '↩️ Επιστροφή από Έργο', pill: 'pill-green', sign: '+' },
+    project_edra_out: { label: '🏗️ Μεταφορά σε Έργο (Έδρα)', pill: 'pill-amber', sign: '−' },
+    project_direct_out: { label: '🚚 Απευθείας Τιμολόγιο σε Έργο', pill: 'pill-amber', sign: '−' },
+    mytimologio_out: { label: '🔧 Καθημερινή Εργασία (myTimologio)', pill: 'pill-violet', sign: '−' },
+    manual_out: { label: '📤 Εξαγωγή Εκτός Έργου', pill: 'pill-rose', sign: '−' },
+    manual_adjust: { label: '⚖️ Χειροκίνητη Διόρθωση', pill: 'pill-slate', sign: '±' }
+  };
+
+  function uid(prefix) {
+    return (prefix || 'ap') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function todayISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatDateGR(iso) {
+    if (!iso) return '—';
+    const p = String(iso).slice(0, 10).split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+  }
+
+  function formatMoney(v) {
+    return (Number(v) || 0).toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+
+  function formatQty(v) {
+    const n = Number(v) || 0;
+    return Number.isInteger(n) ? String(n) : n.toLocaleString('el-GR', { maximumFractionDigits: 2 });
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  let state = null;
+
+  function defaultCatalog() {
+    if (window.DefaultMaterialCatalog && Array.isArray(window.DefaultMaterialCatalog.items)) {
+      return {
+        sourceFile: window.DefaultMaterialCatalog.sourceFile || 'Basi_Timon_2026_v28.xlsx',
+        updatedAt: window.DefaultMaterialCatalog.updatedAt || todayISO(),
+        items: window.DefaultMaterialCatalog.items.slice()
+      };
+    }
+    return { sourceFile: '', updatedAt: '', items: [] };
+  }
+
+  function createInitialState() {
+    return {
+      version: 1,
+      activeTab: 'stock',
+      items: [],          // { id, code, barcode, description, category, unit, unitNetPrice, minThreshold, updatedAt }
+      movements: [],      // { id, itemId, code, description, unit, type, qtyDelta, date, sourceApp, sourceRef, note, createdAt, updatedAt }
+      pendingReceipts: [],// Future-ready queue for Photo/Barcode/AI-Vision -> «Προς Παραλαβή» confirmation
+      deletedIds: [],     // tombstones for future 2-way Firestore sync
+      catalog: defaultCatalog(),
+      settings: { geminiApiKey: '' },
+      lastSyncImerologio: '',
+      lastSyncMyTimologio: '',
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function init() {
+    const saved = SStore.loadState();
+    if (saved && Array.isArray(saved.items) && Array.isArray(saved.movements)) {
+      state = saved;
+      if (!state.catalog || !Array.isArray(state.catalog.items) || state.catalog.items.length === 0) {
+        state.catalog = defaultCatalog();
+      }
+      if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+      if (!Array.isArray(state.pendingReceipts)) state.pendingReceipts = [];
+      if (!state.settings || typeof state.settings !== 'object') state.settings = { geminiApiKey: '' };
+      if (!state.activeTab) state.activeTab = 'stock';
+    } else {
+      state = createInitialState();
+      persist();
+    }
+    return state;
+  }
+
+  function get() { return state; }
+
+  function persist() {
+    if (!state) return;
+    state.updatedAt = new Date().toISOString();
+    SStore.saveState(state);
+    if (window.TNSync) window.TNSync.markDirty('apothiki');
+  }
+
+  function lookupCatalogByCode(code) {
+    if (!code || !state || !state.catalog) return null;
+    const norm = Xlsx.normalizeText(code);
+    return (state.catalog.items || []).find((x) => Xlsx.normalizeText(x.code) === norm) || null;
+  }
+
+  function findOrCreateItem({ code, barcode, description, category, unit, unitNetPrice, minThreshold }) {
+    const cleanCode = String(code || '').trim();
+    const cleanBarcode = String(barcode || '').trim();
+    const cleanDesc = String(description || '').trim();
+    const normCode = Xlsx.normalizeText(cleanCode);
+    const normDesc = Xlsx.normalizeText(cleanDesc);
+
+    let found = null;
+    if (cleanBarcode) {
+      found = state.items.find((it) => it.barcode && it.barcode === cleanBarcode) || null;
+    }
+    if (!found && normCode) {
+      found = state.items.find((it) => Xlsx.normalizeText(it.code) === normCode) || null;
+    }
+    if (!found && normDesc) {
+      found = state.items.find((it) => Xlsx.normalizeText(it.description) === normDesc) || null;
+    }
+
+    const catMatch = cleanCode ? lookupCatalogByCode(cleanCode) : null;
+
+    if (found) {
+      if (!found.code && cleanCode) found.code = cleanCode;
+      if (!found.barcode && cleanBarcode) found.barcode = cleanBarcode;
+      if (!found.category && (category || (catMatch && catMatch.category))) {
+        found.category = category || catMatch.category;
+      }
+      if ((Number(unitNetPrice) || 0) > 0) {
+        found.unitNetPrice = Number(unitNetPrice);
+      } else if (!(Number(found.unitNetPrice) > 0) && catMatch) {
+        found.unitNetPrice = Number(catMatch.netPrice) || 0;
+      }
+      found.updatedAt = new Date().toISOString();
+      return found;
+    }
+
+    const created = {
+      id: uid('itm'),
+      code: cleanCode || (catMatch ? catMatch.code : ''),
+      barcode: cleanBarcode,
+      description: cleanDesc || (catMatch ? catMatch.description : 'Υλικό'),
+      category: category || (catMatch ? catMatch.category : 'Γενικά Υλικά'),
+      unit: unit || (catMatch ? catMatch.unit : 'ΤΕΜ') || 'ΤΕΜ',
+      unitNetPrice: (Number(unitNetPrice) > 0 ? Number(unitNetPrice) : (catMatch ? Number(catMatch.netPrice) : 0)) || 0,
+      minThreshold: minThreshold != null ? Number(minThreshold) : 0,
+      updatedAt: new Date().toISOString()
+    };
+    state.items.push(created);
+    return created;
+  }
+
+  function addMovement({ itemId, type, qtyDelta, date, sourceApp, sourceRef, note }) {
+    const delta = Number(qtyDelta) || 0;
+    if (!itemId || delta === 0) return null;
+
+    // Deduplicate synced external movements by sourceRef
+    if (sourceRef) {
+      const existing = state.movements.find((m) => m.sourceRef === sourceRef);
+      if (existing) {
+        if (existing.qtyDelta !== delta || existing.note !== (note || '')) {
+          existing.qtyDelta = delta;
+          existing.note = note || existing.note;
+          existing.updatedAt = new Date().toISOString();
+          return existing;
+        }
+        return null; // Already imported identically
+      }
+    }
+
+    const item = state.items.find((i) => i.id === itemId);
+    const now = new Date().toISOString();
+    const mv = {
+      id: uid('mov'),
+      itemId,
+      code: item ? item.code : '',
+      description: item ? item.description : '',
+      unit: item ? item.unit : 'ΤΕΜ',
+      type: type || 'manual_adjust',
+      qtyDelta: Math.round(delta * 1000) / 1000,
+      date: date || todayISO(),
+      sourceApp: sourceApp || 'apothiki',
+      sourceRef: sourceRef || '',
+      note: note || '',
+      createdAt: now,
+      updatedAt: now
+    };
+    state.movements.unshift(mv);
+    return mv;
+  }
+
+  function deleteMovement(movId) {
+    const exists = state.movements.some((m) => m.id === movId);
+    if (!exists) return false;
+    state.movements = state.movements.filter((m) => m.id !== movId);
+    if (!state.deletedIds.includes(movId)) state.deletedIds.push(movId);
+    persist();
+    return true;
+  }
+
+  function deleteItem(itemId) {
+    state.items = state.items.filter((i) => i.id !== itemId);
+    const removedMovs = state.movements.filter((m) => m.itemId === itemId).map((m) => m.id);
+    state.movements = state.movements.filter((m) => m.itemId !== itemId);
+    [itemId, ...removedMovs].forEach((id) => {
+      if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
+    });
+    persist();
+  }
+
+  function computeStock() {
+    const map = {};
+    state.items.forEach((it) => {
+      map[it.id] = {
+        item: it,
+        inQty: 0,
+        projectOutQty: 0,
+        timologioOutQty: 0,
+        manualOutQty: 0,
+        manualAdjQty: 0,
+        balance: 0,
+        indicativeValueNet: 0,
+        movementCount: 0,
+        isLow: false
+      };
+    });
+
+    state.movements.forEach((mv) => {
+      const bucket = map[mv.itemId];
+      if (!bucket) return;
+      const d = Number(mv.qtyDelta) || 0;
+      bucket.movementCount++;
+      bucket.balance += d;
+      if (mv.type === 'invoice_in' || mv.type === 'manual_in' || mv.type === 'project_return_in') bucket.inQty += d;
+      else if (mv.type === 'project_edra_out' || mv.type === 'project_direct_out') bucket.projectOutQty += Math.abs(d);
+      else if (mv.type === 'mytimologio_out') bucket.timologioOutQty += Math.abs(d);
+      else if (mv.type === 'manual_out') bucket.manualOutQty += Math.abs(d);
+      else bucket.manualAdjQty += d;
+    });
+
+    let totalPositiveValueNet = 0;
+    let lowOrNegCount = 0;
+
+    const list = Object.values(map).map((row) => {
+      row.balance = Math.round(row.balance * 1000) / 1000;
+      const unitP = Number(row.item.unitNetPrice) || 0;
+      row.indicativeValueNet = row.balance > 0 ? row.balance * unitP : 0;
+      totalPositiveValueNet += row.indicativeValueNet;
+      const thr = Number(row.item.minThreshold) || 0;
+      row.isLow = row.balance <= thr;
+      if (row.isLow) lowOrNegCount++;
+      return row;
+    });
+
+    list.sort((a, b) => a.item.description.localeCompare(b.item.description, 'el'));
+
+    return {
+      rows: list,
+      totalItems: list.length,
+      totalMovements: state.movements.length,
+      totalPositiveValueNet,
+      lowOrNegCount
+    };
+  }
+
+  function setDirectBalance(itemId, targetBalance, note) {
+    const stock = computeStock();
+    const row = stock.rows.find((r) => r.item.id === itemId);
+    if (!row) return null;
+    const diff = (Number(targetBalance) || 0) - row.balance;
+    if (Math.abs(diff) < 0.0001) return null;
+    const mv = addMovement({
+      itemId,
+      type: 'manual_adjust',
+      qtyDelta: diff,
+      date: todayISO(),
+      sourceApp: 'apothiki',
+      note: note || `Ορισμός ενδεικτικού υπολοίπου σε ${formatQty(targetBalance)}`
+    });
+    persist();
+    return mv;
+  }
+
+  // Direct delivery to project: arrives with invoice/list (+qty) AND immediately deducted to project (-qty)
+  function receiveDirectToProject({ itemId, qty, date, projectName, sourceApp, sourceRefBase, note }) {
+    const q = Math.abs(Number(qty) || 0);
+    if (!itemId || !(q > 0)) return { addedIn: false, addedOut: false };
+    const pLabel = projectName ? `Έργο: ${projectName}` : 'Απευθείας σε Έργο';
+    const extra = note ? ` (${note})` : '';
+    const mvIn = addMovement({
+      itemId,
+      type: 'invoice_in',
+      qtyDelta: q,
+      date: date || todayISO(),
+      sourceApp: sourceApp || 'apothiki',
+      sourceRef: sourceRefBase ? `${sourceRefBase}:in` : '',
+      note: `Είσοδος τιμολογίου για ${pLabel}${extra}`
+    });
+    const mvOut = addMovement({
+      itemId,
+      type: 'project_direct_out',
+      qtyDelta: -q,
+      date: date || todayISO(),
+      sourceApp: sourceApp || 'apothiki',
+      sourceRef: sourceRefBase ? `${sourceRefBase}:out` : '',
+      note: `Άμεση αφαίρεση → ${pLabel}${extra}`
+    });
+    return { addedIn: Boolean(mvIn), addedOut: Boolean(mvOut) };
+  }
+
+  // Sync / Import materials from Ημερολόγιο Έργου:
+  // - origin === 'edra' -> deduct (-qty)
+  // - origin === 'return_to_edra' -> return to warehouse (+qty)
+  // - origin === 'emporos' -> emporosMode: 'in_and_out' (default: +qty & immediate -qty) | 'deduct_only' (-qty) | 'skip'
+  function syncFromImerologioData(rawData, opts) {
+    const data = (rawData && rawData.data && Array.isArray(rawData.data.projects)) ? rawData.data : rawData;
+    if (!data || !Array.isArray(data.projects)) {
+      throw new Error('Δεν βρέθηκαν έργα Ημερολογίου στα δεδομένα');
+    }
+    const emporosMode = (opts && opts.emporosMode) || 'in_and_out';
+    let added = 0;
+    let skipped = 0;
+    let returnsAdded = 0;
+    let directAdded = 0;
+
+    data.projects.forEach((p) => {
+      (p.materials || []).forEach((m) => {
+        const rawQty = Number(m.qty) || 0;
+        if (rawQty === 0) return;
+
+        const item = findOrCreateItem({
+          code: m.catalogCode || '',
+          description: m.description || m.catalogDesc || 'Υλικό Έργου',
+          unit: m.unit || 'ΤΕΜ',
+          unitNetPrice: Number(m.unitNetPrice) || 0
+        });
+
+        if (m.origin === 'return_to_edra') {
+          const rQty = Math.abs(rawQty);
+          const ref = `imerologio_ret:${p.id}:${m.id}`;
+          const mv = addMovement({
+            itemId: item.id,
+            type: 'project_return_in',
+            qtyDelta: rQty,
+            date: m.date || todayISO(),
+            sourceApp: 'imerologio_ergou',
+            sourceRef: ref,
+            note: `Επιστροφή από έργο: ${p.name}` + (m.note ? ` (${m.note})` : '')
+          });
+          if (mv) { added++; returnsAdded++; } else skipped++;
+          return;
+        }
+
+        if (m.origin === 'edra' && rawQty > 0) {
+          const ref = `imerologio:${p.id}:${m.id}`;
+          const mv = addMovement({
+            itemId: item.id,
+            type: 'project_edra_out',
+            qtyDelta: -rawQty,
+            date: m.date || todayISO(),
+            sourceApp: 'imerologio_ergou',
+            sourceRef: ref,
+            note: `Έργο: ${p.name}` + (m.note ? ` (${m.note})` : '')
+          });
+          if (mv) added++;
+          else skipped++;
+          return;
+        }
+
+        if (m.origin === 'emporos' && rawQty > 0 && emporosMode !== 'skip') {
+          if (emporosMode === 'deduct_only') {
+            const ref = `imerologio_emp_out:${p.id}:${m.id}`;
+            const mv = addMovement({
+              itemId: item.id,
+              type: 'project_direct_out',
+              qtyDelta: -rawQty,
+              date: m.date || todayISO(),
+              sourceApp: 'imerologio_ergou',
+              sourceRef: ref,
+              note: `Αφαίρεση υλικού Εμπόρου → Έργο: ${p.name}` + (m.note ? ` (${m.note})` : '')
+            });
+            if (mv) { added++; directAdded++; } else skipped++;
+          } else {
+            const res = receiveDirectToProject({
+              itemId: item.id,
+              qty: rawQty,
+              date: m.date || todayISO(),
+              projectName: p.name,
+              sourceApp: 'imerologio_ergou',
+              sourceRefBase: `imerologio_emp:${p.id}:${m.id}`,
+              note: m.note || ''
+            });
+            if (res.addedIn || res.addedOut) { added++; directAdded++; } else skipped++;
+          }
+        }
+      });
+    });
+    state.lastSyncImerologio = new Date().toISOString();
+    persist();
+    return { added, skipped, returnsAdded, directAdded };
+  }
+
+  // Sync / Import materials from myTimologio (localStorage state or export quote JSON)
+  function syncFromMyTimologioData(rawData) {
+    if (!rawData || typeof rawData !== 'object') {
+      throw new Error('Δεν βρέθηκαν δεδομένα myTimologio');
+    }
+    const entries = [];
+    // Case A: single tn-timologio-quote-v1 export
+    if (rawData.schema === 'tn-timologio-quote-v1' && Array.isArray(rawData.materials)) {
+      entries.push({
+        date: rawData.date || todayISO(),
+        client: rawData.clientName || 'Εργασία',
+        refPrefix: `mytimologio_quote:${rawData.date || todayISO()}:${rawData.clientName || 'job'}`,
+        materials: rawData.materials
+      });
+    } else if (Array.isArray(rawData.materials)) {
+      // Case B: live tn_timologio_v20_state
+      entries.push({
+        date: rawData.date || todayISO(),
+        client: rawData.clientName || 'Τρέχουσα εργασία myTimologio',
+        refPrefix: `mytimologio_live:${rawData.date || todayISO()}:${rawData.clientName || 'live'}`,
+        materials: rawData.materials
+      });
+    } else if (Array.isArray(rawData.quotes)) {
+      rawData.quotes.forEach((q, qi) => {
+        if (Array.isArray(q.materials)) {
+          entries.push({
+            date: q.date || todayISO(),
+            client: q.clientName || `Εργασία #${qi + 1}`,
+            refPrefix: `mytimologio_hist:${q.id || qi}`,
+            materials: q.materials
+          });
+        }
+      });
+    }
+
+    let added = 0;
+    let skipped = 0;
+    entries.forEach((ent) => {
+      (ent.materials || []).forEach((m, idx) => {
+        const desc = (m.name || m.description || m.label || '').trim();
+        const qty = Number(m.qty != null ? m.qty : m.quantity) || 0;
+        if (!desc || !(qty > 0)) return;
+        const item = findOrCreateItem({
+          code: m.code || '',
+          description: desc,
+          unit: m.unit || 'ΤΕΜ',
+          unitNetPrice: Number(m.price || m.unitPrice || 0)
+        });
+        const ref = `${ent.refPrefix}:${idx}:${Xlsx.normalizeText(desc)}`;
+        const mv = addMovement({
+          itemId: item.id,
+          type: 'mytimologio_out',
+          qtyDelta: -qty,
+          date: ent.date,
+          sourceApp: 'mytimologio',
+          sourceRef: ref,
+          note: `myTimologio: ${ent.client}`
+        });
+        if (mv) added++;
+        else skipped++;
+      });
+    });
+    state.lastSyncMyTimologio = new Date().toISOString();
+    persist();
+    return { added, skipped };
+  }
+
+  // Export read-only summary helper for future TN Suite Hub
+  window.tnApothikiExportSummary = function () {
+    const st = computeStock();
+    return {
+      schema: 'tn-apothiki-summary-v1',
+      indicativeOnly: true,
+      exportedAt: new Date().toISOString(),
+      totalItems: st.totalItems,
+      lowOrNegCount: st.lowOrNegCount,
+      totalPositiveValueNet: Math.round(st.totalPositiveValueNet * 100) / 100,
+      items: st.rows.map((r) => ({
+        id: r.item.id,
+        code: r.item.code,
+        description: r.item.description,
+        unit: r.item.unit,
+        balance: r.balance,
+        unitNetPrice: r.item.unitNetPrice,
+        isLow: r.isLow
+      }))
+    };
+  };
+
+  // Queue detected photo/QR/barcode items as "Προς Παραλαβή" before confirming into stock
+  function enqueuePendingReceipt({ code, barcode, description, qty, unit, unitNetPrice, source, photoThumb, note }) {
+    const rec = {
+      id: uid('rcp'),
+      code: String(code || '').trim(),
+      barcode: String(barcode || '').trim(),
+      description: String(description || '').trim(),
+      qty: Number(qty) > 0 ? Number(qty) : 1,
+      unit: String(unit || 'ΤΕΜ').trim(),
+      unitNetPrice: Number(unitNetPrice) || 0,
+      source: source || 'photo_vision', // 'photo_vision' | 'barcode_scan' | 'manual_draft'
+      photoThumb: photoThumb || '',
+      note: String(note || '').trim(),
+      status: 'pending_review',
+      createdAt: new Date().toISOString()
+    };
+    if (!Array.isArray(state.pendingReceipts)) state.pendingReceipts = [];
+    state.pendingReceipts.unshift(rec);
+    persist();
+    return rec;
+  }
+
+  function deletePendingReceipt(rcpId) {
+    state.pendingReceipts = (state.pendingReceipts || []).filter((r) => r.id !== rcpId);
+    persist();
+  }
+
+  function confirmPendingReceipt(rcpId, opts) {
+    const rec = (state.pendingReceipts || []).find((r) => r.id === rcpId);
+    if (!rec) return false;
+    const destination = (opts && opts.destination) || 'warehouse'; // 'warehouse' | 'direct_project' | 'return_from_project'
+    const projectName = (opts && opts.projectName) || '';
+    const date = (opts && opts.date) || todayISO();
+
+    const item = findOrCreateItem({
+      code: rec.code,
+      barcode: rec.barcode,
+      description: rec.description || rec.code || 'Υλικό Παραλαβής',
+      unit: rec.unit || 'ΤΕΜ',
+      unitNetPrice: rec.unitNetPrice || 0
+    });
+
+    if (destination === 'direct_project') {
+      receiveDirectToProject({
+        itemId: item.id,
+        qty: rec.qty,
+        date,
+        projectName: projectName || 'Έργο',
+        sourceApp: rec.source || 'receipt',
+        note: rec.note || 'Παραλαβή από Φωτό/QR'
+      });
+    } else if (destination === 'return_from_project') {
+      addMovement({
+        itemId: item.id,
+        type: 'project_return_in',
+        qtyDelta: Math.abs(rec.qty),
+        date,
+        sourceApp: rec.source || 'receipt',
+        note: (projectName ? `Επιστροφή από ${projectName}` : 'Επιστροφή από Έργο') + (rec.note ? ` (${rec.note})` : '')
+      });
+    } else {
+      addMovement({
+        itemId: item.id,
+        type: 'invoice_in',
+        qtyDelta: Math.abs(rec.qty),
+        date,
+        sourceApp: rec.source || 'receipt',
+        note: rec.note || (rec.source === 'barcode_scan' ? 'Παραλαβή QR/Barcode' : 'Παραλαβή από Φωτογραφία')
+      });
+    }
+
+    state.pendingReceipts = state.pendingReceipts.filter((r) => r.id !== rcpId);
+    persist();
+    return true;
+  }
+
+  return {
+    MOVEMENT_META,
+    uid,
+    todayISO,
+    formatDateGR,
+    formatMoney,
+    formatQty,
+    escapeHtml,
+    init,
+    get,
+    persist,
+    findOrCreateItem,
+    addMovement,
+    deleteMovement,
+    deleteItem,
+    computeStock,
+    setDirectBalance,
+    receiveDirectToProject,
+    syncFromImerologioData,
+    syncFromMyTimologioData,
+    enqueuePendingReceipt,
+    deletePendingReceipt,
+    confirmPendingReceipt
+  };
+})();

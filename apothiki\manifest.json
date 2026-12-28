@@ -1,0 +1,10 @@
+{
+  "name": "Αποθήκη Έδρας — TN Suite",
+  "short_name": "Αποθήκη",
+  "description": "Ενδεικτικό υπόλοιπο υλικών έδρας από τιμολόγια, έργα Ημερολογίου και myTimologio (100% Offline-First)",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "el"
+}

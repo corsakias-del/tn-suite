@@ -1,0 +1,366 @@
+/* =========================================================
+   Tab 3: Ανάλυση Έργου (Σοβαρά Δεδομένα + 4 Εντολές Print)
+   ========================================================= */
+
+window.RenderAnalysis = (function () {
+  const S = window.AppState;
+  let txFilter = 'all'; // 'all' | 'income' | 'expense' | 'pending_vb'
+  let subUnitFilter = 'all'; // 'all' | '__general__' | subUnitId
+
+  function render(container, project) {
+    const stats = S.computeProjectStats(project);
+    const subUnits = project.subUnits || [];
+    if (subUnitFilter !== 'all' && subUnitFilter !== '__general__' && !subUnits.some((u) => u.id === subUnitFilter)) {
+      subUnitFilter = 'all';
+    }
+
+    const budgetPct = stats.budget && stats.budget > 0
+      ? Math.min(100, Math.round((stats.totalIncome / stats.budget) * 100))
+      : 0;
+
+    const filteredTxs = stats.visibleTransactions.filter((tx) => {
+      if (txFilter === 'income' && tx.kind !== 'income') return false;
+      if (txFilter === 'expense' && tx.kind !== 'expense') return false;
+      if (txFilter === 'pending_vb' && tx.syncStatus !== 'pending_visionboard') return false;
+      if (subUnitFilter === '__general__' && tx.subUnitId) return false;
+      if (subUnitFilter !== 'all' && subUnitFilter !== '__general__' && tx.subUnitId !== subUnitFilter) return false;
+      return true;
+    });
+
+    container.innerHTML = `
+      <!-- Print Suite (All 4 requested Print Commands) -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🖨️ Εκτυπώσεις Έργου</h2>
+            <p class="card-subtitle">Επιλέξτε ακριβώς ποια αναφορά θέλετε να εκτυπώσετε ή να αποθηκεύσετε σε PDF</p>
+          </div>
+          <button type="button" id="analysis-add-amount" class="btn btn-amber btn-sm">+ Νέο Ποσό</button>
+        </div>
+
+        <div class="print-grid">
+          <button type="button" class="btn btn-outline" data-print-mode="income">
+            🖨️ Πληρωμές Εσόδων
+          </button>
+          <button type="button" class="btn btn-outline" data-print-mode="transactions">
+            🖨️ Όλες οι Συναλλαγές
+          </button>
+          <button type="button" class="btn btn-outline" data-print-mode="diary">
+            🖨️ Ημερολόγιο (Χωρίς Ποσά)
+          </button>
+          <button type="button" class="btn btn-primary" data-print-mode="all">
+            🖨️ Print Όλα
+          </button>
+        </div>
+      </section>
+
+      <!-- Main Financial KPIs -->
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Προϋπολογισμός</div>
+          <div class="kpi-value">${stats.budget != null ? S.formatMoney(stats.budget) : '—'}</div>
+          ${stats.budget != null ? `
+            <div class="progress-track"><div class="progress-fill" style="width:${budgetPct}%;"></div></div>
+            <div class="kpi-sub">Εισπράχθηκε ${budgetPct}%</div>
+          ` : '<div class="kpi-sub">Χωρίς ορισμένο προϋπολογισμό</div>'}
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Σύνολο Εσόδων</div>
+          <div class="kpi-value text-emerald">${S.formatMoney(stats.totalIncome)}</div>
+          <div class="kpi-sub">
+            Καθαρό: ${S.formatMoney(stats.totalIncomeNet)} • ΦΠΑ: ${S.formatMoney(stats.totalIncomeVat)}
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Υπόλοιπο Είσπραξης</div>
+          <div class="kpi-value ${stats.remainingFromBudget != null && stats.remainingFromBudget > 0 ? 'text-amber' : 'text-emerald'}">
+            ${stats.remainingFromBudget != null ? S.formatMoney(stats.remainingFromBudget) : '—'}
+          </div>
+          <div class="kpi-sub">Μετρητά: ${S.formatMoney(stats.incomeByMethod.cash)} • Τράπ/POS: ${S.formatMoney(stats.incomeByMethod.bank + stats.incomeByMethod.pos_iris)}</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Καθαρό Ισοζύγιο</div>
+          <div class="kpi-value ${stats.netResult >= 0 ? 'text-emerald' : 'text-rose'}">${S.formatMoney(stats.netResult)}</div>
+          <div class="kpi-sub">
+            Έξοδα: ${S.formatMoney(stats.totalExpenses)} + Βοηθοί: ${S.formatMoney(stats.totalHelperCost)}
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-Units / Owners Balances Card (only detailed when defined) -->
+      ${stats.subUnitStats && stats.subUnitStats.length > 0 ? `
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">👥 Υπόλοιπα ανά Ιδιοκτήτη / Τμήμα (Υποέργα)</h2>
+              <p class="card-subtitle">Αναλυτική εικόνα εισπράξεων και υπολοίπου λογαριασμού ανά εγκατάσταση</p>
+            </div>
+            <button type="button" id="analysis-manage-subunits" class="btn btn-outline btn-xs">✎ Διαχείριση Ιδιοκτητών</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Τμήμα / Ιδιοκτήτης</th>
+                  <th class="num">Τιμή Υποέργου</th>
+                  <th class="num">Εισπράξεις</th>
+                  <th class="num">Υπόλοιπο Λογαριασμού</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="background:#fffbeb;">
+                  <td>
+                    <span class="pill pill-amber" style="font-size:0.74rem;">👑 MASTER / ΕΡΓΟΛΑΒΟΣ</span>
+                    <div style="font-size:0.78rem; color:var(--ink-secondary); margin-top:3px;">${S.escapeHtml(project.employer || 'Κύριο Έργο')}</div>
+                  </td>
+                  <td class="num">${stats.budget != null ? S.formatMoney(stats.budget) : '—'}</td>
+                  <td class="num text-emerald"><strong>${S.formatMoney(stats.visibleTransactions.filter((t) => t.kind === 'income' && !t.subUnitId).reduce((a, t) => a + (Number(t.amount) || 0), 0))}</strong></td>
+                  <td class="num text-amber">
+                    <strong>${stats.remainingFromBudget != null ? S.formatMoney(stats.remainingFromBudget) : '—'}</strong>
+                    <div style="font-size:0.7rem; color:var(--ink-muted);">Συνολικό έργου</div>
+                  </td>
+                  <td class="num">
+                    <button type="button" class="btn btn-amber btn-xs" data-an-su-filter="__general__">Φίλτρο</button>
+                  </td>
+                </tr>
+                ${stats.subUnitStats.map((u) => `
+                  <tr>
+                    <td>
+                      <strong>${S.escapeHtml(u.label)}</strong>
+                      ${u.ownerName ? `<div style="font-size:0.78rem; color:var(--ink-secondary);">${S.escapeHtml(u.ownerName)}${u.phone ? ' • ' + S.escapeHtml(u.phone) : ''}</div>` : ''}
+                      ${u.notes ? `<div style="font-size:0.74rem; color:var(--ink-muted);">${S.escapeHtml(u.notes)}</div>` : ''}
+                    </td>
+                    <td class="num">${u.budget != null ? S.formatMoney(u.budget) : '—'}</td>
+                    <td class="num text-emerald"><strong>${S.formatMoney(u.income)}</strong></td>
+                    <td class="num ${u.remaining != null && u.remaining > 0 ? 'text-amber' : 'text-emerald'}">
+                      <strong>${u.remaining != null ? S.formatMoney(u.remaining) : '—'}</strong>
+                    </td>
+                    <td class="num">
+                      <button type="button" class="btn btn-outline btn-xs" data-an-su-filter="${u.id}">Φίλτρο</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ` : `
+        <div class="card" style="padding:10px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <span style="font-size:0.82rem; color:var(--ink-secondary);">
+            Έχει το κτίριο ξεχωριστούς ιδιοκτήτες / εγκαταστάσεις; Ορίστε υποκατηγορίες για ξεχωριστό υπόλοιπο &amp; σημειώσεις.
+          </span>
+          <button type="button" id="analysis-manage-subunits" class="btn btn-outline btn-xs">👥 + Ιδιοκτήτες / Τμήματα</button>
+        </div>
+      `}
+
+      <!-- Breakdown: Expenses by Category & Payment Methods -->
+      <div class="grid-2">
+        <section class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Ανάλυση Εξόδων &amp; Βοηθών</h3>
+          <table class="data-table">
+            <tbody>
+              <tr>
+                <td>📦 Υλικά</td>
+                <td class="num"><strong>${S.formatMoney(stats.expenseByCategory.materials)}</strong></td>
+              </tr>
+              <tr>
+                <td>⛽ Καύσιμα</td>
+                <td class="num"><strong>${S.formatMoney(stats.expenseByCategory.fuels)}</strong></td>
+              </tr>
+              <tr>
+                <td>🛠️ Εργαλεία - Αναλώσιμα</td>
+                <td class="num"><strong>${S.formatMoney(stats.expenseByCategory.tools_consumables)}</strong></td>
+              </tr>
+              <tr>
+                <td>⚡ Λοιπά <span style="font-size:0.75rem; color:var(--amber-dark);">(→ Vision Board)</span></td>
+                <td class="num"><strong>${S.formatMoney(stats.expenseByCategory.other)}</strong></td>
+              </tr>
+              <tr>
+                <td>👷 Αμοιβές Βοηθών (${stats.helperStats.length})</td>
+                <td class="num"><strong>${S.formatMoney(stats.totalHelperCost)}</strong></td>
+              </tr>
+              <tr style="background:var(--surface-alt);">
+                <td><strong>Σύνολο Εξόδων Έργου</strong></td>
+                <td class="num text-rose"><strong>${S.formatMoney(stats.totalAllExpenses)}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Εισπράξεις ανά Τρόπο &amp; Κατάσταση Sync</h3>
+          <table class="data-table" style="margin-bottom:12px;">
+            <tbody>
+              <tr>
+                <td>💵 Μετρητά</td>
+                <td class="num"><strong>${S.formatMoney(stats.incomeByMethod.cash)}</strong></td>
+              </tr>
+              <tr>
+                <td>🏦 Τράπεζα</td>
+                <td class="num"><strong>${S.formatMoney(stats.incomeByMethod.bank)}</strong></td>
+              </tr>
+              <tr>
+                <td>💳 POS / IRIS</td>
+                <td class="num"><strong>${S.formatMoney(stats.incomeByMethod.pos_iris)}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="sync-banner">
+            <strong>Συγχρονισμός Vision Board 2027 &amp; Πορτοφόλι μου:</strong><br/>
+            • Εκκρεμή «Λοιπά» για Γρήγορη Καταχώρηση Vision Board: <strong>${stats.pendingVisionBoardCount}</strong><br/>
+            • Εργασίες Ημερολογίου χωρίς ποσό: <strong>Δεν στέλνονται</strong> στο Vision Board.<br/>
+            • Καταχωρήσεις από «Πορτοφόλι μου»: εμφανίζονται εδώ μόλις ολοκληρωθούν στο Vision Board.
+          </div>
+        </section>
+      </div>
+
+      <!-- Transactions Ledger -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Συναλλαγές Έργου (${filteredTxs.length})</h2>
+            <p class="card-subtitle">Πλήρες ιστορικό εσόδων και εξόδων</p>
+          </div>
+          <div class="seg-group" style="max-width:440px;">
+            <button type="button" class="btn btn-xs ${txFilter === 'all' ? 'btn-primary' : 'btn-outline'}" data-tx-filter="all">Όλα</button>
+            <button type="button" class="btn btn-xs ${txFilter === 'income' ? 'btn-emerald' : 'btn-outline'}" data-tx-filter="income">Έσοδα</button>
+            <button type="button" class="btn btn-xs ${txFilter === 'expense' ? 'btn-rose' : 'btn-outline'}" data-tx-filter="expense">Έξοδα</button>
+            <button type="button" class="btn btn-xs ${txFilter === 'pending_vb' ? 'btn-amber' : 'btn-outline'}" data-tx-filter="pending_vb">Εκκρεμή VB (${stats.pendingVisionBoardCount})</button>
+          </div>
+        </div>
+
+        ${subUnits.length > 0 ? `
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px;">
+            <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:600;">Τμήμα / Ιδιοκτήτης:</span>
+            <button type="button" class="btn btn-xs ${subUnitFilter === 'all' ? 'btn-primary' : 'btn-outline'}" data-an-su-filter="all">Όλα</button>
+            <button type="button" class="btn btn-xs ${subUnitFilter === '__general__' ? 'btn-amber' : 'btn-outline'}" data-an-su-filter="__general__">👑 Master / Εργολάβος</button>
+            ${subUnits.map((u) => `
+              <button type="button" class="btn btn-xs ${subUnitFilter === u.id ? 'btn-primary' : 'btn-outline'}" data-an-su-filter="${u.id}">
+                👤 ${S.escapeHtml(u.label)}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        ${filteredTxs.length === 0 ? `
+          <div class="empty-state">Δεν υπάρχουν συναλλαγές σε αυτή την προβολή.</div>
+        ` : `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ημερομηνία</th>
+                  <th>Τύπος &amp; Λεπτομέρειες</th>
+                  <th>Σχόλιο</th>
+                  <th>Sync</th>
+                  <th class="num">Ποσό</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filteredTxs.map((tx) => {
+                  const syncBadge = window.SyncBridge.getStatusLabel(tx);
+                  const suLabel = S.getSubUnitLabel(project, tx.subUnitId);
+                  const details = tx.kind === 'income'
+                    ? `${S.PAYMENT_STATUSES[tx.paymentStatus] || ''} • ${S.PAYMENT_METHODS[tx.paymentMethod] || ''} • ${tx.vatIncluded ? 'Με ΦΠΑ' : 'Χωρίς ΦΠΑ'}`
+                    : `${S.EXPENSE_CATEGORIES[tx.expenseCategory] || 'Λοιπά'}`;
+                  return `
+                    <tr>
+                      <td style="white-space:nowrap;">${S.formatDateGR(tx.date)}</td>
+                      <td>
+                        <span class="pill ${tx.kind === 'income' ? 'pill-green' : 'pill-rose'}">
+                          ${tx.kind === 'income' ? 'Έσοδο' : 'Έξοδο'}
+                        </span>
+                        ${suLabel
+                          ? `<span class="pill pill-violet" style="margin-left:4px; font-size:0.72rem;">👤 ${S.escapeHtml(suLabel)}</span>`
+                          : (subUnits.length > 0 ? '<span class="pill pill-amber" style="margin-left:4px; font-size:0.72rem;">👑 Master / Εργολάβος</span>' : '')}
+                        <div style="font-size:0.78rem; color:var(--ink-secondary); margin-top:3px;">${S.escapeHtml(details)}</div>
+                      </td>
+                      <td>${S.escapeHtml(tx.description || '—')}</td>
+                      <td>
+                        <span class="pill ${syncBadge.cls}" style="font-size:0.72rem;">${syncBadge.text}</span>
+                        ${tx.syncStatus === 'pending_visionboard'
+                          ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-xs" data-complete-vb="${tx.id}">✓ Ολοκληρώθηκε στο VB</button></div>`
+                          : ''}
+                      </td>
+                      <td class="num" style="font-weight:700; white-space:nowrap;">
+                        <span class="${tx.kind === 'income' ? 'text-emerald' : 'text-rose'}">
+                          ${tx.kind === 'income' ? '+' : '−'}${S.formatMoney(tx.amount)}
+                        </span>
+                      </td>
+                      <td class="num">
+                        <button type="button" class="btn btn-danger-soft btn-xs" data-del-tx="${tx.id}" title="Διαγραφή">✕</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+    `;
+
+    // Bind Print Buttons
+    container.querySelectorAll('[data-print-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-print-mode');
+        window.AppPrint.printReport(project, mode);
+      });
+    });
+
+    container.querySelector('#analysis-add-amount').addEventListener('click', () => {
+      window.AppModals.openAmountModal();
+    });
+
+    const suBtn = container.querySelector('#analysis-manage-subunits');
+    if (suBtn) {
+      suBtn.addEventListener('click', () => window.AppModals.openSubUnitsModal(project));
+    }
+
+    container.querySelectorAll('[data-an-su-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        subUnitFilter = btn.getAttribute('data-an-su-filter');
+        window.App.render();
+      });
+    });
+
+    // Filter buttons
+    container.querySelectorAll('[data-tx-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        txFilter = btn.getAttribute('data-tx-filter');
+        window.App.render();
+      });
+    });
+
+    // Complete Vision Board pending item
+    container.querySelectorAll('[data-complete-vb]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const txId = btn.getAttribute('data-complete-vb');
+        window.SyncBridge.markVisionBoardProcessed(project, txId);
+        window.App.render();
+        window.App.toast('Σημειώθηκε ως ολοκληρωμένο στο Vision Board');
+      });
+    });
+
+    // Delete transaction
+    container.querySelectorAll('[data-del-tx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!confirm('Να διαγραφεί αυτή η συναλλαγή;')) return;
+        const txId = btn.getAttribute('data-del-tx');
+        project.transactions = (project.transactions || []).filter((t) => t.id !== txId);
+        window.SyncBridge.removeTransactionFromQueue(txId);
+        S.persist();
+        window.App.render();
+        window.App.toast('Η συναλλαγή διαγράφηκε');
+      });
+    });
+  }
+
+  return { render };
+})();

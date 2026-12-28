@@ -1,0 +1,1113 @@
+/* =========================================================
+   TN Web Suite — Shared Offline-First 2-Way Sync & Cross-App Bridge
+   Uses the existing Firebase project (cashflowv2026) and existing
+   Firestore rule: /cashflowUsers/{uid}/state/{docId}
+   - 100% Offline-First (works over file:// and offline PWA with 0 blocking CDNs)
+   - Dynamic Firebase SDK v10.14.1 import ONLY when online + HTTPS/HTTP
+   - Pure-JS Two-Way Merge by id + updatedAt + deletedIds tombstones
+   - Cross-App Bridge:
+       * Ημερολόγιο Έργου -> Vision Board 2027 (payments, expenses, quickItems for Λοιπά)
+       * myTimologio -> Vision Board 2027 & Αποθήκη Έδρας
+       * Ημερολόγιο Έργου -> Αποθήκη Έδρας (Από Έδρα, Επιστροφές, Από Έμπορο)
+   ========================================================= */
+
+window.TNSync = (function () {
+  const DEFAULT_FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyBK_SUIVmGb2rzF6UUzbMuFOfyGEp6HedM',
+    authDomain: 'cashflowv2026.firebaseapp.com',
+    projectId: 'cashflowv2026',
+    storageBucket: 'cashflowv2026.firebasestorage.app',
+    messagingSenderId: '696904023899',
+    appId: '1:696904023899:web:a949594d5942e3bc46247e'
+  };
+
+  const STORAGE_KEYS = {
+    visionBoard: 'tn_cashflow_v13',
+    imerologio: 'imerologio_ergou_state_v1',
+    apothiki: 'tn_apothiki_state_v1',
+    mytimologioState: 'tn_timologio_v20_state',
+    mytimologioSettings: 'tn_timologio_v20_settings',
+    syncMeta: 'tn_suite_sync_meta_v1',
+    outbox: 'tn_suite_outbox_v1'
+  };
+
+  const DOC_IDS = {
+    visionBoard: 'main',
+    imerologio: 'imerologio_ergou',
+    apothiki: 'apothiki_edras',
+    mytimologio: 'mytimologio_v20',
+    outbox: 'suite_outbox'
+  };
+
+  /* ---------------- Local JSON Helpers ---------------- */
+  function readJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : (fallback !== undefined ? fallback : null);
+    } catch (e) {
+      return fallback !== undefined ? fallback : null;
+    }
+  }
+
+  function writeJson(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+      return true;
+    } catch (e) {
+      console.error('TNSync writeJson error:', key, e);
+      return false;
+    }
+  }
+
+  function getMeta() {
+    const m = readJson(STORAGE_KEYS.syncMeta, null);
+    if (m && typeof m === 'object') return m;
+    return {
+      dirty: {},
+      lastCloudSync: {},
+      lastEmail: '',
+      customFirebaseConfig: null
+    };
+  }
+
+  function saveMeta(m) {
+    writeJson(STORAGE_KEYS.syncMeta, m);
+  }
+
+  function markDirty(appKey) {
+    const m = getMeta();
+    if (!m.dirty) m.dirty = {};
+    m.dirty[appKey] = Date.now();
+    saveMeta(m);
+    scheduleAutoPush(appKey);
+  }
+
+  /* ---------------- Pure-JS 2-Way Merge Primitives ---------------- */
+  function toTs(val) {
+    if (!val) return 0;
+    if (typeof val === 'number') return val;
+    const t = Date.parse(val);
+    return isNaN(t) ? 0 : t;
+  }
+
+  function mergeArrayById(localArr, remoteArr, deletedSet) {
+    const map = new Map();
+    const del = deletedSet instanceof Set ? deletedSet : new Set(deletedSet || []);
+
+    (localArr || []).forEach((item) => {
+      if (!item || !item.id || del.has(item.id)) return;
+      map.set(item.id, item);
+    });
+
+    (remoteArr || []).forEach((rItem) => {
+      if (!rItem || !rItem.id || del.has(rItem.id)) return;
+      const lItem = map.get(rItem.id);
+      if (!lItem) {
+        map.set(rItem.id, rItem);
+      } else {
+        const lTs = toTs(lItem.updatedAt || lItem.createdAt);
+        const rTs = toTs(rItem.updatedAt || rItem.createdAt);
+        if (rTs >= lTs) map.set(rItem.id, rItem);
+      }
+    });
+
+    return Array.from(map.values());
+  }
+
+  function mergeImerologioStates(localSt, remoteSt) {
+    if (!localSt) return remoteSt;
+    if (!remoteSt) return localSt;
+    const delSet = new Set([...(localSt.deletedIds || []), ...(remoteSt.deletedIds || [])]);
+
+    // Merge projects deeply by project.id (merging nested arrays too so mobile + PC edits never overwrite!)
+    const projMap = new Map();
+    (localSt.projects || []).forEach((p) => { if (p && p.id && !delSet.has(p.id)) projMap.set(p.id, Object.assign({}, p)); });
+
+    (remoteSt.projects || []).forEach((rp) => {
+      if (!rp || !rp.id || delSet.has(rp.id)) return;
+      const lp = projMap.get(rp.id);
+      if (!lp) {
+        projMap.set(rp.id, rp);
+        return;
+      }
+      const newer = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rp : lp;
+      const mergedP = Object.assign({}, lp, rp, {
+        name: newer.name,
+        employer: newer.employer,
+        location: newer.location,
+        budget: newer.budget,
+        status: newer.status,
+        completedAt: newer.completedAt,
+        oneDriveFolderPath: newer.oneDriveFolderPath || lp.oneDriveFolderPath || rp.oneDriveFolderPath || '',
+        diaryDays: Object.assign({}, lp.diaryDays || {}, rp.diaryDays || {}),
+        materials: mergeArrayById(lp.materials, rp.materials, delSet),
+        notes: mergeArrayById(lp.notes, rp.notes, delSet),
+        photos: mergeArrayById(lp.photos, rp.photos, delSet),
+        plans: mergeArrayById(lp.plans, rp.plans, delSet),
+        ydeRecords: mergeArrayById(lp.ydeRecords, rp.ydeRecords, delSet),
+        transactions: mergeArrayById(lp.transactions, rp.transactions, delSet),
+        subUnits: mergeArrayById(lp.subUnits, rp.subUnits, delSet),
+        updatedAt: new Date(Math.max(toTs(lp.updatedAt), toTs(rp.updatedAt), Date.now())).toISOString()
+      });
+      projMap.set(rp.id, mergedP);
+    });
+
+    return Object.assign({}, remoteSt, localSt, {
+      projects: Array.from(projMap.values()),
+      helpers: mergeArrayById(localSt.helpers, remoteSt.helpers, delSet),
+      workButtons: Array.from(new Set([...(localSt.workButtons || []), ...(remoteSt.workButtons || [])])),
+      materialAliases: Object.assign({}, remoteSt.materialAliases || {}, localSt.materialAliases || {}),
+      deletedIds: Array.from(delSet),
+      seedVersion: Math.max(Number(localSt.seedVersion) || 0, Number(remoteSt.seedVersion) || 0),
+      updatedAt: new Date().toISOString()
+    });
+  }
+
+  function mergeApothikiStates(localSt, remoteSt) {
+    if (!localSt) return remoteSt;
+    if (!remoteSt) return localSt;
+    const delSet = new Set([...(localSt.deletedIds || []), ...(remoteSt.deletedIds || [])]);
+    return Object.assign({}, remoteSt, localSt, {
+      items: mergeArrayById(localSt.items, remoteSt.items, delSet),
+      movements: mergeArrayById(localSt.movements, remoteSt.movements, delSet)
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
+      pendingReceipts: mergeArrayById(localSt.pendingReceipts, remoteSt.pendingReceipts, delSet),
+      deletedIds: Array.from(delSet),
+      updatedAt: new Date().toISOString()
+    });
+  }
+
+  /* ---------------- Cross-App Bridges (Zero Double-Posting!) ---------------- */
+  function projectDisplayKey(p) {
+    if (!p) return 'Έργο';
+    if (p.employer && p.name && !p.name.toLowerCase().includes(p.employer.toLowerCase())) {
+      return `${p.employer} — ${p.name}`;
+    }
+    return p.name || p.employer || 'Έργο';
+  }
+
+  function normGr(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/ς/g, 'σ')
+      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function cleanVbProjectBaseName(projName) {
+    // Strip parenthetical sub-tags like "(ΥΔΕ)", "(θεμελίωση)", "(εργοταξιακό)" when matching parent project
+    return String(projName || '')
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function mapVbMethodToImer(payMethod) {
+    const m = normGr(payMethod);
+    if (m.includes('καταθεσ') || m.includes('τραπεζ')) return 'bank';
+    if (m.includes('pos') || m.includes('iris') || m.includes('καρτ')) return 'pos_iris';
+    return 'cash';
+  }
+
+  // Bridge 1A: Ημερολόγιο Έργου -> Vision Board 2027 (100% native Vision Board v15.6 schema!)
+  function syncImerologioToVisionBoard() {
+    const imer = readJson(STORAGE_KEYS.imerologio, null);
+    const vb = readJson(STORAGE_KEYS.visionBoard, null);
+    if (!imer || !Array.isArray(imer.projects)) {
+      return { ok: false, message: 'Δεν βρέθηκαν δεδομένα Ημερολογίου Έργου σε αυτόν τον browser.' };
+    }
+    const vbState = (vb && typeof vb === 'object') ? vb : {
+      payments: [], expenses: [], helper: [], materials: [], projectExtras: [], quickItems: [], deletedIds: []
+    };
+    if (!Array.isArray(vbState.payments)) vbState.payments = [];
+    if (!Array.isArray(vbState.expenses)) vbState.expenses = [];
+    if (!Array.isArray(vbState.quickItems)) vbState.quickItems = [];
+    const vbDeleted = new Set(vbState.deletedIds || []);
+
+    const existingRefs = new Set();
+    const existingIds = new Set();
+    [...vbState.payments, ...vbState.expenses, ...vbState.quickItems].forEach((row) => {
+      if (row && row.tnSyncRef) existingRefs.add(row.tnSyncRef);
+      if (row && row.id) existingIds.add(String(row.id));
+    });
+
+    const catLabels = {
+      fuels: 'Καύσιμα',
+      tools_consumables: 'Εργαλεία / εξοπλισμός',
+      materials: 'Υλικά',
+      other: 'Λοιπά έξοδα'
+    };
+    const methodLabels = {
+      cash: 'Μετρητά',
+      bank: 'Κατάθεση',
+      pos_iris: 'POS / IRIS'
+    };
+
+    let addedPayments = 0;
+    let addedExpenses = 0;
+    let addedQuick = 0;
+    let skipped = 0;
+
+    imer.projects.forEach((p) => {
+      const projKey = projectDisplayKey(p);
+      (p.transactions || []).forEach((tx) => {
+        const amt = Number(tx.amount) || 0;
+        if (!(amt > 0)) return;
+        // NEVER bounce back a transaction that originated from Vision Board!
+        if (tx.source === 'vision_board' || (tx.vbPaymentId && existingIds.has(String(tx.vbPaymentId)))) {
+          skipped++;
+          return;
+        }
+        const ref = `imer_tx:${p.id}:${tx.id}`;
+        if (existingRefs.has(ref) || vbDeleted.has(ref)) {
+          skipped++;
+          return;
+        }
+        const nowTs = Date.now();
+        if (tx.kind === 'income') {
+          vbState.payments.push({
+            id: ref,
+            tnSyncRef: ref,
+            sourceApp: 'imerologio_ergou',
+            date: tx.date || new Date().toISOString().slice(0, 10),
+            source: 'Νέα Εγκατάσταση / Ανακαίνιση',
+            client: p.employer || p.name,
+            project: p.name,
+            kind: tx.paymentStatus === 'exoflesi' ? 'final' : 'advance',
+            amount: amt,
+            vat: tx.vatIncluded ? 'yes' : 'no',
+            knownMaterials: 0,
+            quoteTotal: Number(p.budget) || 0,
+            payMethod: methodLabels[tx.paymentMethod] || 'Μετρητά',
+            notes: tx.description || 'Από Ημερολόγιο Έργου',
+            updatedAt: nowTs
+          });
+          addedPayments++;
+        } else if (tx.expenseCategory === 'other' || tx.syncStatus === 'pending_visionboard') {
+          vbState.quickItems.push({
+            id: ref,
+            tnSyncRef: ref,
+            sourceApp: 'imerologio_ergou',
+            date: tx.date || new Date().toISOString().slice(0, 10),
+            type: 'expense',
+            client: p.employer || '',
+            project: projKey,
+            category: 'Λοιπά έξοδα',
+            amount: amt,
+            notes: `[Ημερολόγιο: ${projKey}] ${tx.description || 'Λοιπά έξοδα (προς συμπλήρωση)'}`,
+            updatedAt: nowTs
+          });
+          addedQuick++;
+        } else {
+          vbState.expenses.push({
+            id: ref,
+            tnSyncRef: ref,
+            sourceApp: 'imerologio_ergou',
+            date: tx.date || new Date().toISOString().slice(0, 10),
+            project: projKey,
+            category: catLabels[tx.expenseCategory] || 'Λοιπά έξοδα',
+            amount: amt,
+            notes: `[Ημερολόγιο: ${projKey}] ${tx.description || ''}`.trim(),
+            updatedAt: nowTs
+          });
+          addedExpenses++;
+        }
+        existingRefs.add(ref);
+      });
+    });
+
+    if (addedPayments + addedExpenses + addedQuick > 0) {
+      vbState.pendingSync = true;
+      writeJson(STORAGE_KEYS.visionBoard, vbState);
+    }
+
+    return {
+      ok: true,
+      addedPayments,
+      addedExpenses,
+      addedQuick,
+      skipped,
+      totalAdded: addedPayments + addedExpenses + addedQuick
+    };
+  }
+
+  // Bridge 1B (Reverse): Vision Board 2027 -> Ημερολόγιο Έργου
+  // - Matches existing Ημερολόγιο projects smartly (by project name / keywords / client, incl. (ΥΔΕ) / (θεμελίωση))
+  // - Optionally creates missing OPEN projects from Vision Board (projects with advance payments & no final yet)
+  // - Skips wages ('wage') and one-off repairs ('Βλάβη / Συντήρηση') so Ημερολόγιο stays clean!
+  function syncVisionBoardToImerologio(opts) {
+    const vb = (opts && opts.vbData) || readJson(STORAGE_KEYS.visionBoard, null);
+    const imer = readJson(STORAGE_KEYS.imerologio, null);
+    if (!vb || !Array.isArray(vb.payments)) {
+      return { ok: false, message: 'Δεν βρέθηκαν δεδομένα Vision Board (payments).' };
+    }
+    if (!imer || !Array.isArray(imer.projects)) {
+      return { ok: false, message: 'Ανοίξτε πρώτα 1 φορά το Ημερολόγιο Έργου ώστε να αρχικοποιηθούν τα έργα.' };
+    }
+
+    const createMissingOpen = !opts || opts.createMissingOpenProjects !== false;
+
+    function findMatchingImerProject(vbPay) {
+      const rawProj = cleanVbProjectBaseName(vbPay.project || '');
+      const normProj = normGr(rawProj);
+      const normClient = normGr(vbPay.client || '');
+
+      // Exclude noise terms that shouldn't match by generic word alone
+      const stopWords = new Set(['εργο', 'νεα', 'εγκατασταση', 'ανακαινιση', 'βλαβη', 'συντηρηση', 'υδε', 'μικρο', '4']);
+      const projTokens = normProj.split(' ').filter((t) => t.length >= 3 && !stopWords.has(t));
+
+      let best = null;
+      let bestScore = 0;
+
+      imer.projects.forEach((p) => {
+        const pName = normGr(p.name);
+        const pLoc = normGr(p.location);
+        const pEmp = normGr(p.employer);
+        const hay = `${pName} ${pLoc} ${pEmp}`;
+
+        let score = 0;
+        if (normProj && (pName.includes(normProj) || pLoc.includes(normProj))) {
+          score += 100;
+        }
+        if (projTokens.length > 0) {
+          let hits = 0;
+          projTokens.forEach((t) => { if (hay.includes(t)) hits++; });
+          if (hits === projTokens.length) score += 85;
+          else if (hits > 0) score += hits * 35;
+        }
+        // If VB payment has no project field, match by exact client name when project name includes client
+        if (!normProj && normClient && normClient.length >= 4 && (pName.includes(normClient) || (pEmp && pEmp === normClient && pName === normClient))) {
+          score += 75;
+        }
+        if (normClient && pEmp && (pEmp.includes(normClient) || normClient.includes(pEmp))) {
+          score += 15;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = p;
+        }
+      });
+
+      return bestScore >= 70 ? best : null;
+    }
+
+    // Group Vision Board payments by normalized group key to detect OPEN projects (have advance & no final)
+    const groups = {};
+    vb.payments.forEach((pay) => {
+      if (!pay || pay.kind === 'wage') return;
+      const src = normGr(pay.source || '');
+      if (src.includes('βλαβη') || src.includes('ημερομισθ')) return;
+      const baseProj = cleanVbProjectBaseName(pay.project || '');
+      const client = String(pay.client || '').trim();
+      const key = normGr(baseProj ? `${client}|${baseProj}` : `${client}|__noproj__`);
+      if (!key || key === '|__noproj__') return;
+      if (!groups[key]) {
+        groups[key] = { client, baseProj, payments: [], hasAdvance: false, hasFinal: false, maxQuote: 0, minDate: '' };
+      }
+      const g = groups[key];
+      g.payments.push(pay);
+      if (pay.kind === 'advance') g.hasAdvance = true;
+      if (pay.kind === 'final' && !normGr(pay.project || '').includes('υδε') && !normGr(pay.project || '').includes('εργοταξ')) {
+        g.hasFinal = true;
+      }
+      if (Number(pay.quoteTotal) > g.maxQuote) g.maxQuote = Number(pay.quoteTotal);
+      if (pay.date && (!g.minDate || pay.date < g.minDate)) g.minDate = pay.date;
+    });
+
+    let importedPayments = 0;
+    let skippedPayments = 0;
+    let createdProjects = 0;
+    const matchedSummary = {};
+
+    function attachPaymentToProject(targetProj, pay) {
+      if (!Array.isArray(targetProj.transactions)) targetProj.transactions = [];
+      const txId = `vb_pay_${pay.id || (pay.date + '_' + pay.amount)}`;
+      // Deduplicate by vbPaymentId, tnSyncRef, or exact same date+amount+kind
+      const dup = targetProj.transactions.some((t) =>
+        t.id === txId ||
+        (pay.id && t.vbPaymentId === String(pay.id)) ||
+        (pay.tnSyncRef && pay.tnSyncRef === `imer_tx:${targetProj.id}:${t.id}`) ||
+        (t.kind === 'income' && t.date === pay.date && Math.abs((Number(t.amount) || 0) - (Number(pay.amount) || 0)) < 0.01)
+      );
+      if (dup) {
+        skippedPayments++;
+        return false;
+      }
+      const descParts = [];
+      if (pay.project) descParts.push(pay.project);
+      if (pay.notes) descParts.push(pay.notes);
+      descParts.push('(από Vision Board)');
+
+      targetProj.transactions.unshift({
+        id: txId,
+        vbPaymentId: String(pay.id || ''),
+        kind: 'income',
+        date: pay.date || new Date().toISOString().slice(0, 10),
+        amount: Number(pay.amount) || 0,
+        vatIncluded: pay.vat === 'yes' || pay.vat === true,
+        vatRate: 24,
+        paymentStatus: pay.kind === 'final' ? 'exoflesi' : 'enanti',
+        paymentMethod: mapVbMethodToImer(pay.payMethod),
+        subUnitId: '',
+        description: descParts.join(' — '),
+        source: 'vision_board',
+        syncStatus: 'synced',
+        visionBoardCompleted: true,
+        createdAt: new Date().toISOString()
+      });
+
+      if ((!targetProj.budget || targetProj.budget <= 0) && Number(pay.quoteTotal) > 0) {
+        targetProj.budget = Number(pay.quoteTotal);
+      }
+      targetProj.updatedAt = new Date().toISOString();
+      importedPayments++;
+      matchedSummary[targetProj.name] = (matchedSummary[targetProj.name] || 0) + 1;
+      return true;
+    }
+
+    // Pass 1: Match every eligible Vision Board payment to an EXISTING Ημερολόγιο project
+    const unmatchedOpenGroups = [];
+    Object.values(groups).forEach((g) => {
+      const samplePay = { client: g.client, project: g.baseProj };
+      const existingProj = findMatchingImerProject(samplePay);
+      if (existingProj) {
+        g.payments.forEach((pay) => attachPaymentToProject(existingProj, pay));
+      } else if (createMissingOpen && g.hasAdvance && !g.hasFinal) {
+        unmatchedOpenGroups.push(g);
+      }
+    });
+
+    // Pass 2: Create missing OPEN projects from Vision Board (only unfinished projects with advance!)
+    unmatchedOpenGroups.forEach((g) => {
+      const projName = g.baseProj
+        ? (g.client ? `${g.client} — ${g.baseProj}` : g.baseProj)
+        : g.client;
+      const newProj = {
+        id: 'prj_vb_' + normGr(projName).replace(/\s+/g, '_').slice(0, 32),
+        name: projName,
+        employer: g.client || projName,
+        location: g.baseProj || '',
+        startDate: g.minDate || new Date().toISOString().slice(0, 10),
+        budget: g.maxQuote > 0 ? g.maxQuote : null,
+        projectType: 'standard',
+        status: 'active',
+        completedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        history: [{
+          at: new Date().toISOString(),
+          field: 'Εισαγωγή από Vision Board',
+          oldVal: '',
+          newVal: `Ανοιχτό έργο (${g.payments.length} πληρωμές)`,
+          note: ''
+        }],
+        subUnits: [],
+        diaryDays: {},
+        materials: [],
+        materialOrder: { supplierName: '', deliveryNote: '', aneuChecked: false, aneuText: 'Άνευ ...', items: [] },
+        socketSheets: null,
+        oneDriveFolderPath: '',
+        notes: [],
+        photos: [],
+        plans: [],
+        ydeRecords: [],
+        transactions: [],
+        microscope: {
+          distanceKm: 0, commuteMinutesOneWay: 20, workHoursPerDay: 8,
+          fuelConsumptionPer100: 7.5, fuelPricePerLiter: 1.75,
+          serviceCost: 250, serviceIntervalKm: 15000,
+          coffeesPerDay: 1, coffeePrice: 2.2, customExtras: []
+        }
+      };
+
+      if (!imer.projects.some((p) => p.id === newProj.id)) {
+        imer.projects.push(newProj);
+        createdProjects++;
+      }
+      const target = imer.projects.find((p) => p.id === newProj.id) || newProj;
+      g.payments.forEach((pay) => attachPaymentToProject(target, pay));
+    });
+
+    if (importedPayments > 0 || createdProjects > 0) {
+      imer.updatedAt = new Date().toISOString();
+      writeJson(STORAGE_KEYS.imerologio, imer);
+      markDirty('imerologio');
+    }
+
+    return {
+      ok: true,
+      importedPayments,
+      skippedPayments,
+      createdProjects,
+      matchedSummary
+    };
+  }
+
+  // Bridge 2: myTimologio Quote -> Vision Board (Γρήγορη Καταχώρηση) & Αποθήκη Έδρας
+  function sendMyTimologioQuote(quote) {
+    if (!quote || typeof quote !== 'object') return { ok: false, message: 'Κενή εκτίμηση myTimologio' };
+    const vb = readJson(STORAGE_KEYS.visionBoard, null) || { quickItems: [], payments: [], expenses: [] };
+    if (!Array.isArray(vb.quickItems)) vb.quickItems = [];
+    const totalAmt = Number(quote.totals && (quote.totals.finalTotal || quote.totals.grandTotal || quote.totals.total || quote.totals.netTotal)) || 0;
+    const ref = `mytimologio:${quote.date || ''}:${(quote.clientName || 'work').trim()}:${totalAmt}`;
+
+    let sentToVb = false;
+    if (totalAmt > 0 && !vb.quickItems.some((q) => q.tnSyncRef === ref)) {
+      vb.quickItems.push({
+        id: ref,
+        tnSyncRef: ref,
+        sourceApp: 'mytimologio',
+        date: quote.date || new Date().toISOString().slice(0, 10),
+        type: 'income',
+        project: quote.clientName || 'Μικροεργασία / Βλάβη',
+        amount: totalAmt,
+        notes: `[myTimologio${quote.workType ? ' · ' + quote.workType : ''}] ${quote.clientName || ''} (${quote.paymentMethod || ''})`.trim(),
+        updatedAt: Date.now()
+      });
+      vb.pendingSync = true;
+      writeJson(STORAGE_KEYS.visionBoard, vb);
+      sentToVb = true;
+    }
+
+    // Also enqueue in cross-app outbox for Apothiki deduction
+    const outbox = readJson(STORAGE_KEYS.outbox, []);
+    if (!outbox.some((e) => e.id === ref)) {
+      outbox.unshift({
+        id: ref,
+        kind: 'mytimologio_quote',
+        createdAt: new Date().toISOString(),
+        payload: quote
+      });
+      if (outbox.length > 100) outbox.length = 100;
+      writeJson(STORAGE_KEYS.outbox, outbox);
+      markDirty('outbox');
+    }
+
+    return { ok: true, sentToVb, amount: totalAmt };
+  }
+
+  // Bridge 3: Ημερολόγιο + myTimologio -> Αποθήκη Έδρας (using localStorage)
+  function syncSuiteToApothiki(emporosMode) {
+    const ap = readJson(STORAGE_KEYS.apothiki, null);
+    const imer = readJson(STORAGE_KEYS.imerologio, null);
+    if (!imer || !Array.isArray(imer.projects)) {
+      return { ok: false, message: 'Δεν βρέθηκαν δεδομένα Ημερολογίου Έργου.' };
+    }
+    const apState = (ap && Array.isArray(ap.items) && Array.isArray(ap.movements))
+      ? ap
+      : { version: 1, activeTab: 'stock', items: [], movements: [], pendingReceipts: [], deletedIds: [], settings: { geminiApiKey: '' } };
+
+    const existingRefs = new Set((apState.movements || []).map((m) => m.sourceRef).filter(Boolean));
+    const mode = emporosMode || 'in_and_out';
+    let added = 0;
+
+    function norm(s) { return String(s || '').trim().toLowerCase(); }
+    function ensureItem(code, desc, unit, price) {
+      let it = code ? apState.items.find((x) => norm(x.code) === norm(code)) : null;
+      if (!it && desc) it = apState.items.find((x) => norm(x.description) === norm(desc));
+      if (it) return it;
+      it = {
+        id: 'itm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        code: code || '',
+        barcode: '',
+        description: desc || code || 'Υλικό',
+        category: 'Από Έργα',
+        unit: unit || 'ΤΕΜ',
+        unitNetPrice: Number(price) || 0,
+        minThreshold: 0,
+        updatedAt: new Date().toISOString()
+      };
+      apState.items.push(it);
+      return it;
+    }
+    function pushMov(item, type, delta, date, ref, note) {
+      if (existingRefs.has(ref)) return false;
+      const now = new Date().toISOString();
+      apState.movements.unshift({
+        id: 'mov_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        itemId: item.id,
+        code: item.code,
+        description: item.description,
+        unit: item.unit,
+        type,
+        qtyDelta: delta,
+        date: date || now.slice(0, 10),
+        sourceApp: 'imerologio_ergou',
+        sourceRef: ref,
+        note: note || '',
+        createdAt: now,
+        updatedAt: now
+      });
+      existingRefs.add(ref);
+      return true;
+    }
+
+    imer.projects.forEach((p) => {
+      (p.materials || []).forEach((m) => {
+        const q = Number(m.qty) || 0;
+        if (q === 0) return;
+        const item = ensureItem(m.catalogCode, m.description || m.catalogDesc, m.unit, m.unitNetPrice);
+        if (m.origin === 'return_to_edra') {
+          if (pushMov(item, 'project_return_in', Math.abs(q), m.date, `imerologio_ret:${p.id}:${m.id}`, `Επιστροφή από έργο: ${p.name}`)) added++;
+        } else if (m.origin === 'edra' && q > 0) {
+          if (pushMov(item, 'project_edra_out', -q, m.date, `imerologio:${p.id}:${m.id}`, `Έργο: ${p.name}`)) added++;
+        } else if (m.origin === 'emporos' && q > 0 && mode !== 'skip') {
+          if (mode === 'deduct_only') {
+            if (pushMov(item, 'project_direct_out', -q, m.date, `imerologio_emp_out:${p.id}:${m.id}`, `Υλικό Εμπόρου → ${p.name}`)) added++;
+          } else {
+            const a = pushMov(item, 'invoice_in', q, m.date, `imerologio_emp:${p.id}:${m.id}:in`, `Τιμολόγιο για Έργο: ${p.name}`);
+            const b = pushMov(item, 'project_direct_out', -q, m.date, `imerologio_emp:${p.id}:${m.id}:out`, `Άμεση αφαίρεση → ${p.name}`);
+            if (a || b) added++;
+          }
+        }
+      });
+    });
+
+    apState.lastSyncImerologio = new Date().toISOString();
+    apState.updatedAt = new Date().toISOString();
+    writeJson(STORAGE_KEYS.apothiki, apState);
+    if (added > 0) markDirty('apothiki');
+    return { ok: true, added };
+  }
+
+  /* ---------------- Master Suite Backup / Restore (ALL Apps in 1 File!) ---------------- */
+  function buildMasterBackup() {
+    return {
+      schema: 'tn-suite-master-backup-v1',
+      exportedAt: new Date().toISOString(),
+      apps: {
+        visionBoard: readJson(STORAGE_KEYS.visionBoard, null),
+        imerologio: readJson(STORAGE_KEYS.imerologio, null),
+        apothiki: readJson(STORAGE_KEYS.apothiki, null),
+        mytimologioState: readJson(STORAGE_KEYS.mytimologioState, null),
+        mytimologioSettings: readJson(STORAGE_KEYS.mytimologioSettings, null),
+        outbox: readJson(STORAGE_KEYS.outbox, [])
+      }
+    };
+  }
+
+  function restoreMasterBackup(parsed, mode) {
+    if (!parsed || parsed.schema !== 'tn-suite-master-backup-v1' || !parsed.apps) {
+      throw new Error('Μη έγκυρο αρχείο TN Suite Master Backup');
+    }
+    const apps = parsed.apps;
+    const isReplace = mode === 'replace';
+    if (apps.visionBoard) {
+      writeJson(STORAGE_KEYS.visionBoard, apps.visionBoard);
+    }
+    if (apps.imerologio) {
+      const next = isReplace ? apps.imerologio : mergeImerologioStates(readJson(STORAGE_KEYS.imerologio, null), apps.imerologio);
+      writeJson(STORAGE_KEYS.imerologio, next);
+    }
+    if (apps.apothiki) {
+      const next = isReplace ? apps.apothiki : mergeApothikiStates(readJson(STORAGE_KEYS.apothiki, null), apps.apothiki);
+      writeJson(STORAGE_KEYS.apothiki, next);
+    }
+    if (apps.mytimologioState) writeJson(STORAGE_KEYS.mytimologioState, apps.mytimologioState);
+    if (apps.mytimologioSettings) writeJson(STORAGE_KEYS.mytimologioSettings, apps.mytimologioSettings);
+    if (Array.isArray(apps.outbox)) writeJson(STORAGE_KEYS.outbox, apps.outbox);
+    return true;
+  }
+
+  /* ---------------- Dynamic Firebase Cloud Sync (cashflowv2026) ---------------- */
+  let fbReady = false;
+  let fbInitPromise = null;
+  let fbAuth = null;
+  let fbDb = null;
+  let fbFns = null;
+  let currentUser = null;
+  let autoPushTimer = null;
+  const authListeners = [];
+
+  function notifyAuthListeners() {
+    authListeners.forEach((fn) => {
+      try { fn(currentUser); } catch (e) {}
+    });
+  }
+
+  function onAuthChange(cb) {
+    if (typeof cb === 'function') {
+      authListeners.push(cb);
+      cb(currentUser);
+    }
+  }
+
+  function canUseCloudSdk() {
+    return typeof window !== 'undefined' &&
+      (location.protocol === 'https:' || location.protocol === 'http:') &&
+      navigator.onLine !== false;
+  }
+
+  async function initCloud() {
+    if (fbReady) return { ok: true, user: currentUser };
+    if (!canUseCloudSdk()) {
+      return { ok: false, offline: true, message: 'Offline ή τοπικό file:// — λειτουργία τοπικού συγχρονισμού.' };
+    }
+    if (fbInitPromise) return fbInitPromise;
+
+    fbInitPromise = (async () => {
+      try {
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
+        ]);
+
+        const meta = getMeta();
+        const cfg = meta.customFirebaseConfig || DEFAULT_FIREBASE_CONFIG;
+        const appName = 'tn-suite-shared';
+        let fbApp = appMod.getApps().find((a) => a.name === appName);
+        if (!fbApp) fbApp = appMod.initializeApp(cfg, appName);
+
+        fbAuth = authMod.getAuth(fbApp);
+        fbDb = fsMod.getFirestore(fbApp);
+        fbFns = {
+          signIn: authMod.signInWithEmailAndPassword,
+          signOut: authMod.signOut,
+          doc: fsMod.doc,
+          getDoc: fsMod.getDoc,
+          setDoc: fsMod.setDoc
+        };
+
+        await new Promise((resolve) => {
+          let resolved = false;
+          authMod.onAuthStateChanged(fbAuth, (user) => {
+            currentUser = user || null;
+            if (user && user.email) {
+              const m = getMeta();
+              m.lastEmail = user.email;
+              saveMeta(m);
+            }
+            notifyAuthListeners();
+            if (!resolved) { resolved = true; resolve(); }
+          });
+        });
+
+        fbReady = true;
+        return { ok: true, user: currentUser };
+      } catch (err) {
+        fbInitPromise = null;
+        return { ok: false, message: 'Αδυναμία φόρτωσης Firebase SDK: ' + (err.message || err) };
+      }
+    })();
+
+    return fbInitPromise;
+  }
+
+  async function signIn(email, password) {
+    const initRes = await initCloud();
+    if (!initRes.ok) return initRes;
+    try {
+      const cred = await fbFns.signIn(fbAuth, email.trim(), password);
+      currentUser = cred.user;
+      notifyAuthListeners();
+      return { ok: true, user: currentUser };
+    } catch (err) {
+      return { ok: false, message: err.message || 'Σφάλμα σύνδεσης Firebase' };
+    }
+  }
+
+  async function signOut() {
+    if (!fbReady || !fbAuth) return;
+    await fbFns.signOut(fbAuth);
+    currentUser = null;
+    notifyAuthListeners();
+  }
+
+  async function syncAppDoc(appKey) {
+    const initRes = await initCloud();
+    if (!initRes.ok) return initRes;
+    if (!currentUser) return { ok: false, needsAuth: true, message: 'Απαιτείται σύνδεση Firebase (Email / Password).' };
+
+    const docId = DOC_IDS[appKey];
+    const storageKey = STORAGE_KEYS[appKey] || (appKey === 'mytimologio' ? STORAGE_KEYS.mytimologioState : null);
+    if (!docId || !storageKey) return { ok: false, message: 'Άγνωστη εφαρμογή: ' + appKey };
+
+    try {
+      const ref = fbFns.doc(fbDb, 'cashflowUsers', currentUser.uid, 'state', docId);
+      const snap = await fbFns.getDoc(ref);
+      const localData = readJson(storageKey, null);
+      const remoteData = snap.exists() ? snap.data() : null;
+
+      let merged = localData;
+      if (appKey === 'imerologio') {
+        // Strip bulky catalog array before cloud push (each app already has default-catalog.js!)
+        merged = mergeImerologioStates(localData, remoteData);
+        if (merged) {
+          writeJson(storageKey, merged);
+          const slim = Object.assign({}, merged);
+          if (slim.materialCatalog && Array.isArray(slim.materialCatalog.items) && slim.materialCatalog.items.length > 0) {
+            slim.materialCatalog = {
+              sourceFile: slim.materialCatalog.sourceFile || '',
+              updatedAt: slim.materialCatalog.updatedAt || '',
+              itemsCount: slim.materialCatalog.items.length
+            };
+          }
+          await fbFns.setDoc(ref, Object.assign({}, slim, { _suiteSyncedAt: Date.now() }), { merge: true });
+        }
+      } else if (appKey === 'apothiki') {
+        merged = mergeApothikiStates(localData, remoteData);
+        if (merged) {
+          writeJson(storageKey, merged);
+          const slim = Object.assign({}, merged);
+          if (slim.catalog) slim.catalog = { sourceFile: slim.catalog.sourceFile || '', updatedAt: slim.catalog.updatedAt || '' };
+          if (slim.settings) slim.settings = { hasGeminiKey: Boolean(slim.settings.geminiApiKey) }; // Never upload API key to cloud!
+          await fbFns.setDoc(ref, Object.assign({}, slim, { _suiteSyncedAt: Date.now() }), { merge: true });
+        }
+      } else if (appKey === 'mytimologio') {
+        const localState = readJson(STORAGE_KEYS.mytimologioState, null);
+        const localSettings = readJson(STORAGE_KEYS.mytimologioSettings, null);
+        const localTs = toTs((localState && localState._updatedAt) || (getMeta().dirty && getMeta().dirty.mytimologio) || 0);
+        const remoteTs = toTs(remoteData && remoteData._suiteSyncedAt);
+        let nextState = localState;
+        let nextSettings = localSettings;
+        const pulledRemote = Boolean(remoteData && (!localState || remoteTs > localTs));
+        if (pulledRemote) {
+          if (remoteData.state) { nextState = remoteData.state; writeJson(STORAGE_KEYS.mytimologioState, nextState); }
+          if (remoteData.settings) { nextSettings = remoteData.settings; writeJson(STORAGE_KEYS.mytimologioSettings, nextSettings); }
+        }
+        merged = { state: nextState, settings: nextSettings, pulledRemote };
+        if (nextState || nextSettings) {
+          await fbFns.setDoc(ref, {
+            state: nextState || null,
+            settings: nextSettings || null,
+            _suiteSyncedAt: Date.now()
+          }, { merge: true });
+        }
+      } else if (appKey === 'outbox') {
+        const mergedList = mergeArrayById(localData || [], (remoteData && remoteData.items) || [], []);
+        writeJson(storageKey, mergedList);
+        await fbFns.setDoc(ref, { items: mergedList, _suiteSyncedAt: Date.now() }, { merge: true });
+      }
+
+      const m = getMeta();
+      if (m.dirty) delete m.dirty[appKey];
+      if (!m.lastCloudSync) m.lastCloudSync = {};
+      m.lastCloudSync[appKey] = new Date().toISOString();
+      saveMeta(m);
+      return { ok: true, merged };
+    } catch (err) {
+      return { ok: false, message: 'Σφάλμα Cloud Sync (' + appKey + '): ' + (err.message || err) };
+    }
+  }
+
+  async function syncAllCloud() {
+    const results = {};
+    for (const key of ['imerologio', 'apothiki', 'mytimologio', 'outbox']) {
+      results[key] = await syncAppDoc(key);
+      if (results[key].needsAuth || results[key].offline) break;
+    }
+    return results;
+  }
+
+  function scheduleAutoPush(appKey) {
+    if (!fbReady || !currentUser || !canUseCloudSdk()) return;
+    if (autoPushTimer) clearTimeout(autoPushTimer);
+    autoPushTimer = setTimeout(() => {
+      syncAppDoc(appKey);
+    }, 2500);
+  }
+
+  /* ---------------- Reusable In-App Cloud Sync Button & Modal ---------------- */
+  let modalMounted = false;
+  let activeModalOpts = {};
+
+  function ensureCloudModal() {
+    if (modalMounted || typeof document === 'undefined') return;
+    modalMounted = true;
+    const wrap = document.createElement('div');
+    wrap.id = 'tn-cloud-modal-backdrop';
+    wrap.className = 'no-print';
+    wrap.hidden = true;
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.72);display:none;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;';
+    wrap.innerHTML = `
+      <div style="background:#0f172a;color:#f8fafc;border:1px solid rgba(255,255,255,0.14);border-radius:16px;width:100%;max-width:400px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.45);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <strong style="font-size:1rem;">☁️ TN Suite Cloud Sync</strong>
+          <button type="button" id="tn-cm-close" style="background:rgba(255,255,255,0.1);color:#f8fafc;border:none;border-radius:8px;padding:4px 9px;cursor:pointer;font-weight:700;">✕</button>
+        </div>
+        <div id="tn-cm-subtitle" style="font-size:0.8rem;color:#94a3b8;margin-bottom:12px;">Firebase cashflowv2026 • 2-Way Merge (Κινητό ↔ PC)</div>
+        <div id="tn-cm-offline-note" hidden style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fde68a;border-radius:10px;padding:10px;font-size:0.8rem;margin-bottom:10px;">
+          Το Cloud Sync ενεργοποιείται όταν η εφαρμογή ανοίγει online από HTTPS (GitHub Pages). Τοπικά όλα αποθηκεύονται κανονικά offline.
+        </div>
+        <div id="tn-cm-login" hidden>
+          <input id="tn-cm-email" type="email" placeholder="Email (cashflowv2026)" style="width:100%;box-sizing:border-box;padding:9px 10px;border-radius:9px;border:1px solid rgba(255,255,255,0.16);background:#1e293b;color:#fff;font-size:0.86rem;margin-bottom:8px;" />
+          <input id="tn-cm-pass" type="password" placeholder="Κωδικός πρόσβασης" style="width:100%;box-sizing:border-box;padding:9px 10px;border-radius:9px;border:1px solid rgba(255,255,255,0.16);background:#1e293b;color:#fff;font-size:0.86rem;margin-bottom:10px;" />
+          <button type="button" id="tn-cm-btn-login" style="width:100%;padding:10px;border:none;border-radius:10px;background:#3b82f6;color:#fff;font-weight:700;cursor:pointer;font-size:0.88rem;">🔐 Σύνδεση Cloud</button>
+        </div>
+        <div id="tn-cm-signed" hidden>
+          <div id="tn-cm-user" style="font-size:0.82rem;color:#6ee7b7;margin-bottom:6px;font-weight:700;"></div>
+          <div id="tn-cm-last" style="font-size:0.78rem;color:#94a3b8;margin-bottom:12px;"></div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="tn-cm-btn-sync" style="flex:1;padding:10px;border:none;border-radius:10px;background:#10b981;color:#052e16;font-weight:800;cursor:pointer;font-size:0.85rem;">🔄 Sync Τώρα</button>
+            <button type="button" id="tn-cm-btn-syncall" style="flex:1;padding:10px;border:1px solid rgba(255,255,255,0.18);border-radius:10px;background:rgba(255,255,255,0.07);color:#f8fafc;font-weight:700;cursor:pointer;font-size:0.82rem;">☁️ Όλη η Σουίτα</button>
+          </div>
+          <button type="button" id="tn-cm-btn-logout" style="margin-top:8px;width:100%;padding:7px;border:1px solid rgba(255,255,255,0.12);border-radius:9px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:0.78rem;">Αποσύνδεση</button>
+        </div>
+        <div id="tn-cm-msg" style="font-size:0.8rem;color:#fcd34d;margin-top:10px;min-height:18px;"></div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+
+    function closeModal() {
+      wrap.style.display = 'none';
+      wrap.hidden = true;
+    }
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) closeModal(); });
+    wrap.querySelector('#tn-cm-close').addEventListener('click', closeModal);
+
+    wrap.querySelector('#tn-cm-btn-login').addEventListener('click', async () => {
+      const email = wrap.querySelector('#tn-cm-email').value.trim();
+      const pass = wrap.querySelector('#tn-cm-pass').value;
+      const msg = wrap.querySelector('#tn-cm-msg');
+      if (!email || !pass) { msg.textContent = 'Συμπληρώστε Email & Κωδικό.'; return; }
+      msg.textContent = '⏳ Σύνδεση στο cashflowv2026...';
+      const r = await signIn(email, pass);
+      if (!r.ok) { msg.textContent = '⚠️ ' + r.message; return; }
+      msg.textContent = '✓ Συνδεθήκατε! Γίνεται συγχρονισμός...';
+      refreshCloudModal();
+      const sr = await syncAppDoc(activeModalOpts.appKey || 'imerologio');
+      msg.textContent = sr.ok ? '✓ Συγχρονισμός ολοκληρώθηκε!' : ('⚠️ ' + sr.message);
+      refreshCloudModal();
+      if (sr.ok && typeof activeModalOpts.onSynced === 'function') activeModalOpts.onSynced(sr, false);
+    });
+
+    wrap.querySelector('#tn-cm-btn-sync').addEventListener('click', async () => {
+      const msg = wrap.querySelector('#tn-cm-msg');
+      msg.textContent = '⏳ 2-Way Sync...';
+      const sr = await syncAppDoc(activeModalOpts.appKey || 'imerologio');
+      msg.textContent = sr.ok ? '✓ Συγχρονισμός OK!' : ('⚠️ ' + sr.message);
+      refreshCloudModal();
+      if (sr.ok && typeof activeModalOpts.onSynced === 'function') activeModalOpts.onSynced(sr, false);
+    });
+
+    wrap.querySelector('#tn-cm-btn-syncall').addEventListener('click', async () => {
+      const msg = wrap.querySelector('#tn-cm-msg');
+      msg.textContent = '⏳ 2-Way Sync όλης της Σουίτας...';
+      const res = await syncAllCloud();
+      const okAll = Object.values(res).every((x) => x && x.ok);
+      msg.textContent = okAll ? '✓ Όλη η TN Suite συγχρονίστηκε!' : ('⚠️ ' + (Object.values(res).find((x) => x && !x.ok)?.message || 'Σφάλμα'));
+      refreshCloudModal();
+      if (okAll && typeof activeModalOpts.onSynced === 'function') activeModalOpts.onSynced(res[activeModalOpts.appKey], false);
+    });
+
+    wrap.querySelector('#tn-cm-btn-logout').addEventListener('click', async () => {
+      await signOut();
+      wrap.querySelector('#tn-cm-msg').textContent = 'Αποσυνδεθήκατε.';
+      refreshCloudModal();
+    });
+  }
+
+  function refreshCloudModal() {
+    const wrap = document.getElementById('tn-cloud-modal-backdrop');
+    if (!wrap) return;
+    const canCloud = canUseCloudSdk();
+    const offNote = wrap.querySelector('#tn-cm-offline-note');
+    const loginBox = wrap.querySelector('#tn-cm-login');
+    const signedBox = wrap.querySelector('#tn-cm-signed');
+    const meta = getMeta();
+    const emailInp = wrap.querySelector('#tn-cm-email');
+    if (emailInp && !emailInp.value && meta.lastEmail) emailInp.value = meta.lastEmail;
+
+    offNote.hidden = canCloud;
+    if (!canCloud) {
+      loginBox.hidden = true;
+      signedBox.hidden = true;
+      return;
+    }
+    if (currentUser) {
+      loginBox.hidden = true;
+      signedBox.hidden = false;
+      wrap.querySelector('#tn-cm-user').textContent = '✓ Συνδεδεμένος: ' + (currentUser.email || 'OK');
+      const lastIso = meta.lastCloudSync && meta.lastCloudSync[activeModalOpts.appKey];
+      wrap.querySelector('#tn-cm-last').textContent = lastIso
+        ? ('Τελευταίο sync: ' + new Date(lastIso).toLocaleString('el-GR'))
+        : 'Δεν έχει γίνει ακόμη sync σε αυτή τη συσκευή.';
+    } else {
+      loginBox.hidden = false;
+      signedBox.hidden = true;
+    }
+  }
+
+  function openCloudModal(opts) {
+    activeModalOpts = opts || {};
+    ensureCloudModal();
+    const wrap = document.getElementById('tn-cloud-modal-backdrop');
+    if (!wrap) return;
+    wrap.querySelector('#tn-cm-msg').textContent = '';
+    refreshCloudModal();
+    wrap.hidden = false;
+    wrap.style.display = 'flex';
+  }
+
+  function mountCloudButton(btnEl, opts) {
+    if (!btnEl) return;
+    const cfg = opts || {};
+    let autoPulledOnce = false;
+
+    function updateLabel(user) {
+      if (!canUseCloudSdk()) {
+        btnEl.innerHTML = '☁️ <span class="hide-xs">Offline</span>';
+        btnEl.title = 'Cloud Sync (διαθέσιμο online μέσω HTTPS)';
+        btnEl.style.opacity = '0.82';
+      } else if (user) {
+        btnEl.innerHTML = '☁️ <span class="hide-xs">Sync OK</span>';
+        btnEl.title = 'Cloud Sync συνδεδεμένο (' + user.email + ') — κλικ για συγχρονισμό';
+        btnEl.style.opacity = '1';
+        if (!autoPulledOnce && cfg.autoPull !== false && cfg.appKey) {
+          autoPulledOnce = true;
+          syncAppDoc(cfg.appKey).then((res) => {
+            if (res && res.ok && typeof cfg.onSynced === 'function') cfg.onSynced(res, true);
+          });
+        }
+      } else {
+        btnEl.innerHTML = '☁️ <span class="hide-xs">Sync</span>';
+        btnEl.title = 'Σύνδεση στο Cloud Sync (cashflowv2026)';
+        btnEl.style.opacity = '0.95';
+      }
+    }
+
+    btnEl.addEventListener('click', () => openCloudModal(cfg));
+    onAuthChange(updateLabel);
+    initCloud();
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      const m = getMeta();
+      const dirtyKeys = Object.keys(m.dirty || {});
+      if (dirtyKeys.length > 0 && fbReady && currentUser) {
+        dirtyKeys.forEach((k) => syncAppDoc(k));
+      }
+    });
+  }
+
+  return {
+    DEFAULT_FIREBASE_CONFIG,
+    STORAGE_KEYS,
+    DOC_IDS,
+    getMeta,
+    markDirty,
+    mergeArrayById,
+    mergeImerologioStates,
+    mergeApothikiStates,
+    syncImerologioToVisionBoard,
+    syncVisionBoardToImerologio,
+    sendMyTimologioQuote,
+    syncSuiteToApothiki,
+    buildMasterBackup,
+    restoreMasterBackup,
+    initCloud,
+    signIn,
+    signOut,
+    onAuthChange,
+    syncAppDoc,
+    syncAllCloud,
+    openCloudModal,
+    mountCloudButton,
+    getCurrentUser: () => currentUser
+  };
+})();

@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>TN Web Suite — Κεντρικός Κόμβος</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #1e293b;
+      --border: rgba(255, 255, 255, 0.1);
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --violet: #8b5cf6;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font);
+      background: radial-gradient(circle at top right, #1e293b 0%, #0b1120 60%);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 40px; }
+
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .hero-brand { display: flex; align-items: center; gap: 12px; }
+    .hero-logo {
+      width: 46px; height: 46px; border-radius: 12px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #0f172a; font-weight: 900; font-size: 1.2rem;
+      display: grid; place-items: center;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.3);
+    }
+    .hero h1 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; }
+    .hero p { margin: 3px 0 0; font-size: 0.82rem; color: var(--muted); }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 0.78rem; font-weight: 700;
+      background: rgba(255,255,255,0.08); border: 1px solid var(--border);
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+    .status-dot.ok { background: var(--emerald); }
+
+    /* App Cards Grid */
+    .apps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .app-card {
+      text-decoration: none;
+      color: inherit;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .app-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(245, 158, 11, 0.5);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    .app-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .app-ico {
+      width: 42px; height: 42px; border-radius: 11px;
+      display: grid; place-items: center; font-size: 1.35rem;
+      background: rgba(255,255,255,0.07);
+    }
+    .app-tag {
+      font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: rgba(59, 130, 246, 0.2); color: #93c5fd;
+    }
+    .app-tag.amber { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .app-tag.emerald { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .app-tag.violet { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
+    .app-tag.rose { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+
+    .app-title { font-size: 1.04rem; font-weight: 800; margin: 0 0 4px; }
+    .app-desc { font-size: 0.8rem; color: var(--muted); margin: 0; line-height: 1.4; }
+    .app-kpi {
+      font-size: 0.78rem;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Panels */
+    .panels-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .panel h2 { margin: 0 0 6px; font-size: 0.98rem; }
+    .panel p { margin: 0 0 12px; font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 13px; border-radius: 10px; border: 1px solid transparent;
+      font-weight: 700; font-size: 0.83rem; cursor: pointer; font-family: inherit;
+    }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-amber { background: var(--amber); color: #0f172a; }
+    .btn-emerald { background: var(--emerald); color: #06281e; }
+    .btn-outline { background: rgba(255,255,255,0.06); border-color: var(--border); color: var(--ink); }
+    .btn:hover { filter: brightness(1.08); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .inp {
+      width: 100%; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0f172a; color: #fff;
+      font-size: 0.85rem; margin-bottom: 8px; font-family: inherit;
+    }
+    .msg { font-size: 0.8rem; margin-top: 8px; color: #fcd34d; min-height: 18px; }
+
+    .footer {
+      margin-top: 24px; text-align: center; font-size: 0.76rem; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Top Header -->
+    <header class="hero">
+      <div class="hero-brand">
+        <div class="hero-logo">TN</div>
+        <div>
+          <h1>TN Web Suite</h1>
+          <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
+        </div>
+      </div>
+      <div id="hub-cloud-status" class="status-pill">
+        <span id="hub-status-dot" class="status-dot"></span>
+        <span id="hub-status-text">Τοπική λειτουργία (Offline-Ready)</span>
+      </div>
+    </header>
+
+    <!-- 5 App Cards -->
+    <section class="apps-grid">
+      <a class="app-card" href="./imerologio-ergou/index.html">
+        <div>
+          <div class="app-head">
+            <div class="app-ico">📒</div>
+            <span class="app-tag amber">Οικοδομή &amp; Έργα</span>
+          </div>
+          <h3 class="app-title" style="margin-top:10px;">Ημερολόγιο Έργου</h3>
+          <p class="app-desc">Εργασίες, βοηθοί, υλικά, παραγγελίες, πρίζες-διακόπτες, σχέδια, ΥΔΕ Portfolio &amp; Geek Info.</p>
+        </div>
+        <div class="app-kpi" id="kpi-imerologio"><span>Φόρτωση...</span><span>→</span></div>
+      </a>
+
+      <a class="app-card" href="./vision%20board%202027%20cash%20code/index.html">
+        <div>
+          <div class="app-head">
+            <div class="app-ico">📊</div>
+            <span class="app-tag emerald">Οικονομικά v15.6</span>
+          </div>
+          <h3 class="app-title" style="margin-top:10px;">Vision Board 2027</h3>
+          <p class="app-desc">Κεντρικός έλεγχος ταμείου, εισπράξεις, ΦΠΑ, πάγια, αποθεματικό, βοηθός &amp; ετήσια σύνοψη.</p>
+        </div>
+        <div class="app-kpi" id="kpi-vb"><span>Φόρτωση...</span><span>→</span></div>
+      </a>
+
+      <a class="app-card" href="./apothiki/index.html">
+        <div>
+          <div class="app-head">
+            <div class="app-ico">📦</div>
+            <span class="app-tag">Έδρα • Ενδεικτικό</span>
+          </div>
+          <h3 class="app-title" style="margin-top:10px;">Αποθήκη Έδρας</h3>
+          <p class="app-desc">Ενδεικτικό υπόλοιπο υλικών, επιστροφές από έργα, παραλαβή με Φωτό AI &amp; QR/Barcode.</p>
+        </div>
+        <div class="app-kpi" id="kpi-apothiki"><span>Φόρτωση...</span><span>→</span></div>
+      </a>
+
+      <a class="app-card" href="./mytimologio20122026/index.html">
+        <div>
+          <div class="app-head">
+            <div class="app-ico">🔧</div>
+            <span class="app-tag violet">Βλάβες &amp; Μικροεργασίες</span>
+          </div>
+          <h3 class="app-title" style="margin-top:10px;">myTimologio</h3>
+          <p class="app-desc">Γρήγορη κοστολόγηση βλαβών, επισκευών, ωρομισθίου, μετακίνησης &amp; offline A4 PDF.</p>
+        </div>
+        <div class="app-kpi" id="kpi-timologio"><span>Έτοιμο Offline</span><span>→</span></div>
+      </a>
+
+      <a class="app-card" href="./TN%20prosfores%20sto%20kinito/netify%20gia%20sync/index.html">
+        <div>
+          <div class="app-head">
+            <div class="app-ico">📝</div>
+            <span class="app-tag rose">Προσφορές v2.1</span>
+          </div>
+          <h3 class="app-title" style="margin-top:10px;">TN Προσφορές 2026</h3>
+          <p class="app-desc">Σύνταξη &amp; αποστολή προσφορών από το κινητό (με Google Sheets 2-Way Sync).</p>
+        </div>
+        <div class="app-kpi"><span>Άνοιγμα Προσφορών</span><span>→</span></div>
+      </a>
+    </section>
+
+    <!-- Control Panels: Cross-App Sync, Cloud Firebase, Master Backup -->
+    <section class="panels-grid">
+      <!-- 1. Cross-App Data Flow -->
+      <div class="panel">
+        <h2>⚡ Διασύνδεση Εφαρμογών (2-Way, 1 Κλικ)</h2>
+        <p>Μεταφορά δεδομένων και στις 2 κατευθύνσεις χωρίς διπλοκαταχωρήσεις (έξυπνο ταίριασμα έργων &amp; εισαγωγή ανοιχτών έργων).</p>
+        <div class="btn-row">
+          <button type="button" id="btn-bridge-vb-to-imer" class="btn btn-primary">📊 → 📒 Vision Board σε Ημερολόγιο</button>
+          <button type="button" id="btn-bridge-vb" class="btn btn-amber">📒 → 📊 Ημερολόγιο σε Vision Board</button>
+          <button type="button" id="btn-bridge-ap" class="btn btn-emerald">📒 → 📦 Ημερολόγιο σε Αποθήκη</button>
+        </div>
+        <div style="margin-top:8px;">
+          <label class="btn btn-outline" style="cursor:pointer; font-size:0.78rem; padding:6px 10px;">
+            📂 Ή εισαγωγή από Backup JSON Vision Board → Ημερολόγιο
+            <input id="inp-vb-json-to-imer" type="file" accept=".json,application/json" hidden />
+          </label>
+        </div>
+        <div id="bridge-msg" class="msg"></div>
+      </div>
+
+      <!-- 2. Shared Firebase Cloud Sync (cashflowv2026) -->
+      <div class="panel">
+        <h2>☁️ Cloud Sync Κινητό ↔ PC (cashflowv2026)</h2>
+        <p>Συνδεθείτε με το ίδιο Email/Password του Vision Board για 2-Way Merge σε Ημερολόγιο, Αποθήκη &amp; myTimologio.</p>
+        <div id="fb-login-box">
+          <input id="fb-email" type="email" class="inp" placeholder="Email (Firebase cashflowv2026)" />
+          <input id="fb-pass" type="password" class="inp" placeholder="Κωδικός πρόσβασης" />
+          <div class="btn-row">
+            <button type="button" id="btn-fb-login" class="btn btn-primary">🔐 Σύνδεση Cloud</button>
+          </div>
+        </div>
+        <div id="fb-signed-box" hidden>
+          <div style="font-size:0.82rem; margin-bottom:10px; color:#6ee7b7;" id="fb-user-label"></div>
+          <div class="btn-row">
+            <button type="button" id="btn-fb-sync-all" class="btn btn-emerald">🔄 2-Way Sync Όλων Τώρα</button>
+            <button type="button" id="btn-fb-logout" class="btn btn-outline">Αποσύνδεση</button>
+          </div>
+        </div>
+        <div id="fb-msg" class="msg"></div>
+      </div>
+
+      <!-- 3. Master Backup All Apps -->
+      <div class="panel">
+        <h2>💾 Ενιαίο Master Backup Όλης της Σουίτας</h2>
+        <p>Κατεβάστε σε <strong>1 μόνο αρχείο .json</strong> όλα τα δεδομένα μαζί (Vision Board, Ημερολόγιο, Αποθήκη, myTimologio) ή κάντε επαναφορά/συγχώνευση.</p>
+        <div class="btn-row">
+          <button type="button" id="btn-master-export" class="btn btn-primary">💾 Λήψη Master Backup (.json)</button>
+          <label class="btn btn-outline" style="cursor:pointer;">
+            📂 Επαναφορά / Merge (.json)
+            <input id="inp-master-import" type="file" accept=".json,application/json" hidden />
+          </label>
+        </div>
+        <div id="bk-msg" class="msg"></div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      TN Web Suite • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+    </footer>
+  </div>
+
+  <script src="shared/tn-sync.js"></script>
+  <script>
+    (function () {
+      const TS = window.TNSync;
+
+      function readKey(k) {
+        try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; }
+        catch (e) { return null; }
+      }
+
+      function refreshKpis() {
+        // Ημερολόγιο
+        const imer = readKey(TS.STORAGE_KEYS.imerologio);
+        const imerEl = document.getElementById('kpi-imerologio');
+        if (imer && Array.isArray(imer.projects)) {
+          const active = imer.projects.filter((p) => p.status !== 'completed');
+          const pending = active.reduce((acc, p) => acc + (p.notes || []).filter((n) => !n.done).length, 0);
+          imerEl.innerHTML = `<span><strong>${active.length}</strong> ενεργά έργα${pending > 0 ? ' • 🔴 ' + pending + ' εκκρεμή' : ''}</span><span>Άνοιγμα →</span>`;
+        } else {
+          imerEl.innerHTML = '<span>Σύνδεση Cloud / Νέο Έργο</span><span>Άνοιγμα →</span>';
+        }
+
+        // Vision Board
+        const vb = readKey(TS.STORAGE_KEYS.visionBoard);
+        const vbEl = document.getElementById('kpi-vb');
+        if (vb) {
+          const qCnt = (vb.quickItems || []).length;
+          const pCnt = (vb.payments || []).length;
+          vbEl.innerHTML = `<span><strong>${pCnt}</strong> εισπράξεις${qCnt > 0 ? ' • ⚡ ' + qCnt + ' Γρήγορη' : ''}</span><span>Άνοιγμα →</span>`;
+        } else {
+          vbEl.innerHTML = '<span>Έλεγχος Ταμείου &amp; Έργων</span><span>Άνοιγμα →</span>';
+        }
+
+        // Αποθήκη
+        const ap = readKey(TS.STORAGE_KEYS.apothiki);
+        const apEl = document.getElementById('kpi-apothiki');
+        if (ap && Array.isArray(ap.items)) {
+          const rcp = (ap.pendingReceipts || []).length;
+          apEl.innerHTML = `<span><strong>${ap.items.length}</strong> είδη${rcp > 0 ? ' • 📷 ' + rcp + ' προς παραλαβή' : ''}</span><span>Άνοιγμα →</span>`;
+        } else {
+          apEl.innerHTML = '<span>Ενδεικτικό Απόθεμα + Φωτό/QR</span><span>Άνοιγμα →</span>';
+        }
+
+        // myTimologio
+        const tim = readKey(TS.STORAGE_KEYS.mytimologioState);
+        const timEl = document.getElementById('kpi-timologio');
+        if (tim && tim.clientName) {
+          timEl.innerHTML = `<span>Τελευταίο: ${tim.clientName}</span><span>Άνοιγμα →</span>`;
+        }
+      }
+
+      // Cross-App Bridges
+      function formatVbToImerResult(res) {
+        if (!res.ok) return '⚠️ ' + res.message;
+        const summaryParts = Object.entries(res.matchedSummary || {}).map(([k, v]) => `${k} (+${v})`);
+        if (res.importedPayments === 0 && res.createdProjects === 0) {
+          return `✓ Όλες οι πληρωμές Vision Board είναι ήδη περασμένες στο Ημερολόγιο (${res.skippedPayments} ήδη υπάρχουσες).`;
+        }
+        return `✓ Vision Board → Ημερολόγιο: +${res.importedPayments} πληρωμές & +${res.createdProjects} ανοιχτά έργα (${summaryParts.join(' · ')})`;
+      }
+
+      document.getElementById('btn-bridge-vb-to-imer').addEventListener('click', () => {
+        const res = TS.syncVisionBoardToImerologio({ createMissingOpenProjects: true });
+        document.getElementById('bridge-msg').textContent = formatVbToImerResult(res);
+        refreshKpis();
+      });
+
+      document.getElementById('inp-vb-json-to-imer').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            const res = TS.syncVisionBoardToImerologio({ vbData: parsed, createMissingOpenProjects: true });
+            document.getElementById('bridge-msg').textContent = formatVbToImerResult(res);
+            refreshKpis();
+          } catch (err) {
+            document.getElementById('bridge-msg').textContent = '⚠️ Μη έγκυρο Backup JSON Vision Board';
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-bridge-vb').addEventListener('click', () => {
+        const res = TS.syncImerologioToVisionBoard();
+        const msg = document.getElementById('bridge-msg');
+        if (!res.ok) {
+          msg.textContent = '⚠️ ' + res.message;
+        } else {
+          msg.textContent = res.totalAdded > 0
+            ? `✓ Μεταφέρθηκαν στο Vision Board: ${res.addedPayments} έσοδα, ${res.addedExpenses} έξοδα, ${res.addedQuick} «Λοιπά» στη Γρήγορη!`
+            : `✓ Όλα συγχρονισμένα (0 νέες εγγραφές, ${res.skipped} ήδη ενημερωμένες).`;
+        }
+        refreshKpis();
+      });
+
+      document.getElementById('btn-bridge-ap').addEventListener('click', () => {
+        const res = TS.syncSuiteToApothiki('in_and_out');
+        const msg = document.getElementById('bridge-msg');
+        if (!res.ok) msg.textContent = '⚠️ ' + res.message;
+        else msg.textContent = res.added > 0
+          ? `✓ Ενημερώθηκε η Αποθήκη Έδρας με ${res.added} νέες κινήσεις (Έδρα, Επιστροφές & Έμπορος)!`
+          : '✓ Η Αποθήκη είναι ήδη πλήρως ενημερωμένη από το Ημερολόγιο.';
+        refreshKpis();
+      });
+
+      // Cloud Auth & Sync
+      const meta = TS.getMeta();
+      if (meta.lastEmail) document.getElementById('fb-email').value = meta.lastEmail;
+
+      TS.onAuthChange((user) => {
+        const dot = document.getElementById('hub-status-dot');
+        const txt = document.getElementById('hub-status-text');
+        const loginBox = document.getElementById('fb-login-box');
+        const signedBox = document.getElementById('fb-signed-box');
+        if (user) {
+          dot.classList.add('ok');
+          txt.textContent = `Cloud OK (${user.email})`;
+          loginBox.hidden = true;
+          signedBox.hidden = false;
+          document.getElementById('fb-user-label').textContent = `✓ Συνδεδεμένος: ${user.email}`;
+        } else {
+          dot.classList.remove('ok');
+          txt.textContent = navigator.onLine ? 'Τοπική λειτουργία (Συνδεθείτε για Cloud)' : 'Offline λειτουργία';
+          loginBox.hidden = false;
+          signedBox.hidden = true;
+        }
+      });
+
+      TS.initCloud();
+
+      document.getElementById('btn-fb-login').addEventListener('click', async () => {
+        const email = document.getElementById('fb-email').value.trim();
+        const pass = document.getElementById('fb-pass').value;
+        const msg = document.getElementById('fb-msg');
+        if (!email || !pass) { msg.textContent = 'Συμπληρώστε Email & Κωδικό.'; return; }
+        msg.textContent = '⏳ Σύνδεση στο cashflowv2026...';
+        const res = await TS.signIn(email, pass);
+        msg.textContent = res.ok ? '✓ Συνδεθήκατε! Πατήστε «2-Way Sync Όλων Τώρα».' : ('⚠️ ' + res.message);
+      });
+
+      document.getElementById('btn-fb-logout').addEventListener('click', async () => {
+        await TS.signOut();
+        document.getElementById('fb-msg').textContent = 'Αποσυνδεθήκατε.';
+      });
+
+      document.getElementById('btn-fb-sync-all').addEventListener('click', async () => {
+        const msg = document.getElementById('fb-msg');
+        msg.textContent = '⏳ 2-Way Merge με Firestore (cashflowv2026)...';
+        const res = await TS.syncAllCloud();
+        const okAll = Object.values(res).every((r) => r && r.ok);
+        msg.textContent = okAll
+          ? '✓ Ολοκληρώθηκε το 2-Way Cloud Sync (Ημερολόγιο, Αποθήκη & Outbox)!'
+          : '⚠️ ' + (Object.values(res).find((r) => r && !r.ok)?.message || 'Σφάλμα sync');
+        refreshKpis();
+      });
+
+      // Master Backup / Restore
+      document.getElementById('btn-master-export').addEventListener('click', () => {
+        const payload = TS.buildMasterBackup();
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `tn-suite-master-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        document.getElementById('bk-msg').textContent = '✓ Κατέβηκε το Master Backup όλης της TN Suite!';
+      });
+
+      document.getElementById('inp-master-import').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            TS.restoreMasterBackup(parsed, 'merge');
+            document.getElementById('bk-msg').textContent = '✓ Έγινε έξυπνη συγχώνευση (Merge) του Master Backup!';
+            refreshKpis();
+          } catch (err) {
+            document.getElementById('bk-msg').textContent = '⚠️ ' + (err.message || 'Μη έγκυρο JSON');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+
+      refreshKpis();
+    })();
+  </script>
+</body>
+</html>

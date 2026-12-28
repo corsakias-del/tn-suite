@@ -1,0 +1,55 @@
+/* =========================================================
+   Print Stylesheet — Αποθήκη Έδρας (Clean A4 Report)
+   ========================================================= */
+
+@page {
+  size: A4 portrait;
+  margin: 13mm 13mm 15mm 13mm;
+}
+
+html, body {
+  background: #ffffff !important;
+  color: #000000 !important;
+  font-size: 10pt;
+}
+
+.no-print { display: none !important; }
+.print-sheet { display: block !important; width: 100%; color: #0f172a; }
+
+.print-header {
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.print-header h1 { margin: 0 0 3px; font-size: 15pt; }
+.print-meta { font-size: 8.8pt; color: #334155; }
+.print-badge { font-size: 8.5pt; font-weight: 700; border: 1.5px solid #0f172a; padding: 3px 8px; border-radius: 6px; }
+
+.print-disclaimer {
+  border: 1.5px solid #b45309;
+  background: #fffbeb;
+  color: #78350f;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 8.5pt;
+  margin-bottom: 12px;
+}
+
+.print-table { width: 100%; border-collapse: collapse; font-size: 8.8pt; }
+.print-table th, .print-table td { border: 1px solid #cbd5e1; padding: 4.5px 6px; text-align: left; }
+.print-table th { background: #f1f5f9; font-weight: 700; }
+.print-table th.num, .print-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.print-footer {
+  margin-top: 16px;
+  padding-top: 6px;
+  border-top: 1px solid #cbd5e1;
+  font-size: 8pt;
+  color: #64748b;
+  display: flex;
+  justify-content: space-between;
+}
