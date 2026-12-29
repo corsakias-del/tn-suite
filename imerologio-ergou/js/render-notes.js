@@ -355,16 +355,19 @@ window.RenderNotes = (function () {
         const item = (project.notes || []).find((n) => n.id === id);
         if (!item) return;
         item.done = chk.checked;
+        item.updatedAt = new Date().toISOString();
+        project.updatedAt = item.updatedAt;
         S.persist();
         window.App.render();
       });
     });
 
-    // Delete note
+    // Delete note (with tombstone so Cloud Sync NEVER resurrects deleted notes!)
     container.querySelectorAll('[data-del-note]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-note');
         project.notes = (project.notes || []).filter((n) => n.id !== id);
+        S.markDeleted(id, project);
         S.persist();
         window.App.render();
       });
@@ -477,16 +480,19 @@ window.RenderNotes = (function () {
         const ph = (project.photos || []).find((p) => p.id === id);
         if (!ph) return;
         ph.done = chk.checked;
+        ph.updatedAt = new Date().toISOString();
+        project.updatedAt = ph.updatedAt;
         S.persist();
         window.App.render();
       });
     });
 
-    // Delete photo
+    // Delete photo (with tombstone so Cloud Sync never resurrects it)
     container.querySelectorAll('[data-del-photo]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-photo');
         project.photos = (project.photos || []).filter((p) => p.id !== id);
+        S.markDeleted(id, project);
         window.AppStorage.deletePhotoBlob(id);
         S.persist();
         window.App.render();

@@ -246,6 +246,7 @@ window.RenderPlans = (function () {
         if (!confirm('Να διαγραφεί αυτό το σχέδιο;')) return;
         const id = btn.getAttribute('data-del-plan');
         project.plans = project.plans.filter((p) => p.id !== id);
+        S.markDeleted(id, project);
         window.AppStorage.deleteMediaBlob(id);
         S.persist();
         window.App.render();

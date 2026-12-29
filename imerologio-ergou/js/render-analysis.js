@@ -361,12 +361,13 @@ window.RenderAnalysis = (function () {
       });
     });
 
-    // Delete transaction
+    // Delete transaction (with tombstone so Cloud Sync never resurrects it)
     container.querySelectorAll('[data-del-tx]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!confirm('Να διαγραφεί αυτή η συναλλαγή;')) return;
         const txId = btn.getAttribute('data-del-tx');
         project.transactions = (project.transactions || []).filter((t) => t.id !== txId);
+        S.markDeleted(txId, project);
         window.SyncBridge.removeTransactionFromQueue(txId);
         S.persist();
         window.App.render();

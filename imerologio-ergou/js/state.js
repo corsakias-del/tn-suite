@@ -292,6 +292,7 @@ window.AppState = (function () {
       showArchivedProjects: false,
       changeHistory: [],
       projects: [sampleProject],
+      deletedIds: [],
       syncQueue: []
     };
   }
@@ -618,6 +619,7 @@ window.AppState = (function () {
         state.materialAliases = {};
       }
       if (!Array.isArray(state.helpers)) state.helpers = [];
+      if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
       if (!Array.isArray(state.syncQueue)) state.syncQueue = [];
     } else {
       state = createInitialState();
@@ -688,6 +690,13 @@ window.AppState = (function () {
     return state.projects.find((p) => p.id === state.activeProjectId) || state.projects[0] || null;
   }
 
+  function markDeleted(id, project) {
+    if (!state || !id) return;
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
+    if (project) project.updatedAt = new Date().toISOString();
+  }
+
   function persist() {
     window.AppStorage.saveState(state);
     if (window.TNSync) window.TNSync.markDirty('imerologio');
@@ -724,6 +733,7 @@ window.AppState = (function () {
     init,
     get,
     getActiveProject,
+    markDeleted,
     persist
   };
 })();

@@ -21,8 +21,11 @@ window.RenderDiary = (function () {
   function ensureDay(project, dateKey) {
     if (!project.diaryDays) project.diaryDays = {};
     if (!project.diaryDays[dateKey]) {
-      project.diaryDays[dateKey] = { tasks: [], helpers: [] };
+      project.diaryDays[dateKey] = { tasks: [], helpers: [], updatedAt: Date.now() };
+    } else {
+      project.diaryDays[dateKey].updatedAt = Date.now();
     }
+    project.updatedAt = new Date().toISOString();
     // If this date was previously deleted, remove its tombstone so the re-logged day syncs cleanly
     const st = S.get();
     if (st && Array.isArray(st.deletedIds)) {
@@ -31,6 +34,12 @@ window.RenderDiary = (function () {
       if (idx >= 0) st.deletedIds.splice(idx, 1);
     }
     return project.diaryDays[dateKey];
+  }
+
+  function touchDay(project, dateKey) {
+    const d = project.diaryDays && project.diaryDays[dateKey];
+    if (d) d.updatedAt = Date.now();
+    project.updatedAt = new Date().toISOString();
   }
 
   function markDiaryDeleted(project, dateKey) {
@@ -290,6 +299,7 @@ window.RenderDiary = (function () {
         const d = project.diaryDays && project.diaryDays[activeDate];
         if (!d) return;
         d.tasks = [];
+        touchDay(project, activeDate);
         cleanupEmptyDay(project, activeDate);
         S.persist();
         window.App.render();
@@ -378,6 +388,7 @@ window.RenderDiary = (function () {
         };
         entry.factor = entry.factor === 0.5 ? 1 : 0.5;
         entry.computedCost = S.helperDailyCost(helperObj, entry.factor);
+        touchDay(project, activeDate);
         S.persist();
         window.App.render();
       });
@@ -409,6 +420,7 @@ window.RenderDiary = (function () {
         const d = project.diaryDays && project.diaryDays[dKey];
         if (!d) return;
         d.tasks = d.tasks.filter((t) => t !== tName);
+        touchDay(project, dKey);
         cleanupEmptyDay(project, dKey);
         S.persist();
         window.App.render();
@@ -423,6 +435,7 @@ window.RenderDiary = (function () {
         const d = project.diaryDays && project.diaryDays[dKey];
         if (!d) return;
         d.helpers = d.helpers.filter((h) => h.helperId !== hId);
+        touchDay(project, dKey);
         cleanupEmptyDay(project, dKey);
         S.persist();
         window.App.render();

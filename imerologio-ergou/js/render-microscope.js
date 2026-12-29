@@ -401,7 +401,10 @@ window.RenderMicroscope = (function () {
               <input id="ms-coffee-price" type="number" step="0.1" min="0" class="form-input" value="${m.coffeePrice}" />
             </div>
           </div>
-          <button type="button" id="ms-save-btn" class="btn btn-primary btn-sm">Αποθήκευση &amp; Ενημέρωση Υπολογισμών</button>
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <button type="button" id="ms-save-btn" class="btn btn-primary btn-sm">Αποθήκευση &amp; Ενημέρωση Υπολογισμών</button>
+            <span id="ms-autosave-hint" style="font-size:0.75rem; color:var(--emerald); font-weight:600;">✓ Αποθηκεύονται αυτόματα για το έργο «${S.escapeHtml(project.name)}»</span>
+          </div>
         </section>
 
         <!-- Custom "Extreme" Details -->
@@ -514,7 +517,7 @@ window.RenderMicroscope = (function () {
       </section>
     `;
 
-    function saveMicroscopeInputs() {
+    function collectMicroscopeInputs() {
       m.includeMaterialsInExtreme = container.querySelector('#ms-inc-mats').checked;
       m.materialsPriceMode = container.querySelector('#ms-mats-mode').value === 'gross' ? 'gross' : 'net';
       m.manualLightingCount = Math.max(0, Number(container.querySelector('#ms-manual-lights').value) || 0);
@@ -527,38 +530,70 @@ window.RenderMicroscope = (function () {
       m.serviceIntervalKm = Number(container.querySelector('#ms-serv-km').value) || 0;
       m.coffeesPerDay = Number(container.querySelector('#ms-coffees').value) || 0;
       m.coffeePrice = Number(container.querySelector('#ms-coffee-price').value) || 0;
-      S.persist();
-      window.App.render();
-      window.App.toast('Οι υπολογισμοί του Geek Info ενημερώθηκαν');
+      m.updatedAt = Date.now();
+      project.updatedAt = new Date().toISOString();
     }
 
+    function saveMicroscopeInputs(showToast) {
+      collectMicroscopeInputs();
+      S.persist();
+      window.App.render();
+      if (showToast !== false) window.App.toast('Οι υπολογισμοί του Geek Info αποθηκεύτηκαν για το έργο');
+    }
+
+    // Auto-save every Geek Info input immediately for this specific project (even if user switches tabs without pressing Save!)
+    const autoSaveIds = [
+      '#ms-dist', '#ms-drive-min', '#ms-work-hrs', '#ms-cons', '#ms-fuel',
+      '#ms-serv-cost', '#ms-serv-km', '#ms-coffees', '#ms-coffee-price', '#ms-manual-lights'
+    ];
+    autoSaveIds.forEach((sel) => {
+      const el = container.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        collectMicroscopeInputs();
+        S.persist();
+        const hint = container.querySelector('#ms-autosave-hint');
+        if (hint) hint.textContent = '✓ Αποθηκεύτηκε αυτόματα για «' + project.name + '»';
+      });
+      el.addEventListener('change', () => {
+        saveMicroscopeInputs(false);
+      });
+    });
+
     container.querySelector('#btn-print-geek').addEventListener('click', () => {
+      collectMicroscopeInputs();
+      S.persist();
       window.AppPrint.printReport(project, 'geek');
     });
-    container.querySelector('#ms-inc-mats').addEventListener('change', saveMicroscopeInputs);
-    container.querySelector('#ms-mats-mode').addEventListener('change', saveMicroscopeInputs);
-    container.querySelector('#ms-save-lights-btn').addEventListener('click', saveMicroscopeInputs);
-    container.querySelector('#ms-save-btn').addEventListener('click', saveMicroscopeInputs);
+    container.querySelector('#ms-inc-mats').addEventListener('change', () => saveMicroscopeInputs(false));
+    container.querySelector('#ms-mats-mode').addEventListener('change', () => saveMicroscopeInputs(false));
+    container.querySelector('#ms-save-lights-btn').addEventListener('click', () => saveMicroscopeInputs(true));
+    container.querySelector('#ms-save-btn').addEventListener('click', () => saveMicroscopeInputs(true));
 
     // Add custom extreme extra
     container.querySelector('#ms-custom-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      collectMicroscopeInputs();
       const label = container.querySelector('#ms-ex-label').value.trim();
       const amount = Number(container.querySelector('#ms-ex-amount').value) || 0;
       const mode = container.querySelector('#ms-ex-mode').value;
       if (!label) return;
       if (!Array.isArray(m.customExtras)) m.customExtras = [];
-      m.customExtras.push({ id: S.uid('ex'), label, amount, mode });
+      m.customExtras.push({ id: S.uid('ex'), label, amount, mode, updatedAt: new Date().toISOString() });
+      m.updatedAt = Date.now();
+      project.updatedAt = new Date().toISOString();
       S.persist();
       window.App.render();
       window.App.toast(`Προστέθηκε: ${label}`);
     });
 
-    // Delete custom extra
+    // Delete custom extra (with tombstone so Cloud Sync never resurrects it)
     container.querySelectorAll('[data-del-extra]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-extra');
         m.customExtras = (m.customExtras || []).filter((x) => x.id !== id);
+        m.updatedAt = Date.now();
+        S.markDeleted(id, project);
         S.persist();
         window.App.render();
       });

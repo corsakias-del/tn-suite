@@ -390,11 +390,17 @@ window.RenderOrder = (function () {
       exportOrderPng(project, true);
     });
 
+    const touchOrder = () => {
+      order.updatedAt = Date.now();
+      project.updatedAt = new Date().toISOString();
+    };
+
     const clearBtn = container.querySelector('#ord-clear-all');
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
         if (!confirm('Να καθαριστούν όλα τα είδη της παραγγελίας;')) return;
         order.items = [];
+        touchOrder();
         S.persist();
         window.App.render();
       });
@@ -403,21 +409,25 @@ window.RenderOrder = (function () {
     // Supplier & delivery note auto-save
     container.querySelector('#ord-supplier').addEventListener('input', (e) => {
       order.supplierName = e.target.value;
+      touchOrder();
       S.persist();
     });
     container.querySelector('#ord-delivery').addEventListener('input', (e) => {
       order.deliveryNote = e.target.value;
+      touchOrder();
       S.persist();
     });
 
     // "Άνευ..." checkbox & text
     container.querySelector('#ord-aneu-check').addEventListener('change', (e) => {
       order.aneuChecked = e.target.checked;
+      touchOrder();
       S.persist();
       window.App.render();
     });
     container.querySelector('#ord-aneu-text').addEventListener('input', (e) => {
       order.aneuText = e.target.value;
+      touchOrder();
       S.persist();
     });
 
@@ -475,6 +485,7 @@ window.RenderOrder = (function () {
         unit,
         note
       });
+      touchOrder();
       S.persist();
       window.App.render();
       window.App.toast('Προστέθηκε στην παραγγελία');
@@ -486,6 +497,7 @@ window.RenderOrder = (function () {
         const it = order.items.find((x) => x.id === btn.getAttribute('data-ord-inc'));
         if (!it) return;
         it.qty = Math.round((Number(it.qty) + 1) * 100) / 100;
+        touchOrder();
         S.persist();
         window.App.render();
       });
@@ -497,6 +509,7 @@ window.RenderOrder = (function () {
         const next = Math.round((Number(it.qty) - 1) * 100) / 100;
         if (next > 0) {
           it.qty = next;
+          touchOrder();
           S.persist();
           window.App.render();
         }
@@ -506,6 +519,7 @@ window.RenderOrder = (function () {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-ord-del');
         order.items = order.items.filter((x) => x.id !== id);
+        touchOrder();
         S.persist();
         window.App.render();
       });

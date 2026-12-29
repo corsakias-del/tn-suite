@@ -639,11 +639,11 @@ window.ApothikiApp = (function () {
 
           <details style="font-size:0.8rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
             <summary style="cursor:pointer; font-weight:700; color:var(--ink-secondary);">
-              🔑 Ρύθμιση Gemini API Key για Αυτόματη Ανάγνωση PDF &amp; Φωτογραφιών Τιμολογίων ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-slate" style="margin-left:6px;">Συνιστάται για Φωτό/PDF</span>'}
+              🔑 Προαιρετικό Gemini API Key (μόνο για Φωτογραφίες / Σκαναρισμένα PDF) ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-green" style="margin-left:6px;">PDF Τιμολόγια: 100% Offline ✓</span>'}
             </summary>
             <div style="margin-top:8px;">
               <p style="margin:0 0 6px; font-size:0.75rem; color:var(--ink-muted);">
-                Αποθηκεύεται <strong>μόνο τοπικά</strong> σε αυτή τη συσκευή (δωρεάν από aistudio.google.com). Με API key διαβάζει αυτόματα <strong>ολόκληρες σελίδες τιμολογίων (PDF &amp; Φωτογραφίες)</strong> με κωδικούς, ποσότητες &amp; τιμές. Χωρίς κλειδί, τα ψηφιακά PDF διαβάζονται offline (ταίριασμα Βάσης Τιμών) και οι φωτό μπαίνουν στην ουρά για συμπλήρωση.
+                Τα ψηφιακά <strong>PDF τιμολόγια</strong> (Μυλωνάς / Impact / ERP) διαβάζονται <strong>100% Offline χωρίς API Key</strong> (με κωδικούς, ποσότητες &amp; καθαρές τιμές μετά έκπτωση). Το Gemini API Key (δωρεάν από aistudio.google.com, μένει μόνο στη συσκευή σας) χρειάζεται <strong>μόνο</strong> αν θέλετε αυτόματη ανάγνωση από <em>φωτογραφία</em> ή <em>σκαναρισμένο PDF</em>.
               </p>
               <div style="display:flex; gap:6px;">
                 <input id="gemini-key-input" type="password" class="form-input" value="${S.escapeHtml(apiKey)}" placeholder="AIza..." />
@@ -800,9 +800,7 @@ window.ApothikiApp = (function () {
     main.querySelector('#invoice-pdf-input').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      photoStatus.textContent = apiKey
-        ? `🤖 Ανάγνωση PDF τιμολογίου «${file.name}» με Gemini AI…`
-        : `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (Offline)…`;
+      photoStatus.textContent = `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (100% Offline)…`;
       try {
         const res = await Scanner.analyzeInvoicePdf(file, apiKey);
         if (res.items && res.items.length > 0) {
@@ -1647,12 +1645,37 @@ window.ApothikiApp = (function () {
     if (window.TNSync) {
       const cloudBtn = document.getElementById('btn-cloud-sync-header');
       if (cloudBtn && typeof window.TNSync.mountCloudButton === 'function') {
+        let pendingLiveReload = false;
+        const applySyncedReload = (res, silent) => {
+          const prevTab = S.get() ? S.get().activeTab : 'stock';
+          S.init();
+          if (S.get() && prevTab) S.get().activeTab = prevTab;
+          render();
+          if (!silent) toast('☁️ Συγχρονισμός Αποθήκης ολοκληρώθηκε!');
+          else if (res && res.live) toast('☁️ Αποθήκη ενημερώθηκε αυτόματα από άλλη συσκευή');
+        };
+        document.addEventListener('focusout', () => {
+          if (!pendingLiveReload) return;
+          setTimeout(() => {
+            const ae = document.activeElement;
+            const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
+            if (!typing && pendingLiveReload) {
+              pendingLiveReload = false;
+              applySyncedReload({ live: true }, true);
+            }
+          }, 120);
+        });
         window.TNSync.mountCloudButton(cloudBtn, {
           appKey: 'apothiki',
-          onSynced: (_res, silent) => {
-            S.init();
-            render();
-            if (!silent) toast('☁️ Συγχρονισμός Αποθήκης ολοκληρώθηκε!');
+          onSynced: (res, silent) => {
+            const modalOpen = document.getElementById('modal-root') && !document.getElementById('modal-root').hidden;
+            const ae = document.activeElement;
+            const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
+            if (res && res.live && (modalOpen || typing)) {
+              pendingLiveReload = true;
+              return;
+            }
+            applySyncedReload(res, silent);
           }
         });
       } else {

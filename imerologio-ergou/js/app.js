@@ -218,18 +218,43 @@ window.App = (function () {
     if (window.TNSync) {
       const cloudBtn = document.getElementById('btn-cloud-sync-header');
       if (cloudBtn && typeof window.TNSync.mountCloudButton === 'function') {
+        let pendingLiveReload = false;
+        const applySyncedReload = (res, silent) => {
+          const prevPrj = S.get() ? S.get().activeProjectId : '';
+          const prevTab = S.get() ? S.get().activeTab : 'diary';
+          const prevDate = S.get() ? S.get().selectedDate : S.todayISO();
+          S.init();
+          if (S.get()) {
+            if (prevPrj && S.get().projects.some((p) => p.id === prevPrj)) S.get().activeProjectId = prevPrj;
+            S.get().activeTab = prevTab || 'diary';
+            S.get().selectedDate = prevDate || S.todayISO();
+          }
+          render();
+          if (!silent) toast('☁️ Συγχρονισμός Ημερολογίου ολοκληρώθηκε!');
+          else if (res && res.live) toast('☁️ Ενημερώθηκε αυτόματα από άλλη συσκευή');
+        };
+        document.addEventListener('focusout', () => {
+          if (!pendingLiveReload) return;
+          setTimeout(() => {
+            const ae = document.activeElement;
+            const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
+            if (!typing && pendingLiveReload) {
+              pendingLiveReload = false;
+              applySyncedReload({ live: true }, true);
+            }
+          }, 120);
+        });
         window.TNSync.mountCloudButton(cloudBtn, {
           appKey: 'imerologio',
-          onSynced: (_res, silent) => {
-            const prevTab = S.get() ? S.get().activeTab : 'diary';
-            const prevDate = S.get() ? S.get().selectedDate : S.todayISO();
-            S.init();
-            if (S.get()) {
-              S.get().activeTab = prevTab || 'diary';
-              S.get().selectedDate = prevDate || S.todayISO();
+          onSynced: (res, silent) => {
+            const modalOpen = document.getElementById('modal-root') && !document.getElementById('modal-root').hidden;
+            const ae = document.activeElement;
+            const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
+            if (res && res.live && (modalOpen || typing)) {
+              pendingLiveReload = true;
+              return;
             }
-            render();
-            if (!silent) toast('☁️ Συγχρονισμός Ημερολογίου ολοκληρώθηκε!');
+            applySyncedReload(res, silent);
           }
         });
       } else {

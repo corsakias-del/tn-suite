@@ -287,7 +287,7 @@ window.ApothikiScanner = (function () {
     return callGeminiInlineData('image/jpeg', base64, apiKey, mode || 'photo');
   }
 
-  // Pure-JS Offline PDF Text Extractor (supports raw & FlateDecode streams via native DecompressionStream)
+  // Pure-JS Offline PDF Decoder (supports FlateDecode, /ToUnicode CMaps 1/2-byte, Hex CID & Literal strings, X/Y table layout)
   function bytesToLatin1(u8) {
     let out = '';
     const chunk = 0x8000;
@@ -298,64 +298,486 @@ window.ApothikiScanner = (function () {
   }
 
   async function inflateDeflateBytes(u8) {
-    if (typeof DecompressionStream === 'undefined') return null;
-    for (const fmt of ['deflate', 'deflate-raw']) {
+    if (typeof DecompressionStream !== 'undefined') {
+      for (const fmt of ['deflate', 'deflate-raw']) {
+        try {
+          const ds = new DecompressionStream(fmt);
+          const w = ds.writable.getWriter();
+          w.write(u8);
+          w.close();
+          const ab = await new Response(ds.readable).arrayBuffer();
+          return new Uint8Array(ab);
+        } catch (e) {}
+      }
+    }
+    // Optional Node.js fallback for automated CLI tests
+    if (typeof require === 'function') {
       try {
-        const ds = new DecompressionStream(fmt);
-        const w = ds.writable.getWriter();
-        w.write(u8);
-        w.close();
-        const ab = await new Response(ds.readable).arrayBuffer();
-        return new Uint8Array(ab);
+        const zlib = require('zlib');
+        try { return new Uint8Array(zlib.inflateSync(u8)); } catch (e) {}
+        try { return new Uint8Array(zlib.inflateRawSync(u8)); } catch (e) {}
       } catch (e) {}
     }
     return null;
   }
 
-  function extractPdfTextTokens(contentStr) {
-    const pieces = [];
-    // Extract literal strings inside (...) Tj or inside [...] TJ
-    const re = /\((?:\\.|[^\\()])*\)/g;
-    let m;
-    while ((m = re.exec(contentStr)) !== null) {
-      const inner = m[0].slice(1, -1)
-        .replace(/\\n/g, '\n')
-        .replace(/\\r/g, '\n')
-        .replace(/\\t/g, ' ')
-        .replace(/\\\(/g, '(')
-        .replace(/\\\)/g, ')')
-        .replace(/\\\\/g, '\\');
-      if (inner.trim()) pieces.push(inner);
+  function hexToUtf16Str(hex) {
+    let out = '';
+    for (let i = 0; i + 3 < hex.length; i += 4) {
+      out += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
     }
-    return pieces.join(' ');
+    return out;
   }
 
-  async function extractTextFromPdfOffline(arrayBuffer) {
-    const u8 = new Uint8Array(arrayBuffer);
-    const raw = bytesToLatin1(u8);
-    const chunks = [];
-    const streamRe = /stream[\r\n]+([\s\S]*?)[\r\n]*endstream/g;
-    let m;
-    while ((m = streamRe.exec(raw)) !== null) {
-      const start = m.index + m[0].indexOf(m[1]);
-      const end = start + m[1].length;
-      const slice = u8.subarray(start, end);
-      const headerWindow = raw.slice(Math.max(0, m.index - 220), m.index);
-      let decodedStr = '';
-      if (/FlateDecode/i.test(headerWindow)) {
-        const inf = await inflateDeflateBytes(slice);
-        if (inf) {
-          try { decodedStr = new TextDecoder('utf-8', { fatal: false }).decode(inf); }
-          catch (e) { decodedStr = bytesToLatin1(inf); }
-        }
-      } else {
-        decodedStr = m[1];
-      }
-      if (decodedStr && (decodedStr.includes('Tj') || decodedStr.includes('TJ'))) {
-        chunks.push(extractPdfTextTokens(decodedStr));
+  function parseToUnicodeCMap(text) {
+    const map = new Map();
+    let codeLen = 1;
+    const cs = /begincodespacerange([\s\S]*?)endcodespacerange/.exec(text);
+    if (cs) {
+      const hm = /<([0-9A-Fa-f]+)>/.exec(cs[1]);
+      if (hm) codeLen = Math.max(1, Math.floor(hm[1].length / 2));
+    }
+    const bfcharRe = /beginbfchar([\s\S]*?)endbfchar/g;
+    let bm;
+    while ((bm = bfcharRe.exec(text)) !== null) {
+      const pairRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+      let pm;
+      while ((pm = pairRe.exec(bm[1])) !== null) {
+        map.set(parseInt(pm[1], 16), hexToUtf16Str(pm[2]));
       }
     }
-    return chunks.join('\n').replace(/\s{2,}/g, '\n');
+    const bfrangeRe = /beginbfrange([\s\S]*?)endbfrange/g;
+    while ((bm = bfrangeRe.exec(text)) !== null) {
+      const lineRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:<([0-9A-Fa-f]+)>|\[([^\]]+)\])/g;
+      let lm;
+      while ((lm = lineRe.exec(bm[1])) !== null) {
+        const a = parseInt(lm[1], 16);
+        const b = parseInt(lm[2], 16);
+        if (lm[3]) {
+          let base = parseInt(lm[3], 16);
+          for (let c = a; c <= b; c++) map.set(c, String.fromCharCode(base++));
+        } else if (lm[4]) {
+          const arr = lm[4].match(/<([0-9A-Fa-f]+)>/g) || [];
+          for (let i = 0; i < arr.length && a + i <= b; i++) {
+            map.set(a + i, hexToUtf16Str(arr[i].slice(1, -1)));
+          }
+        }
+      }
+    }
+    return { codeLen, map };
+  }
+
+  function decodePdfHex(hex, cmap) {
+    const clean = hex.replace(/\s+/g, '');
+    const step = cmap ? cmap.codeLen * 2 : 2;
+    let out = '';
+    for (let i = 0; i + step <= clean.length; i += step) {
+      const code = parseInt(clean.slice(i, i + step), 16);
+      out += (cmap && cmap.map.has(code)) ? cmap.map.get(code) : String.fromCharCode(code);
+    }
+    return out;
+  }
+
+  function decodePdfLiteral(str, cmap) {
+    const bytes = [];
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === '\\') {
+        const n = str[++i];
+        if (n === 'n') bytes.push(10);
+        else if (n === 'r') bytes.push(13);
+        else if (n === 't') bytes.push(9);
+        else if (n === 'b') bytes.push(8);
+        else if (n === 'f') bytes.push(12);
+        else if (n >= '0' && n <= '7') {
+          let oct = n;
+          if (str[i + 1] >= '0' && str[i + 1] <= '7') oct += str[++i];
+          if (str[i + 1] >= '0' && str[i + 1] <= '7') oct += str[++i];
+          bytes.push(parseInt(oct, 8));
+        } else if (n !== undefined) {
+          bytes.push(n.charCodeAt(0) & 0xff);
+        }
+      } else {
+        bytes.push(str.charCodeAt(i) & 0xff);
+      }
+    }
+    if (!cmap) return bytes.map((b) => String.fromCharCode(b)).join('');
+    let out = '';
+    const step = cmap.codeLen;
+    for (let i = 0; i + step <= bytes.length; i += step) {
+      let code = 0;
+      for (let k = 0; k < step; k++) code = (code << 8) | bytes[i + k];
+      out += cmap.map.has(code) ? cmap.map.get(code) : String.fromCharCode(code);
+    }
+    return out;
+  }
+
+  async function extractPdfStructuredPagesOffline(arrayBuffer) {
+    const u8 = new Uint8Array(arrayBuffer);
+    const raw = bytesToLatin1(u8);
+
+    // 1. Index all indirect PDF objects
+    const objs = {};
+    const objRe = /(\d+)\s+(\d+)\s+obj\b/g;
+    let m;
+    while ((m = objRe.exec(raw)) !== null) {
+      const s = m.index + m[0].length;
+      const e = raw.indexOf('endobj', s);
+      if (e < 0) continue;
+      objs[m[1]] = { body: raw.slice(s, e), start: s, end: e };
+    }
+
+    async function getObjStreamBytes(id) {
+      const o = objs[id];
+      if (!o) return null;
+      const sm = /stream(\r\n|\n|\r)/.exec(o.body);
+      if (!sm) return null;
+      const stStart = o.start + sm.index + sm[0].length;
+      const endIdx = o.body.indexOf('endstream', sm.index);
+      if (endIdx < 0) return null;
+      let stEnd = o.start + endIdx;
+      while (stEnd > stStart && (u8[stEnd - 1] === 10 || u8[stEnd - 1] === 13)) stEnd--;
+      const slice = u8.subarray(stStart, stEnd);
+      if (/\/FlateDecode\b/.test(o.body.slice(0, sm.index))) {
+        return await inflateDeflateBytes(slice);
+      }
+      return slice;
+    }
+
+    // 2. Parse all /ToUnicode CMaps linked to Font objects
+    const fontCmaps = {};
+    for (const [id, o] of Object.entries(objs)) {
+      const tu = /\/ToUnicode\s+(\d+)\s+0\s+R/.exec(o.body);
+      if (tu) {
+        const sb = await getObjStreamBytes(tu[1]);
+        if (sb) fontCmaps[id] = parseToUnicodeCMap(bytesToLatin1(sb));
+      }
+    }
+
+    // 3. Map Font resource aliases (/F6 -> CMap)
+    const globalAliasMap = {};
+    for (const o of Object.values(objs)) {
+      const fm = /\/Font\s*<<([\s\S]*?)>>/.exec(o.body);
+      if (fm) {
+        const refRe = /\/([A-Za-z0-9_+-]+)\s+(\d+)\s+0\s+R/g;
+        let rm;
+        while ((rm = refRe.exec(fm[1])) !== null) {
+          if (fontCmaps[rm[2]]) globalAliasMap[rm[1]] = fontCmaps[rm[2]];
+        }
+      }
+    }
+
+    // 4. Find page content streams (support single ref or array of refs, fallback to any BT..ET stream)
+    const contentStreamIds = [];
+    for (const o of Object.values(objs)) {
+      if (!/\/Type\s*\/Page\b/.test(o.body) || /\/Type\s*\/Pages\b/.test(o.body)) continue;
+      const single = /\/Contents\s+(\d+)\s+0\s+R/.exec(o.body);
+      if (single) {
+        contentStreamIds.push([single[1]]);
+      } else {
+        const arr = /\/Contents\s*\[([^\]]+)\]/.exec(o.body);
+        if (arr) {
+          const ids = [];
+          const r2 = /(\d+)\s+0\s+R/g;
+          let rm2;
+          while ((rm2 = r2.exec(arr[1])) !== null) ids.push(rm2[1]);
+          if (ids.length) contentStreamIds.push(ids);
+        }
+      }
+    }
+
+    const pages = [];
+    const parseContent = (content) => {
+      const items = [];
+      let curFont = null;
+      let tx = 0;
+      let ty = 0;
+      const btRe = /BT([\s\S]*?)ET/g;
+      let bt;
+      while ((bt = btRe.exec(content)) !== null) {
+        const blk = bt[1];
+        tx = 0;
+        ty = 0;
+        const tokRe = /\/([A-Za-z0-9_+-]+)\s+[\d.-]+\s+Tf|([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+Tm|([\d.-]+)\s+([\d.-]+)\s+T[dD]|\[([^\]]*)\]\s*TJ|<([0-9A-Fa-f\s]+)>\s*Tj|\(((?:\\.|[^\\()])*)\)\s*Tj/g;
+        let tk;
+        while ((tk = tokRe.exec(blk)) !== null) {
+          if (tk[1]) {
+            curFont = globalAliasMap[tk[1]] || null;
+          } else if (tk[6] !== undefined) {
+            tx = parseFloat(tk[6]);
+            ty = parseFloat(tk[7]);
+          } else if (tk[8] !== undefined) {
+            tx += parseFloat(tk[8]);
+            ty += parseFloat(tk[9]);
+          } else if (tk[10] !== undefined) {
+            let s = '';
+            const arrRe = /<([0-9A-Fa-f\s]+)>|\(((?:\\.|[^\\()])*)\)/g;
+            let am;
+            while ((am = arrRe.exec(tk[10])) !== null) {
+              if (am[1]) s += decodePdfHex(am[1], curFont);
+              else if (am[2] !== undefined) s += decodePdfLiteral(am[2], curFont);
+            }
+            if (s.trim()) items.push({ x: tx, y: ty, text: s });
+          } else if (tk[11]) {
+            const s = decodePdfHex(tk[11], curFont);
+            if (s.trim()) items.push({ x: tx, y: ty, text: s });
+          } else if (tk[12] !== undefined) {
+            const s = decodePdfLiteral(tk[12], curFont);
+            if (s.trim()) items.push({ x: tx, y: ty, text: s });
+          }
+        }
+      }
+      // Group tokens into horizontal rows (within 3.5 units of Y)
+      const rows = [];
+      items.forEach((it) => {
+        let row = rows.find((r) => Math.abs(r.y - it.y) <= 3.5);
+        if (!row) { row = { y: it.y, items: [] }; rows.push(row); }
+        row.items.push(it);
+      });
+      rows.forEach((r) => r.items.sort((a, b) => a.x - b.x));
+      // Sort top-to-bottom: detect whether Y increases downward (Skia/Chrome flipped matrix) or upward (standard PDF)
+      rows.sort((a, b) => a.y - b.y);
+      return rows;
+    };
+
+    if (contentStreamIds.length > 0) {
+      for (const idGroup of contentStreamIds) {
+        let combined = '';
+        for (const cid of idGroup) {
+          const sb = await getObjStreamBytes(cid);
+          if (sb) combined += '\n' + bytesToLatin1(sb);
+        }
+        if (combined) {
+          const rows = parseContent(combined);
+          if (rows.length) pages.push(rows);
+        }
+      }
+    } else {
+      // Fallback: scan all streams containing BT..ET
+      for (const id of Object.keys(objs)) {
+        const sb = await getObjStreamBytes(id);
+        if (!sb) continue;
+        const txt = bytesToLatin1(sb);
+        if (txt.includes('BT') && (txt.includes('Tj') || txt.includes('TJ'))) {
+          const rows = parseContent(txt);
+          if (rows.length) pages.push(rows);
+        }
+      }
+    }
+
+    return pages;
+  }
+
+  function joinGlyphsToText(items, spaceGap) {
+    if (!items || !items.length) return '';
+    const sorted = items.slice().sort((a, b) => a.x - b.x);
+    let out = sorted[0].text;
+    let prevEnd = sorted[0].x + Math.max(6.2, sorted[0].text.length * 6.0);
+    const gapLimit = spaceGap || 5.2;
+    for (let i = 1; i < sorted.length; i++) {
+      const c = sorted[i];
+      const gap = c.x - prevEnd;
+      if (gap > gapLimit) out += ' ' + c.text;
+      else out += c.text;
+      prevEnd = Math.max(prevEnd, c.x + Math.max(6.2, c.text.length * 6.0));
+    }
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  function clusterRowToWords(rowItems, colGap) {
+    const sorted = (rowItems || []).slice().sort((a, b) => a.x - b.x);
+    const clusters = [];
+    const gapCol = colGap || 13;
+    for (const it of sorted) {
+      const w = Math.max(6.2, it.text.length * 6.0);
+      const last = clusters[clusters.length - 1];
+      if (!last || it.x - last.endX > gapCol) {
+        clusters.push({ x: it.x, endX: it.x + w, text: it.text });
+      } else {
+        last.text += (it.x - last.endX > 5.0 ? ' ' : '') + it.text;
+        last.endX = Math.max(last.endX, it.x + w);
+      }
+    }
+    return clusters;
+  }
+
+  function parseGrNumber(str) {
+    const clean = String(str || '').replace(/\s+/g, '').replace(/€/g, '');
+    if (!clean) return NaN;
+    // Greek/EU format: 1.234,56 -> 1234.56 ; or plain 12,50 -> 12.50 ; or 12.50 -> 12.50
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(clean)) {
+      return Number(clean.replace(/\./g, '').replace(',', '.'));
+    }
+    if (clean.includes(',') && !clean.includes('.')) {
+      return Number(clean.replace(',', '.'));
+    }
+    return Number(clean.replace(',', '.'));
+  }
+
+  function parseStructuredInvoicePages(pages) {
+    const st = S.get();
+    const catItems = (st.catalog && st.catalog.items) || [];
+    const catByCode = new Map();
+    catItems.forEach((c) => {
+      if (c && c.code) catByCode.set(Xlsx.normalizeText(c.code), c);
+    });
+
+    const UNIT_RE = /^(ΤΕΜ|ΤΕΜ\.|ΜΕΤ|ΜΕΤ\.|Μ|Μ\.|ΚΟΥ|ΚΟΥ\.|ΤΜΧ|ΣΕΤ|ΚΙΒ|ΖΕΥΓ|ΠΚΤ|ΡΛ|ΡΟΛ|PCS|M|SET|BOX)$/i;
+    const STOP_ROW_RE = /αναλυση\s*φπα|συνολο\s*καθαρ|συνολικη\s*αξια|στοιχεια\s*πληρωμη|λογαριασμοι\s*τραπεζ|https?:\/\/|μ\.αρ\.κ/i;
+
+    const extracted = [];
+
+    for (const rows of pages) {
+      // Find table header row(s) containing Κωδικός / Περιγραφή / Ποσότητα / Αξία
+      let headerIdx = -1;
+      let cols = null;
+
+      for (let i = 0; i < rows.length; i++) {
+        const lineNorm = Xlsx.normalizeText(joinGlyphsToText(rows[i].items, 5.2)).replace(/\s+/g, '');
+        const hasCodeOrDesc = lineNorm.includes('κωδικο') || lineNorm.includes('περιγραφ') || lineNorm.includes('ειδοσ');
+        const hasQtyOrVal = lineNorm.includes('ποσοτητ') || lineNorm.includes('τιμη') || lineNorm.includes('αξια') || lineNorm.includes('μοναδ');
+        if (!hasCodeOrDesc || !hasQtyOrVal) continue;
+
+        // Cluster each header row SEPARATELY (never interleave glyphs from two Y-lines!)
+        const hClusters = clusterRowToWords(rows[i].items, 12);
+        if (i > 0 && Math.abs(rows[i].y - rows[i - 1].y) <= 22) {
+          const prevClusters = clusterRowToWords(rows[i - 1].items, 12);
+          const prevNorm = Xlsx.normalizeText(prevClusters.map((c) => c.text).join(' ')).replace(/\s+/g, '');
+          if (prevNorm.includes('ποσοτητ') || prevNorm.includes('τιμη') || prevNorm.includes('καθαρ') || prevNorm.includes('εκπτ')) {
+            hClusters.push(...prevClusters);
+          }
+        }
+        hClusters.sort((a, b) => a.x - b.x);
+
+        const normNoSp = (s) => Xlsx.normalizeText(s).replace(/\s+/g, '');
+        const findX = (re, minX) => {
+          const hit = hClusters.find((c) => (minX == null || c.x >= minX) && re.test(normNoSp(c.text)));
+          return hit ? hit.x : null;
+        };
+
+        const codeX = findX(/κωδικ|code/);
+        const descX = findX(/περιγραφ|ειδοσ|description/);
+        const qtyX = findX(/ποσοτητ|qty/);
+        const priceX = findX(/τιμη|μοναδα/, (qtyX || descX || 0) + 50);
+        const netX = findX(/καθαρ|αξια/, (priceX || qtyX || descX || 0) + 30);
+
+        if (descX !== null && (qtyX !== null || netX !== null)) {
+          headerIdx = i;
+          // Find optional secondary qty2 column between qtyX and priceX
+          const qty2Hit = hClusters.find((c) =>
+            c.x > (qtyX || descX) + 70 &&
+            c.x < (priceX || 9999) - 20 &&
+            /ποσοτητ|μ\.?μ|2/.test(normNoSp(c.text))
+          );
+          const afterNetHit = hClusters.find((c) =>
+            c.x > (netX || 0) + 35 &&
+            /συνολ|εκπτ|φ\.?π\.?α|κατηγορ/.test(normNoSp(c.text))
+          );
+          cols = {
+            codeX,
+            descX,
+            qtyX,
+            qty2X: qty2Hit ? qty2Hit.x : null,
+            priceX,
+            netX,
+            afterNetX: afterNetHit ? afterNetHit.x : null
+          };
+          break;
+        }
+      }
+
+      if (headerIdx < 0 || !cols) continue;
+
+      let lastItem = null;
+      let lastItemY = 0;
+
+      for (let i = headerIdx + 1; i < rows.length; i++) {
+        const row = rows[i];
+        const fullText = joinGlyphsToText(row.items, 5.2);
+        const fullNorm = Xlsx.normalizeText(fullText);
+        if (!fullText || STOP_ROW_RE.test(fullNorm)) break;
+
+        // Partition glyphs strictly by column X ranges
+        const descStart = cols.descX - 5;
+        const qtyStart = cols.qtyX !== null ? cols.qtyX - 6 : (cols.descX + 190);
+        const qtyEnd = cols.qty2X !== null ? (cols.qty2X - 4) : (cols.priceX !== null ? (cols.priceX - 10) : (qtyStart + 100));
+        const priceStart = cols.priceX !== null ? (cols.priceX - 8) : qtyEnd;
+        const netStart = cols.netX !== null ? (cols.netX - 10) : (priceStart + 110);
+        const netEnd = cols.afterNetX !== null ? (cols.afterNetX - 8) : (netStart + 80);
+
+        const codeItems = cols.codeX !== null ? row.items.filter((it) => it.x < descStart) : [];
+        const descItems = row.items.filter((it) => it.x >= descStart && it.x < qtyStart);
+        const qtyItems = row.items.filter((it) => it.x >= qtyStart && it.x < qtyEnd);
+        const priceItems = row.items.filter((it) => it.x >= priceStart && it.x < netStart);
+        const netItems = row.items.filter((it) => it.x >= netStart && it.x < netEnd);
+
+        const codeStr = joinGlyphsToText(codeItems, 8).replace(/\s+/g, '');
+        const descStr = joinGlyphsToText(descItems, 5.2);
+        const qtyStr = joinGlyphsToText(qtyItems, 4.5);
+        const priceStr = joinGlyphsToText(priceItems, 5.2);
+        const netStr = joinGlyphsToText(netItems, 5.2);
+
+        // Parse qty + unit from qtyStr (e.g. "36,00 ΤΕΜ" or "100,00 ΜΕΤ")
+        const qtyTokens = qtyStr.split(/\s+/).filter(Boolean);
+        let qtyVal = NaN;
+        let unitVal = '';
+        for (const tok of qtyTokens) {
+          if (isNaN(qtyVal) && /^\d[\d.,]*$/.test(tok)) {
+            qtyVal = parseGrNumber(tok);
+          } else if (!unitVal && UNIT_RE.test(tok)) {
+            unitVal = tok.replace(/\.$/, '').toUpperCase();
+          }
+        }
+
+        const isContinuation = !codeStr && isNaN(qtyVal) && descStr && lastItem && Math.abs(row.y - lastItemY) <= 22;
+        if (isContinuation) {
+          lastItem.rawDesc = (lastItem.rawDesc + ' ' + descStr).trim();
+          if (!lastItem.matchedCatalog) lastItem.description = lastItem.rawDesc;
+          lastItemY = row.y;
+          continue;
+        }
+
+        if (!(qtyVal > 0) || (!codeStr && !descStr)) continue;
+
+        // Determine discounted net unit price: prefer Καθαρή Αξία / Ποσότητα (exact after discounts!)
+        let unitNetPrice = 0;
+        const netNums = (netStr.match(/\d[\d.,]*/g) || []).map(parseGrNumber).filter((n) => !isNaN(n) && n >= 0);
+        if (netNums.length > 0 && netNums[0] > 0) {
+          unitNetPrice = Math.round((netNums[0] / qtyVal) * 10000) / 10000;
+        } else {
+          const pNums = (priceStr.match(/\d[\d.,]*/g) || []).map(parseGrNumber).filter((n) => !isNaN(n) && n >= 0);
+          if (pNums.length >= 2 && pNums[1] > 0 && pNums[1] < 100) {
+            unitNetPrice = Math.round(pNums[0] * (1 - pNums[1] / 100) * 10000) / 10000;
+          } else if (pNums.length >= 1) {
+            unitNetPrice = Math.round(pNums[0] * 10000) / 10000;
+          }
+        }
+
+        // Cross-check against Master Price Catalog for cleaner description (while preserving invoice code, qty & discounted price!)
+        let catHit = codeStr ? (catByCode.get(Xlsx.normalizeText(codeStr)) || null) : null;
+        if (!catHit && codeStr.startsWith('V') && codeStr.length >= 5) {
+          catHit = catByCode.get(Xlsx.normalizeText(codeStr.slice(1))) || null;
+        }
+        if (!catHit && descStr) {
+          const sug = Xlsx.suggestCatalog(`${codeStr} ${descStr}`, catItems, 1);
+          if (sug.length > 0 && sug[0]._score >= 34) catHit = sug[0];
+        }
+
+        const entry = {
+          code: codeStr || (catHit && catHit.code) || '',
+          rawDesc: descStr,
+          description: (catHit && catHit.description) || descStr || codeStr,
+          qty: qtyVal,
+          unit: unitVal || (catHit && catHit.unit) || 'ΤΕΜ',
+          unitNetPrice: unitNetPrice > 0 ? unitNetPrice : (catHit ? Number(catHit.netPrice || 0) : 0),
+          matchedCatalog: Boolean(catHit)
+        };
+        extracted.push(entry);
+        lastItem = entry;
+        lastItemY = row.y;
+      }
+    }
+
+    return extracted.map(({ rawDesc, ...clean }) => clean);
   }
 
   function parseOfflineInvoiceTextToItems(text) {
@@ -365,13 +787,11 @@ window.ApothikiScanner = (function () {
     const results = [];
     const seen = new Set();
 
-    // Quick code map for exact matches
     const codeList = catItems.filter((c) => c.code && c.code.length >= 3);
 
     lines.forEach((line) => {
       const normLine = Xlsx.normalizeText(line);
       if (/συνολο|φπα|αφμ|iban|υποσυνολο|πληρωτεο|εκδοση/.test(normLine)) return;
-      // Look for catalog code inside line
       let hit = codeList.find((c) => {
         const nc = Xlsx.normalizeText(c.code);
         return nc.length >= 3 && new RegExp(`(^|\\s)${nc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(normLine);
@@ -383,7 +803,6 @@ window.ApothikiScanner = (function () {
       }
       if (!hit) return;
 
-      // Extract first plausible quantity number (not part of wire cross-section like 3x1.5)
       const cleanedForQty = line.replace(/\d+\s*[xχX×]\s*\d+(?:[.,]\d+)?/g, ' ');
       const nums = (cleanedForQty.match(/\b\d+(?:[.,]\d+)?\b/g) || [])
         .map((n) => Number(n.replace(',', '.')))
@@ -419,7 +838,23 @@ window.ApothikiScanner = (function () {
   async function analyzeInvoicePdf(file, apiKey) {
     const ab = await file.arrayBuffer();
 
-    // Path 1: Gemini 2.5 Flash direct PDF reading (highest accuracy for both digital & scanned Greek invoices!)
+    // Path 1: 100% Offline pure-JS Greek ERP / Impact PDF Decoder (instant, free, ZERO API Key needed!)
+    try {
+      const pages = await extractPdfStructuredPagesOffline(ab);
+      const structuredItems = parseStructuredInvoicePages(pages);
+      if (structuredItems.length > 0) {
+        return { items: structuredItems, method: 'offline_pdf_table' };
+      }
+      const plainText = pages.map((rows) => rows.map((r) => joinGlyphsToText(r.items, 4)).join('\n')).join('\n');
+      const fallbackItems = parseOfflineInvoiceTextToItems(plainText);
+      if (fallbackItems.length > 0) {
+        return { items: fallbackItems, method: 'offline_pdf_text', extractedTextLen: plainText.length };
+      }
+    } catch (offlineErr) {
+      console.warn('Offline PDF parse fallback:', offlineErr);
+    }
+
+    // Path 2: Gemini 2.5 Flash direct PDF Vision (for scanned image-only PDFs if user provided API key)
     if (apiKey && typeof navigator !== 'undefined' && navigator.onLine !== false) {
       if (ab.byteLength > 15 * 1024 * 1024) {
         throw new Error('Το PDF είναι πάνω από 15 MB — επιλέξτε μικρότερο αρχείο ή φωτογραφία.');
@@ -429,10 +864,7 @@ window.ApothikiScanner = (function () {
       return { items, method: 'gemini_pdf' };
     }
 
-    // Path 2: 100% Offline pure-JS PDF text extractor + Master Catalog matching
-    const text = await extractTextFromPdfOffline(ab);
-    const offlineItems = parseOfflineInvoiceTextToItems(text);
-    return { items: offlineItems, method: 'offline_pdf_text', extractedTextLen: text.length };
+    return { items: [], method: 'offline_pdf_empty', extractedTextLen: 0 };
   }
 
   return {

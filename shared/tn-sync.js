@@ -163,10 +163,72 @@ window.TNSync = (function () {
         return;
       }
       const newer = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rp : lp;
-      const mergedDiary = Object.assign({}, lp.diaryDays || {}, rp.diaryDays || {});
-      Object.keys(mergedDiary).forEach((dKey) => {
-        if (delSet.has(`diary:${rp.id}:${dKey}`)) delete mergedDiary[dKey];
+      // Merge diaryDays per-day by updatedAt (newest day wins so mobile task additions & removals sync cleanly!)
+      const mergedDiary = {};
+      const allDKeys = new Set([...Object.keys(lp.diaryDays || {}), ...Object.keys(rp.diaryDays || {})]);
+      allDKeys.forEach((dKey) => {
+        if (delSet.has(`diary:${rp.id}:${dKey}`)) return;
+        const ld = lp.diaryDays && lp.diaryDays[dKey];
+        const rd = rp.diaryDays && rp.diaryDays[dKey];
+        if (ld && !rd) { mergedDiary[dKey] = ld; return; }
+        if (!ld && rd) { mergedDiary[dKey] = rd; return; }
+        const lTs = toTs(ld.updatedAt);
+        const rTs = toTs(rd.updatedAt);
+        if (lTs > 0 || rTs > 0) {
+          mergedDiary[dKey] = rTs >= lTs ? rd : ld;
+        } else {
+          mergedDiary[dKey] = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rd : ld;
+        }
       });
+
+      // Merge per-project Geek Info (microscope) by microscope.updatedAt so edits never revert to defaults!
+      const lm = lp.microscope || null;
+      const rm = rp.microscope || null;
+      let mergedMicroscope = lm || rm || null;
+      if (lm && rm) {
+        const lmTs = toTs(lm.updatedAt);
+        const rmTs = toTs(rm.updatedAt);
+        let baseM;
+        if (lmTs > 0 || rmTs > 0) {
+          baseM = rmTs >= lmTs ? rm : lm;
+        } else {
+          // Prefer whichever side has non-zero user-configured values (e.g. distanceKm > 0)
+          const lConfigured = (Number(lm.distanceKm) || 0) > 0 || (lm.customExtras && lm.customExtras.length > 0);
+          const rConfigured = (Number(rm.distanceKm) || 0) > 0 || (rm.customExtras && rm.customExtras.length > 0);
+          if (lConfigured && !rConfigured) baseM = lm;
+          else if (rConfigured && !lConfigured) baseM = rm;
+          else baseM = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rm : lm;
+        }
+        mergedMicroscope = Object.assign({}, lm, rm, baseM, {
+          customExtras: mergeArrayById(lm.customExtras, rm.customExtras, delSet),
+          updatedAt: Math.max(lmTs, rmTs) || undefined
+        });
+      }
+
+      // Merge materialOrder by updatedAt
+      const lo = lp.materialOrder || null;
+      const ro = rp.materialOrder || null;
+      let mergedOrder = lo || ro || null;
+      if (lo && ro) {
+        const loTs = toTs(lo.updatedAt);
+        const roTs = toTs(ro.updatedAt);
+        mergedOrder = (roTs > loTs) ? ro : (loTs > roTs ? lo : ((lo.items && lo.items.length) >= (ro.items && ro.items.length) ? lo : ro));
+      }
+
+      // Merge socketSheets by updatedAt
+      const ls = lp.socketSheets || null;
+      const rs = rp.socketSheets || null;
+      let mergedSockets = ls || rs || null;
+      if (ls && rs) {
+        const lsTs = toTs(ls.updatedAt);
+        const rsTs = toTs(rs.updatedAt);
+        if (lsTs > 0 || rsTs > 0) {
+          mergedSockets = rsTs >= lsTs ? rs : ls;
+        } else {
+          mergedSockets = (ls.sheets && ls.sheets.length) ? ls : rs;
+        }
+      }
+
       const mergedP = Object.assign({}, lp, rp, {
         name: newer.name || lp.name || rp.name || '',
         employer: newer.employer || lp.employer || rp.employer || '',
@@ -176,6 +238,8 @@ window.TNSync = (function () {
         completedAt: newer.completedAt != null ? newer.completedAt : null,
         oneDriveFolderPath: newer.oneDriveFolderPath || lp.oneDriveFolderPath || rp.oneDriveFolderPath || '',
         diaryDays: mergedDiary,
+        microscope: mergedMicroscope,
+        materialOrder: mergedOrder,
         materials: mergeArrayById(lp.materials, rp.materials, delSet),
         notes: mergeArrayById(lp.notes, rp.notes, delSet),
         photos: mergeArrayById(lp.photos, rp.photos, delSet),
@@ -183,9 +247,7 @@ window.TNSync = (function () {
         ydeRecords: mergeArrayById(lp.ydeRecords, rp.ydeRecords, delSet),
         transactions: mergeArrayById(lp.transactions, rp.transactions, delSet),
         subUnits: mergeArrayById(lp.subUnits, rp.subUnits, delSet),
-        socketSheets: (lp.socketSheets && lp.socketSheets.sheets && lp.socketSheets.sheets.length)
-          ? lp.socketSheets
-          : (rp.socketSheets || null),
+        socketSheets: mergedSockets,
         updatedAt: new Date(Math.max(toTs(lp.updatedAt), toTs(rp.updatedAt), Date.now())).toISOString()
       });
       projMap.set(rp.id, mergedP);
@@ -251,12 +313,17 @@ window.TNSync = (function () {
       mergedHelpers = nonSampleHelpers;
     }
 
+    const mergedAliases = Object.assign({}, remoteSt.materialAliases || {}, localSt.materialAliases || {});
+    Object.keys(mergedAliases).forEach((ak) => {
+      if (delSet.has(`alias:${ak}`)) delete mergedAliases[ak];
+    });
+
     return Object.assign({}, remoteSt, localSt, {
       projects,
       activeProjectId,
       helpers: mergedHelpers,
       workButtons: Array.from(new Set([...(localSt.workButtons || []), ...(remoteSt.workButtons || [])])),
-      materialAliases: Object.assign({}, remoteSt.materialAliases || {}, localSt.materialAliases || {}),
+      materialAliases: mergedAliases,
       deletedIds: Array.from(delSet),
       seedVersion: Math.max(Number(localSt.seedVersion) || 0, Number(remoteSt.seedVersion) || 0),
       updatedAt: new Date().toISOString()
@@ -922,13 +989,15 @@ window.TNSync = (function () {
   }
 
   /* ---------------- Dynamic Firebase Cloud Sync (cashflowv2026) ---------------- */
+  const CLIENT_ID = 'cli_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   let fbReady = false;
   let fbInitPromise = null;
   let fbAuth = null;
   let fbDb = null;
   let fbFns = null;
   let currentUser = null;
-  let autoPushTimer = null;
+  const autoPushTimers = {};
+  const liveUnsubs = {};
   const authListeners = [];
 
   function notifyAuthListeners() {
@@ -978,7 +1047,8 @@ window.TNSync = (function () {
           signOut: authMod.signOut,
           doc: fsMod.doc,
           getDoc: fsMod.getDoc,
-          setDoc: fsMod.setDoc
+          setDoc: fsMod.setDoc,
+          onSnapshot: fsMod.onSnapshot
         };
 
         await new Promise((resolve) => {
@@ -1020,10 +1090,98 @@ window.TNSync = (function () {
   }
 
   async function signOut() {
+    Object.keys(liveUnsubs).forEach((k) => {
+      try { if (typeof liveUnsubs[k] === 'function') liveUnsubs[k](); } catch (e) {}
+      delete liveUnsubs[k];
+    });
     if (!fbReady || !fbAuth) return;
     await fbFns.signOut(fbAuth);
     currentUser = null;
     notifyAuthListeners();
+  }
+
+  function applyRemoteDocLocally(appKey, remoteData) {
+    if (!remoteData) return { changed: false, merged: null };
+    const storageKey = STORAGE_KEYS[appKey] ||
+      (appKey === 'mytimologio' ? STORAGE_KEYS.mytimologioState : null) ||
+      (appKey === 'prosfores' ? STORAGE_KEYS.prosforesHistory : null);
+    if (!storageKey) return { changed: false, merged: null };
+
+    if (appKey === 'imerologio') {
+      const localData = readJson(storageKey, null);
+      const merged = mergeImerologioStates(localData, remoteData);
+      if (merged) writeJson(storageKey, merged);
+      return { changed: Boolean(merged), merged };
+    }
+    if (appKey === 'apothiki') {
+      const localData = readJson(storageKey, null);
+      const merged = mergeApothikiStates(localData, remoteData);
+      if (merged) writeJson(storageKey, merged);
+      return { changed: Boolean(merged), merged };
+    }
+    if (appKey === 'prosfores') {
+      const localHistory = readJson(STORAGE_KEYS.prosforesHistory, []);
+      const localOverrides = readJson(STORAGE_KEYS.prosforesOverrides, {});
+      const localExtra = readJson(STORAGE_KEYS.prosforesExtra, []);
+      const localCustom = readJson(STORAGE_KEYS.prosforesCustom, []);
+      const localCfg = readJson(STORAGE_KEYS.prosforesSyncCfg, null);
+      const mergedHistory = mergeArrayById(localHistory, Array.isArray(remoteData.history) ? remoteData.history : [], []);
+      const mergedOverrides = Object.assign({}, (remoteData.overrides && typeof remoteData.overrides === 'object') ? remoteData.overrides : {}, localOverrides);
+      const mergedExtra = mergeArrayById(localExtra, Array.isArray(remoteData.extra) ? remoteData.extra : [], []);
+      const mergedCustom = mergeArrayById(localCustom, Array.isArray(remoteData.custom) ? remoteData.custom : [], []);
+      const rCfg = (remoteData.syncCfg && typeof remoteData.syncCfg === 'object') ? remoteData.syncCfg : null;
+      const mergedCfg = (localCfg && localCfg.url) ? localCfg : (rCfg && rCfg.url ? rCfg : (localCfg || rCfg || null));
+      writeJson(STORAGE_KEYS.prosforesHistory, mergedHistory);
+      writeJson(STORAGE_KEYS.prosforesOverrides, mergedOverrides);
+      writeJson(STORAGE_KEYS.prosforesExtra, mergedExtra);
+      writeJson(STORAGE_KEYS.prosforesCustom, mergedCustom);
+      if (mergedCfg) writeJson(STORAGE_KEYS.prosforesSyncCfg, mergedCfg);
+      return { changed: true, merged: { history: mergedHistory, overrides: mergedOverrides, extra: mergedExtra, custom: mergedCustom, syncCfg: mergedCfg, pulledRemote: true } };
+    }
+    if (appKey === 'mytimologio') {
+      if (remoteData.state) writeJson(STORAGE_KEYS.mytimologioState, remoteData.state);
+      if (remoteData.settings) writeJson(STORAGE_KEYS.mytimologioSettings, remoteData.settings);
+      return { changed: Boolean(remoteData.state || remoteData.settings), merged: { state: remoteData.state, settings: remoteData.settings, pulledRemote: true } };
+    }
+    return { changed: false, merged: null };
+  }
+
+  function subscribeAppDoc(appKey, onRemoteUpdate) {
+    if (!fbReady || !currentUser || !fbFns || typeof fbFns.onSnapshot !== 'function') return null;
+    const docId = DOC_IDS[appKey];
+    if (!docId) return null;
+    if (liveUnsubs[appKey]) {
+      try { liveUnsubs[appKey](); } catch (e) {}
+      delete liveUnsubs[appKey];
+    }
+    let lastAppliedTs = 0;
+    const ref = fbFns.doc(fbDb, 'cashflowUsers', currentUser.uid, 'state', docId);
+    const unsub = fbFns.onSnapshot(ref, (snap) => {
+      if (!snap.exists()) return;
+      // Ignore our own local pending writes & echoes from this exact tab
+      if (snap.metadata && snap.metadata.hasPendingWrites) return;
+      const remoteData = snap.data();
+      if (!remoteData) return;
+      if (remoteData._suiteClientId === CLIENT_ID) return;
+      const rTs = Number(remoteData._suiteSyncedAt) || 0;
+      if (rTs > 0 && rTs <= lastAppliedTs) return;
+      lastAppliedTs = rTs || Date.now();
+
+      const applied = applyRemoteDocLocally(appKey, remoteData);
+      if (applied.changed) {
+        const m = getMeta();
+        if (!m.lastCloudSync) m.lastCloudSync = {};
+        m.lastCloudSync[appKey] = new Date().toISOString();
+        saveMeta(m);
+        if (typeof onRemoteUpdate === 'function') {
+          onRemoteUpdate({ ok: true, merged: applied.merged, live: true });
+        }
+      }
+    }, (err) => {
+      console.warn('TNSync onSnapshot error (' + appKey + '):', err);
+    });
+    liveUnsubs[appKey] = unsub;
+    return unsub;
   }
 
   async function syncAppDoc(appKey) {
@@ -1058,7 +1216,7 @@ window.TNSync = (function () {
             };
           }
           // Full overwrite of merged doc (no merge:true) so deleted diaryDays keys & projects are cleanly removed from Firestore
-          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })));
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
         }
       } else if (appKey === 'apothiki') {
         merged = mergeApothikiStates(localData, remoteData);
@@ -1067,7 +1225,7 @@ window.TNSync = (function () {
           const slim = Object.assign({}, merged);
           if (slim.catalog) slim.catalog = { sourceFile: slim.catalog.sourceFile || '', updatedAt: slim.catalog.updatedAt || '' };
           if (slim.settings) slim.settings = { hasGeminiKey: Boolean(slim.settings.geminiApiKey) }; // Never upload API key to cloud!
-          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })));
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
         }
       } else if (appKey === 'mytimologio') {
         const localState = readJson(STORAGE_KEYS.mytimologioState, null);
@@ -1086,7 +1244,8 @@ window.TNSync = (function () {
           await fbFns.setDoc(ref, cleanForFirestore({
             state: nextState || null,
             settings: nextSettings || null,
-            _suiteSyncedAt: Date.now()
+            _suiteSyncedAt: Date.now(),
+            _suiteClientId: CLIENT_ID
           }), { merge: true });
         }
       } else if (appKey === 'prosfores') {
@@ -1122,12 +1281,13 @@ window.TNSync = (function () {
           extra: mergedExtra,
           custom: mergedCustom,
           syncCfg: mergedCfg,
-          _suiteSyncedAt: Date.now()
+          _suiteSyncedAt: Date.now(),
+          _suiteClientId: CLIENT_ID
         }), { merge: true });
       } else if (appKey === 'outbox') {
         const mergedList = mergeArrayById(localData || [], (remoteData && remoteData.items) || [], []);
         writeJson(storageKey, mergedList);
-        await fbFns.setDoc(ref, cleanForFirestore({ items: mergedList, _suiteSyncedAt: Date.now() }), { merge: true });
+        await fbFns.setDoc(ref, cleanForFirestore({ items: mergedList, _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID }), { merge: true });
       }
 
       const m = getMeta();
@@ -1186,10 +1346,11 @@ window.TNSync = (function () {
 
   function scheduleAutoPush(appKey) {
     if (!fbReady || !currentUser || !canUseCloudSdk()) return;
-    if (autoPushTimer) clearTimeout(autoPushTimer);
-    autoPushTimer = setTimeout(() => {
+    if (autoPushTimers[appKey]) clearTimeout(autoPushTimers[appKey]);
+    autoPushTimers[appKey] = setTimeout(() => {
+      delete autoPushTimers[appKey];
       syncAppDoc(appKey);
-    }, 2500);
+    }, 800);
   }
 
   /* ---------------- Reusable In-App Cloud Sync Button & Modal ---------------- */
@@ -1328,6 +1489,20 @@ window.TNSync = (function () {
     if (!btnEl) return;
     const cfg = opts || {};
     let autoPulledOnce = false;
+    let liveStarted = false;
+
+    function startLiveListener(user) {
+      if (liveStarted || !cfg.appKey || !user) return;
+      liveStarted = true;
+      subscribeAppDoc(cfg.appKey, (liveRes) => {
+        btnEl.innerHTML = '☁️ <span class="hide-xs">Live ✓</span>';
+        btnEl.title = 'Live Cloud Sync (' + (user.email || 'OK') + ') — ενημερώθηκε μόλις τώρα';
+        setTimeout(() => {
+          if (currentUser) btnEl.innerHTML = '☁️ <span class="hide-xs">Live</span>';
+        }, 2000);
+        if (typeof cfg.onSynced === 'function') cfg.onSynced(liveRes, true);
+      });
+    }
 
     function updateLabel(user) {
       if (!canUseCloudSdk()) {
@@ -1341,20 +1516,24 @@ window.TNSync = (function () {
           btnEl.title = 'Γίνεται 2-Way Sync με Firebase…';
           syncAppDoc(cfg.appKey).then((res) => {
             if (res && res.ok) {
-              btnEl.innerHTML = '☁️ <span class="hide-xs">Sync OK</span>';
-              btnEl.title = 'Cloud Sync OK (' + user.email + ') — κλικ για άμεσο sync';
+              btnEl.innerHTML = '☁️ <span class="hide-xs">Live</span>';
+              btnEl.title = 'Live Cloud Sync ενεργό (' + user.email + ') — αυτόματη ενημέρωση σε πραγματικό χρόνο';
               if (typeof cfg.onSynced === 'function') cfg.onSynced(res, true);
+              startLiveListener(user);
             } else {
               btnEl.innerHTML = '⚠️ <span class="hide-xs">Sync Err</span>';
               btnEl.title = (res && res.message) || 'Σφάλμα Cloud Sync — κλικ για λεπτομέρειες';
             }
           });
         } else {
-          btnEl.innerHTML = '☁️ <span class="hide-xs">Sync OK</span>';
-          btnEl.title = 'Cloud Sync συνδεδεμένο (' + user.email + ') — κλικ για συγχρονισμό';
+          btnEl.innerHTML = '☁️ <span class="hide-xs">Live</span>';
+          btnEl.title = 'Live Cloud Sync ενεργό (' + user.email + ') — κλικ για άμεσο συγχρονισμό';
+          startLiveListener(user);
         }
         btnEl.style.opacity = '1';
       } else {
+        liveStarted = false;
+        autoPulledOnce = false;
         btnEl.innerHTML = '☁️ <span class="hide-xs">Sync</span>';
         btnEl.title = 'Σύνδεση στο Cloud Sync (cashflowv2026)';
         btnEl.style.opacity = '0.95';
@@ -1364,6 +1543,17 @@ window.TNSync = (function () {
     btnEl.addEventListener('click', () => openCloudModal(cfg));
     onAuthChange(updateLabel);
     initCloud();
+
+    // Also pull freshly when returning to an already-open tab after phone edits
+    if (typeof document !== 'undefined' && cfg.appKey) {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && fbReady && currentUser && canUseCloudSdk()) {
+          syncAppDoc(cfg.appKey).then((res) => {
+            if (res && res.ok && typeof cfg.onSynced === 'function') cfg.onSynced(res, true);
+          });
+        }
+      });
+    }
   }
 
   if (typeof window !== 'undefined') {
@@ -1396,6 +1586,7 @@ window.TNSync = (function () {
     signOut,
     onAuthChange,
     syncAppDoc,
+    subscribeAppDoc,
     pullVisionBoardFromCloud,
     syncAllCloud,
     openCloudModal,

@@ -325,6 +325,8 @@ window.RenderYde = (function () {
         if (!rec) return;
         if (!rec.checklist) rec.checklist = {};
         rec.checklist[key] = !rec.checklist[key];
+        rec.updatedAt = new Date().toISOString();
+        project.updatedAt = rec.updatedAt;
         S.persist();
         window.App.render();
       });
@@ -388,6 +390,7 @@ window.RenderYde = (function () {
         if (!confirm('Να διαγραφεί αυτή η εγγραφή ΥΔΕ;')) return;
         const id = btn.getAttribute('data-del-yde');
         project.ydeRecords = project.ydeRecords.filter((r) => r.id !== id);
+        S.markDeleted(id, project);
         window.AppStorage.deleteMediaBlob(id);
         S.persist();
         window.App.render();

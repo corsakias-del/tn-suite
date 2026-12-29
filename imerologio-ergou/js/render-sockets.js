@@ -354,9 +354,15 @@ window.RenderSockets = (function () {
       ${isAggregate ? renderAggregateHtml(socketData, agg) : renderSublistHtml(activeSheet, sheetStats)}
     `;
 
+    function touchSockets() {
+      socketData.updatedAt = Date.now();
+      project.updatedAt = new Date().toISOString();
+    }
+
     // Save series/color note
     container.querySelector('#sk-series-note').addEventListener('change', (e) => {
       socketData.seriesNote = e.target.value.trim();
+      touchSockets();
       S.persist();
     });
 
@@ -734,6 +740,8 @@ window.RenderSockets = (function () {
         const key = inp.getAttribute('data-sk-cell');
         const rIdx = Number(inp.getAttribute('data-sk-room'));
         setQty(sheet.quantities, key, rIdx, inp.value);
+        socketData.updatedAt = Date.now();
+        project.updatedAt = new Date().toISOString();
         S.persist();
         window.App.render();
       });
@@ -770,6 +778,8 @@ window.RenderSockets = (function () {
           const num = Number(inp.value) || 0;
           if (num <= 0) delete ci.quantities[rIdx];
           else ci.quantities[rIdx] = num;
+          socketData.updatedAt = Date.now();
+          project.updatedAt = new Date().toISOString();
           S.persist();
           window.App.render();
         }
@@ -780,6 +790,8 @@ window.RenderSockets = (function () {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-ci-del');
         sheet.customItems = (sheet.customItems || []).filter((x) => x.id !== id);
+        socketData.updatedAt = Date.now();
+        project.updatedAt = new Date().toISOString();
         S.persist();
         window.App.render();
       });

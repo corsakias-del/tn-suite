@@ -900,11 +900,12 @@ window.RenderMaterials = (function () {
       });
     });
 
-    // Delete material row
+    // Delete material row (with tombstone so Cloud Sync never resurrects it)
     container.querySelectorAll('[data-del-mat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-mat');
         project.materials = project.materials.filter((m) => m.id !== id);
+        S.markDeleted(id, project);
         S.persist();
         window.App.render();
       });
@@ -1053,11 +1054,12 @@ window.RenderMaterials = (function () {
       }
     });
 
-    // Delete alias
+    // Delete alias (with tombstone so Cloud Sync never resurrects it)
     container.querySelectorAll('[data-del-alias]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-del-alias');
         if (st.materialAliases) delete st.materialAliases[key];
+        S.markDeleted('alias:' + key);
         S.persist();
         window.App.render();
       });

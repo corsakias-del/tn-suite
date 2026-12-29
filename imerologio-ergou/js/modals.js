@@ -571,6 +571,7 @@ window.AppModals = (function () {
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-del-helper');
           st.helpers = st.helpers.filter((h) => h.id !== id);
+          S.markDeleted(id);
           S.persist();
           window.App.render();
           renderHelpers(dialog);
@@ -1085,6 +1086,7 @@ window.AppModals = (function () {
           const id = btn.getAttribute('data-del-subunit');
           if (!confirm('Να αφαιρεθεί αυτό το τμήμα / ιδιοκτήτης;')) return;
           project.subUnits = project.subUnits.filter((u) => u.id !== id);
+          S.markDeleted(id, project);
           S.persist();
           window.App.render();
           renderSubUnits(dialog);
