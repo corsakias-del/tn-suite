@@ -528,6 +528,17 @@ window.ApothikiState = (function () {
 
   function deletePendingReceipt(rcpId) {
     state.pendingReceipts = (state.pendingReceipts || []).filter((r) => r.id !== rcpId);
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    if (rcpId && !state.deletedIds.includes(rcpId)) state.deletedIds.push(rcpId);
+    persist();
+  }
+
+  function clearAllPendingReceipts() {
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    (state.pendingReceipts || []).forEach((r) => {
+      if (r && r.id && !state.deletedIds.includes(r.id)) state.deletedIds.push(r.id);
+    });
+    state.pendingReceipts = [];
     persist();
   }
 
@@ -576,6 +587,8 @@ window.ApothikiState = (function () {
     }
 
     state.pendingReceipts = state.pendingReceipts.filter((r) => r.id !== rcpId);
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    if (rcpId && !state.deletedIds.includes(rcpId)) state.deletedIds.push(rcpId);
     persist();
     return true;
   }
@@ -602,6 +615,7 @@ window.ApothikiState = (function () {
     syncFromMyTimologioData,
     enqueuePendingReceipt,
     deletePendingReceipt,
+    clearAllPendingReceipts,
     confirmPendingReceipt
   };
 })();

@@ -23,14 +23,41 @@ window.RenderDiary = (function () {
     if (!project.diaryDays[dateKey]) {
       project.diaryDays[dateKey] = { tasks: [], helpers: [] };
     }
+    // If this date was previously deleted, remove its tombstone so the re-logged day syncs cleanly
+    const st = S.get();
+    if (st && Array.isArray(st.deletedIds)) {
+      const tomb = `diary:${project.id}:${dateKey}`;
+      const idx = st.deletedIds.indexOf(tomb);
+      if (idx >= 0) st.deletedIds.splice(idx, 1);
+    }
     return project.diaryDays[dateKey];
+  }
+
+  function markDiaryDeleted(project, dateKey) {
+    const st = S.get();
+    if (!st) return;
+    if (!Array.isArray(st.deletedIds)) st.deletedIds = [];
+    const tomb = `diary:${project.id}:${dateKey}`;
+    if (!st.deletedIds.includes(tomb)) st.deletedIds.push(tomb);
   }
 
   function cleanupEmptyDay(project, dateKey) {
     const d = project.diaryDays && project.diaryDays[dateKey];
-    if (d && (!d.tasks || d.tasks.length === 0) && (!d.helpers || d.helpers.length === 0)) {
+    if (d && !d.logged && (!d.tasks || d.tasks.length === 0) && (!d.helpers || d.helpers.length === 0)) {
+      delete project.diaryDays[dateKey];
+      markDiaryDeleted(project, dateKey);
+    }
+  }
+
+  function deleteDiaryDay(project, dateKey) {
+    if (project.diaryDays && project.diaryDays[dateKey]) {
       delete project.diaryDays[dateKey];
     }
+    markDiaryDeleted(project, dateKey);
+    project.updatedAt = new Date().toISOString();
+    S.persist();
+    window.App.render();
+    window.App.toast(`Διαγράφηκε η ημέρα εργασίας (${S.formatDateGR(dateKey)})`);
   }
 
   function render(container, project) {
@@ -65,6 +92,9 @@ window.RenderDiary = (function () {
           <input type="date" id="diary-date-input" class="date-input" value="${S.escapeHtml(activeDate)}" />
           <button type="button" class="btn btn-outline btn-sm" id="diary-next-day" title="Επόμενη ημέρα">▶</button>
           ${!isToday ? '<button type="button" class="btn btn-primary btn-sm" id="diary-today-btn">Σήμερα</button>' : ''}
+          ${(dayData.logged || dayData.tasks.length > 0 || (dayData.helpers && dayData.helpers.length > 0))
+            ? `<button type="button" class="btn btn-danger-soft btn-sm" id="diary-delete-active-day" title="Οριστική διαγραφή αυτής της ημέρας εργασίας">🗑️ Διαγραφή Ημέρας</button>`
+            : ''}
         </div>
       </div>
 
@@ -182,7 +212,10 @@ window.RenderDiary = (function () {
                   ${S.formatDatePrettyGR(dKey)}
                   ${isCur ? '<span class="pill pill-blue" style="margin-left:6px;">Επιλεγμένη</span>' : ''}
                 </span>
-                ${!isCur ? `<button type="button" class="btn btn-outline btn-xs" data-jump-date="${dKey}">Επεξεργασία</button>` : ''}
+                <div style="display:flex; gap:6px; align-items:center;">
+                  ${!isCur ? `<button type="button" class="btn btn-outline btn-xs" data-jump-date="${dKey}">Επεξεργασία</button>` : ''}
+                  <button type="button" class="btn btn-danger-soft btn-xs" data-delete-day="${dKey}" title="Διαγραφή ολόκληρης της ημέρας εργασίας">🗑️ Διαγραφή</button>
+                </div>
               </div>
 
               ${(entry.tasks && entry.tasks.length > 0) ? `
@@ -232,6 +265,13 @@ window.RenderDiary = (function () {
       todayBtn.addEventListener('click', () => {
         st.selectedDate = S.todayISO();
         window.App.render();
+      });
+    }
+    const delActiveDayBtn = container.querySelector('#diary-delete-active-day');
+    if (delActiveDayBtn) {
+      delActiveDayBtn.addEventListener('click', () => {
+        if (!confirm(`Σίγουρα θέλετε να διαγράψετε την ημέρα εργασίας ${S.formatDateGR(activeDate)} (εργασίες & βοηθούς);`)) return;
+        deleteDiaryDay(project, activeDate);
       });
     }
 
@@ -349,6 +389,15 @@ window.RenderDiary = (function () {
         st.selectedDate = btn.getAttribute('data-jump-date');
         window.App.render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    // Delete entire diary day from timeline
+    container.querySelectorAll('[data-delete-day]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dKey = btn.getAttribute('data-delete-day');
+        if (!confirm(`Σίγουρα θέλετε να διαγράψετε την ημέρα εργασίας ${S.formatDateGR(dKey)} (εργασίες & βοηθούς);`)) return;
+        deleteDiaryDay(project, dKey);
       });
     });
 

@@ -614,16 +614,24 @@ window.ApothikiApp = (function () {
           </form>
         </section>
 
-        <!-- B. Photo Capture & AI Vision -->
+        <!-- B. Invoice PDF + Invoice Photo + Label Photo Capture -->
         <section class="card">
-          <h2 class="card-title">📸 2. Εισαγωγή από Φωτογραφία (AI Vision / Ετικέτα / Δελτίο)</h2>
+          <h2 class="card-title">🧾 2. Εισαγωγή από PDF Τιμολογίου &amp; Φωτογραφία</h2>
           <p class="card-subtitle" style="margin-bottom:10px;">
-            Βγάλτε φωτογραφία ετικέτας, υλικού ή δελτίου αποστολής — ανιχνεύει αυτόματα QR/Barcode (offline) και τύπο/κωδικό (με Gemini AI) και τα στέλνει στη λίστα <strong>Προς Παραλαβή</strong>!
+            Ανεβάστε <strong>PDF τιμολογίου</strong>, <strong>φωτογραφία ολόκληρου τιμολογίου/δελτίου</strong> ή <strong>φωτό ετικέτας</strong> — εξάγει αυτόματα όλα τα υλικά στη λίστα <strong>Προς Παραλαβή</strong> για έλεγχο &amp; αποδοχή!
           </p>
 
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+              📄 Τιμολόγιο PDF (.pdf)
+              <input id="invoice-pdf-input" type="file" accept=".pdf,application/pdf" hidden />
+            </label>
             <label class="btn btn-amber btn-sm" style="cursor:pointer;">
-              📸 Λήψη / Επιλογή Φωτογραφίας
+              🧾 Φωτογραφία Τιμολογίου
+              <input id="invoice-photo-input" type="file" accept="image/*" hidden />
+            </label>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              📸 Κάμερα (Ετικέτα / Υλικό)
               <input id="photo-vision-input" type="file" accept="image/*" capture="environment" hidden />
             </label>
           </div>
@@ -631,11 +639,11 @@ window.ApothikiApp = (function () {
 
           <details style="font-size:0.8rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
             <summary style="cursor:pointer; font-weight:700; color:var(--ink-secondary);">
-              🔑 Ρύθμιση Gemini API Key για Αυτόματη Ανάγνωση Φωτογραφιών ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-slate" style="margin-left:6px;">Προαιρετικό</span>'}
+              🔑 Ρύθμιση Gemini API Key για Αυτόματη Ανάγνωση PDF &amp; Φωτογραφιών Τιμολογίων ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-slate" style="margin-left:6px;">Συνιστάται για Φωτό/PDF</span>'}
             </summary>
             <div style="margin-top:8px;">
               <p style="margin:0 0 6px; font-size:0.75rem; color:var(--ink-muted);">
-                Αποθηκεύεται <strong>μόνο τοπικά</strong> σε αυτή τη συσκευή (για ανάλυση ετικετών/δελτίων με Gemini Flash). Χωρίς κλειδί, η φωτό μπαίνει κανονικά στην ουρά για γρήγορη χειροκίνητη συμπλήρωση ή ανάλυση αργότερα.
+                Αποθηκεύεται <strong>μόνο τοπικά</strong> σε αυτή τη συσκευή (δωρεάν από aistudio.google.com). Με API key διαβάζει αυτόματα <strong>ολόκληρες σελίδες τιμολογίων (PDF &amp; Φωτογραφίες)</strong> με κωδικούς, ποσότητες &amp; τιμές. Χωρίς κλειδί, τα ψηφιακά PDF διαβάζονται offline (ταίριασμα Βάσης Τιμών) και οι φωτό μπαίνουν στην ουρά για συμπλήρωση.
               </p>
               <div style="display:flex; gap:6px;">
                 <input id="gemini-key-input" type="password" class="form-input" value="${S.escapeHtml(apiKey)}" placeholder="AIza..." />
@@ -651,9 +659,14 @@ window.ApothikiApp = (function () {
         <div class="card-header">
           <div>
             <h2 class="card-title">📥 Λίστα Υλικών Προς Παραλαβή (${pending.length})</h2>
-            <p class="card-subtitle">Ελέγξτε κωδικό, περιγραφή &amp; ποσότητα, επιλέξτε προορισμό και πατήστε <strong>✓ Παραλαβή</strong></p>
+            <p class="card-subtitle">Ελέγξτε κωδικό, περιγραφή, ποσότητα &amp; τιμή, επιλέξτε προορισμό και πατήστε <strong>✓ Παραλαβή</strong></p>
           </div>
-          ${pending.length > 0 ? '<button type="button" id="rcp-confirm-all" class="btn btn-emerald btn-sm">✓ Επιβεβαίωση Όλων (' + pending.length + ')</button>' : ''}
+          ${pending.length > 0 ? `
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" id="rcp-clear-all" class="btn btn-danger-soft btn-sm">🗑️ Διαγραφή Όλων</button>
+              <button type="button" id="rcp-confirm-all" class="btn btn-emerald btn-sm">✓ Επιβεβαίωση Όλων (${pending.length})</button>
+            </div>
+          ` : ''}
         </div>
 
         <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:12px;">
@@ -685,17 +698,18 @@ window.ApothikiApp = (function () {
                   ${rec.photoThumb ? `<img src="${rec.photoThumb}" alt="Φωτό υλικού" style="width:74px; height:74px; object-fit:cover; border-radius:8px; border:1px solid var(--border-strong); flex-shrink:0;" />` : ''}
                   <div style="flex:1; min-width:220px;">
                     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center;">
-                      <span class="pill ${rec.source === 'barcode_scan' ? 'pill-blue' : 'pill-violet'}">
-                        ${rec.source === 'barcode_scan' ? '📲 QR/Barcode' : '📸 Φωτογραφία'}
+                      <span class="pill ${rec.source === 'barcode_scan' ? 'pill-blue' : (rec.source === 'pdf_invoice' ? 'pill-amber' : 'pill-violet')}">
+                        ${rec.source === 'barcode_scan' ? '📲 QR/Barcode' : (rec.source === 'pdf_invoice' ? '📄 Τιμολόγιο PDF' : (rec.source === 'invoice_photo' ? '🧾 Φωτό Τιμολογίου' : '📸 Φωτογραφία'))}
                       </span>
                       ${rec.barcode ? `<span class="pill pill-slate">BC: ${S.escapeHtml(rec.barcode.slice(0, 22))}</span>` : ''}
                       <span style="font-size:0.74rem; color:var(--ink-muted);">${S.formatDateGR(rec.createdAt)}</span>
                     </div>
-                    <div style="display:grid; grid-template-columns: 120px 1fr 85px 75px; gap:6px;">
+                    <div style="display:grid; grid-template-columns: 105px 1fr 75px 65px 82px; gap:6px;">
                       <input class="form-input" data-rcp-field="code" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.code)}" placeholder="Κωδικός" style="padding:5px 7px; font-size:0.82rem;" />
                       <input class="form-input" data-rcp-field="description" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.description)}" placeholder="Περιγραφή / Τύπος υλικού" style="padding:5px 7px; font-size:0.82rem; font-weight:700;" />
                       <input type="number" step="0.01" min="0.01" class="form-input" data-rcp-field="qty" data-rcp-id="${rec.id}" value="${rec.qty}" style="padding:5px 7px; font-size:0.82rem; text-align:center; font-weight:700;" />
                       <input class="form-input" data-rcp-field="unit" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.unit)}" placeholder="Μ.Μ." style="padding:5px 7px; font-size:0.82rem;" />
+                      <input type="number" step="0.01" min="0" class="form-input" data-rcp-field="unitNetPrice" data-rcp-id="${rec.id}" value="${Number(rec.unitNetPrice) || 0}" placeholder="€ καθ." title="Καθαρή τιμή μονάδας (€)" style="padding:5px 7px; font-size:0.82rem; text-align:right;" />
                     </div>
                   </div>
                   <div style="display:flex; gap:6px; align-items:center;">
@@ -781,18 +795,63 @@ window.ApothikiApp = (function () {
       handleDetectedCode(val);
     });
 
-    // Photo Capture & AI Vision
+    // PDF Invoice Import (Gemini AI PDF Vision OR 100% Offline PDF text extractor)
     const photoStatus = main.querySelector('#photo-vision-status');
-    main.querySelector('#photo-vision-input').addEventListener('change', async (e) => {
+    main.querySelector('#invoice-pdf-input').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας…';
+      photoStatus.textContent = apiKey
+        ? `🤖 Ανάγνωση PDF τιμολογίου «${file.name}» με Gemini AI…`
+        : `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (Offline)…`;
       try {
-        const aiJpeg = await Scanner.resizeImageToJpeg(file, 1280, 0.82);
-        const thumbJpeg = await Scanner.resizeImageToJpeg(file, 360, 0.72);
+        const res = await Scanner.analyzeInvoicePdf(file, apiKey);
+        if (res.items && res.items.length > 0) {
+          res.items.forEach((d) => {
+            S.enqueuePendingReceipt({
+              code: d.code,
+              barcode: '',
+              description: d.description,
+              qty: d.qty,
+              unit: d.unit,
+              unitNetPrice: d.unitNetPrice,
+              source: 'pdf_invoice',
+              note: `${res.method === 'gemini_pdf' ? 'PDF AI' : 'PDF Offline'} • ${file.name}`
+            });
+          });
+          render();
+          toast(`Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!`);
+        } else {
+          S.enqueuePendingReceipt({
+            code: '',
+            description: `Τιμολόγιο PDF: ${file.name}`,
+            qty: 1,
+            unit: 'ΤΕΜ',
+            source: 'pdf_invoice',
+            note: apiKey
+              ? 'Δεν βρέθηκαν γραμμές υλικών — συμπληρώστε χειροκίνητα'
+              : 'Σκαναρισμένο PDF χωρίς κείμενο — βάλτε Gemini API Key για αυτόματη ανάγνωση ή συμπληρώστε χειροκίνητα'
+          });
+          render();
+          toast('Δεν εντοπίστηκε κείμενο στο PDF — προστέθηκε στην ουρά (για σκαναρισμένα PDF βάλτε Gemini API Key).');
+        }
+      } catch (err) {
+        photoStatus.textContent = '⚠️ Σφάλμα PDF: ' + (err.message || '');
+      } finally {
+        e.target.value = '';
+      }
+    });
 
-        // Layer 1: Try offline Barcode/QR detection inside the photo first!
-        const codes = await Scanner.detectBarcodeInImageDataUrl(aiJpeg);
+    // Shared Photo Handler (supports both Full Invoice Photo high-res & Label Camera)
+    async function processPhotoFile(file, isInvoiceMode) {
+      if (!file) return;
+      photoStatus.textContent = isInvoiceMode ? '⏳ Επεξεργασία φωτογραφίας τιμολογίου (υψηλή ανάλυση)…' : '⏳ Επεξεργασία φωτογραφίας…';
+      try {
+        const aiJpeg = await Scanner.resizeImageToJpeg(file, isInvoiceMode ? 1800 : 1280, isInvoiceMode ? 0.88 : 0.82);
+        const thumbJpeg = await Scanner.resizeImageToJpeg(file, 360, 0.72);
+        const srcTag = isInvoiceMode ? 'invoice_photo' : 'photo_vision';
+
+        // Layer 1: Try offline Barcode/QR detection inside the photo first (only for label photos)
+        const codes = isInvoiceMode ? [] : await Scanner.detectBarcodeInImageDataUrl(aiJpeg);
         if (codes.length > 0 && !apiKey) {
           codes.forEach((rawVal) => {
             const m = Scanner.matchScannedCode(rawVal);
@@ -815,9 +874,9 @@ window.ApothikiApp = (function () {
 
         // Layer 2: Gemini AI Vision if key exists and online
         if (apiKey && navigator.onLine !== false) {
-          photoStatus.textContent = '🤖 Ανάλυση φωτογραφίας με Gemini AI…';
+          photoStatus.textContent = isInvoiceMode ? '🤖 Ανάγνωση γραμμών τιμολογίου με Gemini AI…' : '🤖 Ανάλυση φωτογραφίας με Gemini AI…';
           try {
-            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey);
+            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey, isInvoiceMode ? 'invoice' : 'photo');
             if (detected.length > 0) {
               detected.forEach((d) => {
                 S.enqueuePendingReceipt({
@@ -827,9 +886,9 @@ window.ApothikiApp = (function () {
                   qty: d.qty,
                   unit: d.unit,
                   unitNetPrice: d.unitNetPrice,
-                  source: 'photo_vision',
+                  source: srcTag,
                   photoThumb: thumbJpeg,
-                  note: d.matchedCatalog ? 'AI Vision + ταίριασμα Βάσης Τιμών' : 'AI Vision (ελέγξτε κωδικό/τύπο)'
+                  note: d.matchedCatalog ? 'AI Vision + ταίριασμα Βάσης Τιμών' : 'AI Vision (ελέγξτε κωδικό/ποσότητα)'
                 });
               });
               render();
@@ -845,21 +904,40 @@ window.ApothikiApp = (function () {
         S.enqueuePendingReceipt({
           code: codes[0] || '',
           barcode: codes[0] || '',
-          description: '',
+          description: isInvoiceMode ? `Τιμολόγιο (${file.name})` : '',
           qty: 1,
           unit: 'ΤΕΜ',
-          source: 'photo_vision',
+          source: srcTag,
           photoThumb: thumbJpeg,
-          note: apiKey ? 'Αναμονή ανάλυσης / χειροκίνητη συμπλήρωση' : 'Φωτογραφία υλικού (συμπληρώστε τύπο/κωδικό ή βάλτε Gemini API Key)'
+          note: apiKey ? 'Αναμονή ανάλυσης / χειροκίνητη συμπλήρωση' : 'Βάλτε Gemini API Key για αυτόματη ανάγνωση τιμολογίου ή συμπληρώστε χειροκίνητα'
         });
         render();
         toast('Η φωτογραφία προστέθηκε στη λίστα «Προς Παραλαβή»!');
       } catch (err) {
         photoStatus.textContent = '⚠️ Σφάλμα εικόνας: ' + (err.message || '');
-      } finally {
-        e.target.value = '';
       }
+    }
+
+    main.querySelector('#invoice-photo-input').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      await processPhotoFile(f, true);
+      e.target.value = '';
     });
+    main.querySelector('#photo-vision-input').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      await processPhotoFile(f, false);
+      e.target.value = '';
+    });
+
+    const clearAllBtn = main.querySelector('#rcp-clear-all');
+    if (clearAllBtn) {
+      clearAllBtn.addEventListener('click', () => {
+        if (!confirm(`Σίγουρα θέλετε να διαγράψετε όλα τα ${pending.length} εκκρεμή υλικά από τη λίστα «Προς Παραλαβή»;`)) return;
+        S.clearAllPendingReceipts();
+        render();
+        toast('Καθαρίστηκαν όλα τα εκκρεμή υλικά παραλαβής');
+      });
+    }
 
     // Inline edits on pending receipts
     main.querySelectorAll('[data-rcp-field]').forEach((inp) => {
@@ -868,7 +946,9 @@ window.ApothikiApp = (function () {
         const field = inp.getAttribute('data-rcp-field');
         const rec = (st.pendingReceipts || []).find((r) => r.id === id);
         if (!rec) return;
-        rec[field] = field === 'qty' ? (Number(inp.value) || 1) : inp.value.trim();
+        rec[field] = field === 'qty'
+          ? (Number(inp.value) || 1)
+          : (field === 'unitNetPrice' ? (Number(inp.value) || 0) : inp.value.trim());
         S.persist();
       });
     });

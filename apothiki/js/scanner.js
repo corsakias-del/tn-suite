@@ -197,21 +197,57 @@ window.ApothikiScanner = (function () {
     }
   }
 
-  // Analyze photo using Gemini 2.5 Flash Vision API (requires user's Gemini API key + online)
-  async function analyzePhotoWithGemini(jpegDataUrl, apiKey) {
-    if (!apiKey) throw new Error('Δεν έχει καταχωρηθεί Gemini API Key');
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      throw new Error('Είστε Offline — η φωτογραφία αποθηκεύτηκε για ανάλυση μόλις βρείτε δίκτυο');
-    }
+  function enrichDetectedItems(parsed) {
+    const st = S.get();
+    const catItems = (st.catalog && st.catalog.items) || [];
+    return (parsed || []).map((entry) => {
+      const rawCode = String(entry.code || '').trim();
+      const rawDesc = String(entry.description || '').trim();
+      let catHit = null;
+      if (rawCode) {
+        catHit = catItems.find((c) => Xlsx.normalizeText(c.code) === Xlsx.normalizeText(rawCode)) || null;
+      }
+      if (!catHit && (rawCode || rawDesc)) {
+        const fuzzy = Xlsx.suggestCatalog(`${rawCode} ${rawDesc}`, catItems, 1);
+        if (fuzzy.length > 0) catHit = fuzzy[0];
+      }
+      const parsedPrice = Number(String(entry.unitNetPrice || entry.unitPrice || 0).replace(',', '.')) || 0;
+      return {
+        code: (catHit && catHit.code) || rawCode,
+        description: (catHit && catHit.description) || rawDesc || rawCode || 'Υλικό Παραλαβής',
+        qty: Number(String(entry.qty || 1).replace(',', '.')) > 0 ? Number(String(entry.qty).replace(',', '.')) : 1,
+        unit: (catHit && catHit.unit) || String(entry.unit || 'ΤΕΜ').trim() || 'ΤΕΜ',
+        unitNetPrice: parsedPrice > 0 ? parsedPrice : (catHit ? Number(catHit.netPrice || 0) : 0),
+        matchedCatalog: Boolean(catHit)
+      };
+    }).filter((x) => x.description || x.code);
+  }
 
-    const base64 = jpegDataUrl.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
-    const prompt =
-      'Είσαι βοηθός ηλεκτρολόγου μηχανικού. Δες τη φωτογραφία (ετικέτα υλικού, κουτί, ραγοϋλικό, καλώδιο ή δελτίο αποστολής) ' +
+  function buildVisionPrompt(mode) {
+    if (mode === 'invoice') {
+      return (
+        'Είσαι βοηθός ηλεκτρολόγου μηχανικού. Διαβάζεις ελληνικό Τιμολόγιο Πώλησης ή Δελτίο Αποστολής ηλεκτρολογικού υλικού ' +
+        '(από φωτογραφία ή PDF). Εξήγαγε ΟΛΕΣ τις γραμμές υλικών του πίνακα ειδών.\n' +
+        'Αγνόησε στοιχεία εκδότη/πελάτη, ΑΦΜ, IBAN, υποσύνολα, ΦΠΑ, γενικό σύνολο.\n' +
+        'Επίστρεψε ΜΟΝΟ καθαρό JSON array (χωρίς markdown fences) της μορφής:\n' +
+        '[{"code":"κωδικός είδους αν υπάρχει αλλιώς κενό","description":"περιγραφή υλικού","qty":10,"unit":"ΤΕΜ ή ΜΕΤ","unitNetPrice":0.00}]\n' +
+        'Η unitNetPrice να είναι η καθαρή τιμή μονάδας (προ ΦΠΑ, μετά την έκπτωση αν φαίνεται) ή 0 αν είναι Δελτίο Αποστολής χωρίς τιμές.'
+      );
+    }
+    return (
+      'Είσαι βοηθός ηλεκτρολόγου μηχανικού. Δες τη φωτογραφία (ετικέτα υλικού, κουτί, ραγοϋλικό, καλώδιο, τιμολόγιο ή δελτίο αποστολής) ' +
       'και εντόπισε ΟΛΑ τα ηλεκτρολογικά υλικά που φαίνονται.\n' +
       'Επίστρεψε ΜΟΝΟ καθαρό JSON array (χωρίς markdown fences) της μορφής:\n' +
-      '[{"code":"κωδικός κατασκευαστή ή εμπόρου αν φαίνεται αλλιώς κενό","description":"τύπος και περιγραφή υλικού στα ελληνικά/τεχνικά","qty":1,"unit":"ΤΕΜ ή ΜΕΤ"}]\n' +
-      'Αν βλέπεις δελτίο αποστολής με πολλές γραμμές, βάλε κάθε γραμμή ως ξεχωριστό αντικείμενο με την ποσότητά της.';
+      '[{"code":"κωδικός κατασκευαστή ή εμπόρου αν φαίνεται αλλιώς κενό","description":"τύπος και περιγραφή υλικού στα ελληνικά/τεχνικά","qty":1,"unit":"ΤΕΜ ή ΜΕΤ","unitNetPrice":0}]\n' +
+      'Αν βλέπεις τιμολόγιο ή δελτίο αποστολής με πολλές γραμμές, βάλε κάθε γραμμή ως ξεχωριστό αντικείμενο με την ποσότητα και την καθαρή τιμή μονάδας της.'
+    );
+  }
 
+  async function callGeminiInlineData(mimeType, base64Data, apiKey, mode) {
+    if (!apiKey) throw new Error('Δεν έχει καταχωρηθεί Gemini API Key');
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('Είστε Offline — το αρχείο μπήκε στην ουρά για ανάλυση μόλις βρείτε δίκτυο');
+    }
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
     const resp = await fetch(url, {
       method: 'POST',
@@ -219,8 +255,8 @@ window.ApothikiScanner = (function () {
       body: JSON.stringify({
         contents: [{
           parts: [
-            { text: prompt },
-            { inline_data: { mime_type: 'image/jpeg', data: base64 } }
+            { text: buildVisionPrompt(mode) },
+            { inline_data: { mime_type: mimeType, data: base64Data } }
           ]
         }],
         generationConfig: { temperature: 0.1 }
@@ -242,30 +278,161 @@ window.ApothikiScanner = (function () {
     const arrMatch = cleaned.match(/\[[\s\S]*\]/);
     const parsed = JSON.parse(arrMatch ? arrMatch[0] : cleaned);
     if (!Array.isArray(parsed)) throw new Error('Μη αναμενόμενη απάντηση AI');
+    return enrichDetectedItems(parsed);
+  }
 
+  // Analyze photo (label or full invoice page) using Gemini 2.5 Flash Vision API
+  async function analyzePhotoWithGemini(jpegDataUrl, apiKey, mode) {
+    const base64 = jpegDataUrl.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+    return callGeminiInlineData('image/jpeg', base64, apiKey, mode || 'photo');
+  }
+
+  // Pure-JS Offline PDF Text Extractor (supports raw & FlateDecode streams via native DecompressionStream)
+  function bytesToLatin1(u8) {
+    let out = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < u8.length; i += chunk) {
+      out += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+    }
+    return out;
+  }
+
+  async function inflateDeflateBytes(u8) {
+    if (typeof DecompressionStream === 'undefined') return null;
+    for (const fmt of ['deflate', 'deflate-raw']) {
+      try {
+        const ds = new DecompressionStream(fmt);
+        const w = ds.writable.getWriter();
+        w.write(u8);
+        w.close();
+        const ab = await new Response(ds.readable).arrayBuffer();
+        return new Uint8Array(ab);
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function extractPdfTextTokens(contentStr) {
+    const pieces = [];
+    // Extract literal strings inside (...) Tj or inside [...] TJ
+    const re = /\((?:\\.|[^\\()])*\)/g;
+    let m;
+    while ((m = re.exec(contentStr)) !== null) {
+      const inner = m[0].slice(1, -1)
+        .replace(/\\n/g, '\n')
+        .replace(/\\r/g, '\n')
+        .replace(/\\t/g, ' ')
+        .replace(/\\\(/g, '(')
+        .replace(/\\\)/g, ')')
+        .replace(/\\\\/g, '\\');
+      if (inner.trim()) pieces.push(inner);
+    }
+    return pieces.join(' ');
+  }
+
+  async function extractTextFromPdfOffline(arrayBuffer) {
+    const u8 = new Uint8Array(arrayBuffer);
+    const raw = bytesToLatin1(u8);
+    const chunks = [];
+    const streamRe = /stream[\r\n]+([\s\S]*?)[\r\n]*endstream/g;
+    let m;
+    while ((m = streamRe.exec(raw)) !== null) {
+      const start = m.index + m[0].indexOf(m[1]);
+      const end = start + m[1].length;
+      const slice = u8.subarray(start, end);
+      const headerWindow = raw.slice(Math.max(0, m.index - 220), m.index);
+      let decodedStr = '';
+      if (/FlateDecode/i.test(headerWindow)) {
+        const inf = await inflateDeflateBytes(slice);
+        if (inf) {
+          try { decodedStr = new TextDecoder('utf-8', { fatal: false }).decode(inf); }
+          catch (e) { decodedStr = bytesToLatin1(inf); }
+        }
+      } else {
+        decodedStr = m[1];
+      }
+      if (decodedStr && (decodedStr.includes('Tj') || decodedStr.includes('TJ'))) {
+        chunks.push(extractPdfTextTokens(decodedStr));
+      }
+    }
+    return chunks.join('\n').replace(/\s{2,}/g, '\n');
+  }
+
+  function parseOfflineInvoiceTextToItems(text) {
     const st = S.get();
     const catItems = (st.catalog && st.catalog.items) || [];
+    const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 3);
+    const results = [];
+    const seen = new Set();
 
-    return parsed.map((entry) => {
-      const rawCode = String(entry.code || '').trim();
-      const rawDesc = String(entry.description || '').trim();
-      let catHit = null;
-      if (rawCode) {
-        catHit = catItems.find((c) => Xlsx.normalizeText(c.code) === Xlsx.normalizeText(rawCode)) || null;
+    // Quick code map for exact matches
+    const codeList = catItems.filter((c) => c.code && c.code.length >= 3);
+
+    lines.forEach((line) => {
+      const normLine = Xlsx.normalizeText(line);
+      if (/συνολο|φπα|αφμ|iban|υποσυνολο|πληρωτεο|εκδοση/.test(normLine)) return;
+      // Look for catalog code inside line
+      let hit = codeList.find((c) => {
+        const nc = Xlsx.normalizeText(c.code);
+        return nc.length >= 3 && new RegExp(`(^|\\s)${nc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(normLine);
+      }) || null;
+
+      if (!hit && normLine.length >= 8) {
+        const sug = Xlsx.suggestCatalog(line, catItems, 1);
+        if (sug.length > 0 && sug[0]._score >= 28) hit = sug[0];
       }
-      if (!catHit && (rawCode || rawDesc)) {
-        const fuzzy = Xlsx.suggestCatalog(`${rawCode} ${rawDesc}`, catItems, 1);
-        if (fuzzy.length > 0) catHit = fuzzy[0];
-      }
-      return {
-        code: (catHit && catHit.code) || rawCode,
-        description: (catHit && catHit.description) || rawDesc || rawCode || 'Υλικό από Φωτογραφία',
-        qty: Number(entry.qty) > 0 ? Number(entry.qty) : 1,
-        unit: (catHit && catHit.unit) || String(entry.unit || 'ΤΕΜ').trim() || 'ΤΕΜ',
-        unitNetPrice: catHit ? Number(catHit.netPrice || 0) : 0,
-        matchedCatalog: Boolean(catHit)
-      };
+      if (!hit) return;
+
+      // Extract first plausible quantity number (not part of wire cross-section like 3x1.5)
+      const cleanedForQty = line.replace(/\d+\s*[xχX×]\s*\d+(?:[.,]\d+)?/g, ' ');
+      const nums = (cleanedForQty.match(/\b\d+(?:[.,]\d+)?\b/g) || [])
+        .map((n) => Number(n.replace(',', '.')))
+        .filter((n) => n > 0 && n < 50000);
+      const qty = nums.length > 0 ? nums[0] : 1;
+      const key = `${hit.code}|${qty}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      results.push({
+        code: hit.code,
+        description: hit.description,
+        qty,
+        unit: hit.unit || 'ΤΕΜ',
+        unitNetPrice: Number(hit.netPrice) || 0,
+        matchedCatalog: true
+      });
     });
+
+    return results;
+  }
+
+  function arrayBufferToBase64(ab) {
+    const u8 = new Uint8Array(ab);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < u8.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  async function analyzeInvoicePdf(file, apiKey) {
+    const ab = await file.arrayBuffer();
+
+    // Path 1: Gemini 2.5 Flash direct PDF reading (highest accuracy for both digital & scanned Greek invoices!)
+    if (apiKey && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      if (ab.byteLength > 15 * 1024 * 1024) {
+        throw new Error('Το PDF είναι πάνω από 15 MB — επιλέξτε μικρότερο αρχείο ή φωτογραφία.');
+      }
+      const b64 = arrayBufferToBase64(ab);
+      const items = await callGeminiInlineData('application/pdf', b64, apiKey, 'invoice');
+      return { items, method: 'gemini_pdf' };
+    }
+
+    // Path 2: 100% Offline pure-JS PDF text extractor + Master Catalog matching
+    const text = await extractTextFromPdfOffline(ab);
+    const offlineItems = parseOfflineInvoiceTextToItems(text);
+    return { items: offlineItems, method: 'offline_pdf_text', extractedTextLen: text.length };
   }
 
   return {
@@ -275,6 +442,7 @@ window.ApothikiScanner = (function () {
     matchScannedCode,
     detectBarcodeInImageDataUrl,
     startLiveQrScanner,
-    analyzePhotoWithGemini
+    analyzePhotoWithGemini,
+    analyzeInvoicePdf
   };
 })();

@@ -163,6 +163,10 @@ window.TNSync = (function () {
         return;
       }
       const newer = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rp : lp;
+      const mergedDiary = Object.assign({}, lp.diaryDays || {}, rp.diaryDays || {});
+      Object.keys(mergedDiary).forEach((dKey) => {
+        if (delSet.has(`diary:${rp.id}:${dKey}`)) delete mergedDiary[dKey];
+      });
       const mergedP = Object.assign({}, lp, rp, {
         name: newer.name || lp.name || rp.name || '',
         employer: newer.employer || lp.employer || rp.employer || '',
@@ -171,7 +175,7 @@ window.TNSync = (function () {
         status: newer.status || lp.status || rp.status || 'active',
         completedAt: newer.completedAt != null ? newer.completedAt : null,
         oneDriveFolderPath: newer.oneDriveFolderPath || lp.oneDriveFolderPath || rp.oneDriveFolderPath || '',
-        diaryDays: Object.assign({}, lp.diaryDays || {}, rp.diaryDays || {}),
+        diaryDays: mergedDiary,
         materials: mergeArrayById(lp.materials, rp.materials, delSet),
         notes: mergeArrayById(lp.notes, rp.notes, delSet),
         photos: mergeArrayById(lp.photos, rp.photos, delSet),
@@ -1053,7 +1057,8 @@ window.TNSync = (function () {
               itemsCount: slim.materialCatalog.items.length
             };
           }
-          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })), { merge: true });
+          // Full overwrite of merged doc (no merge:true) so deleted diaryDays keys & projects are cleanly removed from Firestore
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })));
         }
       } else if (appKey === 'apothiki') {
         merged = mergeApothikiStates(localData, remoteData);
@@ -1062,7 +1067,7 @@ window.TNSync = (function () {
           const slim = Object.assign({}, merged);
           if (slim.catalog) slim.catalog = { sourceFile: slim.catalog.sourceFile || '', updatedAt: slim.catalog.updatedAt || '' };
           if (slim.settings) slim.settings = { hasGeminiKey: Boolean(slim.settings.geminiApiKey) }; // Never upload API key to cloud!
-          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })), { merge: true });
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now() })));
         }
       } else if (appKey === 'mytimologio') {
         const localState = readJson(STORAGE_KEYS.mytimologioState, null);
