@@ -239,10 +239,18 @@ window.TNSync = (function () {
       activeProjectId = (projects[0] && projects[0].id) || '';
     }
 
+    // Drop dummy sample helper "Γιώργος" (55€) once real helpers exist
+    let mergedHelpers = mergeArrayById(localSt.helpers, remoteSt.helpers, delSet);
+    const nonSampleHelpers = mergedHelpers.filter((h) => !(h && h.name === 'Γιώργος' && Number(h.amount) === 55 && h.payType === 'daily' && !h.phone));
+    if (nonSampleHelpers.length > 0 && nonSampleHelpers.length < mergedHelpers.length) {
+      mergedHelpers.filter((h) => h && h.name === 'Γιώργος' && Number(h.amount) === 55).forEach((h) => delSet.add(h.id));
+      mergedHelpers = nonSampleHelpers;
+    }
+
     return Object.assign({}, remoteSt, localSt, {
       projects,
       activeProjectId,
-      helpers: mergeArrayById(localSt.helpers, remoteSt.helpers, delSet),
+      helpers: mergedHelpers,
       workButtons: Array.from(new Set([...(localSt.workButtons || []), ...(remoteSt.workButtons || [])])),
       materialAliases: Object.assign({}, remoteSt.materialAliases || {}, localSt.materialAliases || {}),
       deletedIds: Array.from(delSet),
@@ -635,6 +643,7 @@ window.TNSync = (function () {
 
     // Pass 1: Match every eligible Vision Board payment to an EXISTING Ημερολόγιο project
     const unmatchedOpenGroups = [];
+    const unmatchedSubGroups = [];
     Object.values(groups).forEach((g) => {
       const samplePay = { client: g.client, project: g.baseProj };
       const existingProj = findMatchingImerProject(samplePay);
@@ -642,6 +651,8 @@ window.TNSync = (function () {
         g.payments.forEach((pay) => attachPaymentToProject(existingProj, pay));
       } else if (createMissingOpen && g.isProjectSource && g.hasAdvance && !g.hasFinal) {
         unmatchedOpenGroups.push(g);
+      } else {
+        unmatchedSubGroups.push(g);
       }
     });
 
@@ -697,6 +708,15 @@ window.TNSync = (function () {
       }
       const target = imer.projects.find((p) => p.id === newProj.id) || newProj;
       g.payments.forEach((pay) => attachPaymentToProject(target, pay));
+    });
+
+    // Pass 3: Match any remaining sub-phase payments (e.g. temporary site power) onto newly created open projects in Run 1 so Run 2 is 100% idempotent
+    unmatchedSubGroups.forEach((g) => {
+      const samplePay = { client: g.client, project: g.baseProj };
+      const newlyMatched = findMatchingImerProject(samplePay);
+      if (newlyMatched) {
+        g.payments.forEach((pay) => attachPaymentToProject(newlyMatched, pay));
+      }
     });
 
     if (importedPayments > 0 || createdProjects > 0) {
