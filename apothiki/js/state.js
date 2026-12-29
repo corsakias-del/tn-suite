@@ -164,6 +164,67 @@ window.ApothikiState = (function () {
     return (state.catalog.items || []).find((x) => Xlsx.normalizeText(x.code) === norm) || null;
   }
 
+  function lookupCatalogByDesc(desc) {
+    if (!desc || !state || !state.catalog) return null;
+    const norm = Xlsx.normalizeText(desc);
+    return (state.catalog.items || []).find((x) => Xlsx.normalizeText(x.description) === norm) || null;
+  }
+
+  function comparePrice(oldPrice, newPrice) {
+    const oldVal = Number(oldPrice) || 0;
+    const newVal = Number(newPrice) || 0;
+    if (!(newVal > 0)) return { dir: 'none', oldPrice: oldVal, newPrice: 0, diff: 0, pct: 0 };
+    if (!(oldVal > 0)) return { dir: 'new', oldPrice: 0, newPrice: newVal, diff: newVal, pct: 0 };
+    const diff = Math.round((newVal - oldVal) * 10000) / 10000;
+    const pct = Math.round(((newVal - oldVal) / oldVal) * 1000) / 10;
+    if (Math.abs(diff) < 0.005 || Math.abs(pct) < 0.1) {
+      return { dir: 'same', oldPrice: oldVal, newPrice: newVal, diff: 0, pct: 0 };
+    }
+    return { dir: diff > 0 ? 'up' : 'down', oldPrice: oldVal, newPrice: newVal, diff, pct };
+  }
+
+  function getReferencePrice({ code, barcode, description }) {
+    const cleanCode = String(code || '').trim();
+    const cleanBarcode = String(barcode || '').trim();
+    const cleanDesc = String(description || '').trim();
+    const normCode = Xlsx.normalizeText(cleanCode);
+    const normDesc = Xlsx.normalizeText(cleanDesc);
+
+    let found = null;
+    if (cleanBarcode) found = state.items.find((it) => it.barcode && it.barcode === cleanBarcode) || null;
+    if (!found && normCode) found = state.items.find((it) => Xlsx.normalizeText(it.code) === normCode) || null;
+    if (!found && normDesc) found = state.items.find((it) => Xlsx.normalizeText(it.description) === normDesc) || null;
+    if (found && Number(found.unitNetPrice) > 0) {
+      return { price: Number(found.unitNetPrice), source: 'apothiki', item: found };
+    }
+
+    const catMatch = (cleanCode && lookupCatalogByCode(cleanCode)) || (cleanDesc && lookupCatalogByDesc(cleanDesc)) || null;
+    if (catMatch && Number(catMatch.netPrice) > 0) {
+      return { price: Number(catMatch.netPrice), source: 'catalog', item: null };
+    }
+    return { price: 0, source: 'none', item: found };
+  }
+
+  function formatPriceTrendBadge(oldPrice, newPrice, opts) {
+    const cmp = comparePrice(oldPrice, newPrice);
+    const compact = Boolean(opts && opts.compact);
+    if (cmp.dir === 'none') return '';
+    if (cmp.dir === 'new') {
+      return compact ? '' : `<span class="pill pill-blue" title="Δεν υπήρχε προηγούμενη τιμή">🆕 Νέα τιμή</span>`;
+    }
+    const oldStr = cmp.oldPrice.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    const pctStr = Math.abs(cmp.pct).toLocaleString('el-GR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+    if (cmp.dir === 'up') {
+      return `<span class="pill pill-rose" title="Αύξηση από ${oldStr} → ${formatMoney(cmp.newPrice)}">⬆️ +${pctStr} <span style="opacity:0.85;font-weight:500;">(από ${oldStr})</span></span>`;
+    }
+    if (cmp.dir === 'down') {
+      return `<span class="pill pill-green" title="Μείωση από ${oldStr} → ${formatMoney(cmp.newPrice)}">⬇️ −${pctStr} <span style="opacity:0.85;font-weight:500;">(από ${oldStr})</span></span>`;
+    }
+    return compact
+      ? `<span class="pill pill-slate" title="Ίδια τιμή με προηγούμενη (${oldStr})">＝ ίδια</span>`
+      : `<span class="pill pill-slate" title="Ίδια τιμή με προηγούμενη (${oldStr})">＝ Ίδια (${oldStr})</span>`;
+  }
+
   function findOrCreateItem({ code, barcode, description, category, unit, unitNetPrice, minThreshold }) {
     const cleanCode = String(code || '').trim();
     const cleanBarcode = String(barcode || '').trim();
@@ -182,7 +243,8 @@ window.ApothikiState = (function () {
       found = state.items.find((it) => Xlsx.normalizeText(it.description) === normDesc) || null;
     }
 
-    const catMatch = cleanCode ? lookupCatalogByCode(cleanCode) : null;
+    const catMatch = (cleanCode && lookupCatalogByCode(cleanCode)) || (cleanDesc && lookupCatalogByDesc(cleanDesc)) || null;
+    const incomingPrice = Number(unitNetPrice) || 0;
 
     if (found) {
       if (!found.code && cleanCode) found.code = cleanCode;
@@ -190,14 +252,31 @@ window.ApothikiState = (function () {
       if (!found.category && (category || (catMatch && catMatch.category))) {
         found.category = category || catMatch.category;
       }
-      if ((Number(unitNetPrice) || 0) > 0) {
-        found.unitNetPrice = Number(unitNetPrice);
+      if (incomingPrice > 0) {
+        const prevPrice = Number(found.unitNetPrice) || (catMatch ? Number(catMatch.netPrice) || 0 : 0);
+        const cmp = comparePrice(prevPrice, incomingPrice);
+        if (cmp.dir === 'up' || cmp.dir === 'down') {
+          found.previousUnitNetPrice = prevPrice;
+          found.priceTrend = cmp.dir;
+          found.priceChangedAt = todayISO();
+        } else if (cmp.dir === 'same') {
+          found.previousUnitNetPrice = prevPrice;
+          found.priceTrend = 'same';
+          found.priceChangedAt = todayISO();
+        } else if (!found.priceTrend) {
+          found.priceTrend = 'new';
+        }
+        found.unitNetPrice = incomingPrice;
       } else if (!(Number(found.unitNetPrice) > 0) && catMatch) {
         found.unitNetPrice = Number(catMatch.netPrice) || 0;
       }
       found.updatedAt = new Date().toISOString();
       return found;
     }
+
+    const catPrice = catMatch ? (Number(catMatch.netPrice) || 0) : 0;
+    const finalPrice = incomingPrice > 0 ? incomingPrice : catPrice;
+    const initCmp = (incomingPrice > 0 && catPrice > 0) ? comparePrice(catPrice, incomingPrice) : null;
 
     const created = {
       id: uid('itm'),
@@ -206,7 +285,10 @@ window.ApothikiState = (function () {
       description: cleanDesc || (catMatch ? catMatch.description : 'Υλικό'),
       category: category || (catMatch ? catMatch.category : 'Γενικά Υλικά'),
       unit: unit || (catMatch ? catMatch.unit : 'ΤΕΜ') || 'ΤΕΜ',
-      unitNetPrice: (Number(unitNetPrice) > 0 ? Number(unitNetPrice) : (catMatch ? Number(catMatch.netPrice) : 0)) || 0,
+      unitNetPrice: finalPrice,
+      previousUnitNetPrice: (initCmp && (initCmp.dir === 'up' || initCmp.dir === 'down' || initCmp.dir === 'same')) ? catPrice : 0,
+      priceTrend: initCmp ? initCmp.dir : (incomingPrice > 0 ? 'new' : ''),
+      priceChangedAt: initCmp ? todayISO() : '',
       minThreshold: minThreshold != null ? Number(minThreshold) : 0,
       updatedAt: new Date().toISOString()
     };
@@ -218,8 +300,11 @@ window.ApothikiState = (function () {
     const delta = Number(qtyDelta) || 0;
     if (!itemId || delta === 0) return null;
 
-    // Deduplicate synced external movements by sourceRef
+    // Deduplicate synced external movements by sourceRef AND respect intentional user deletions!
     if (sourceRef) {
+      if (Array.isArray(state.deletedIds) && state.deletedIds.includes('sourceRef:' + sourceRef)) {
+        return null; // User intentionally deleted this synced movement earlier
+      }
       const existing = state.movements.find((m) => m.sourceRef === sourceRef);
       if (existing) {
         if (existing.qtyDelta !== delta || existing.note !== (note || '')) {
@@ -254,10 +339,15 @@ window.ApothikiState = (function () {
   }
 
   function deleteMovement(movId) {
-    const exists = state.movements.some((m) => m.id === movId);
-    if (!exists) return false;
+    const target = state.movements.find((m) => m.id === movId);
+    if (!target) return false;
     state.movements = state.movements.filter((m) => m.id !== movId);
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
     if (!state.deletedIds.includes(movId)) state.deletedIds.push(movId);
+    if (target.sourceRef) {
+      const refTomb = 'sourceRef:' + target.sourceRef;
+      if (!state.deletedIds.includes(refTomb)) state.deletedIds.push(refTomb);
+    }
     persist();
     return true;
   }
@@ -722,6 +812,9 @@ window.ApothikiState = (function () {
     init,
     get,
     persist,
+    comparePrice,
+    getReferencePrice,
+    formatPriceTrendBadge,
     findOrCreateItem,
     addMovement,
     deleteMovement,

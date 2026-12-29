@@ -1034,6 +1034,11 @@ window.TNSync = (function () {
       : { version: 1, activeTab: 'stock', items: [], movements: [], pendingReceipts: [], deletedIds: [], settings: { geminiApiKey: '' } };
 
     const existingRefs = new Set((apState.movements || []).map((m) => m.sourceRef).filter(Boolean));
+    const deletedRefs = new Set(
+      (apState.deletedIds || [])
+        .filter((id) => String(id).startsWith('sourceRef:'))
+        .map((id) => String(id).slice('sourceRef:'.length))
+    );
     const mode = emporosMode || 'in_and_out';
     let added = 0;
 
@@ -1057,7 +1062,7 @@ window.TNSync = (function () {
       return it;
     }
     function pushMov(item, type, delta, date, ref, note) {
-      if (existingRefs.has(ref)) return false;
+      if (existingRefs.has(ref) || deletedRefs.has(ref)) return false;
       const now = new Date().toISOString();
       apState.movements.unshift({
         id: 'mov_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),

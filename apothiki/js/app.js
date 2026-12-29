@@ -294,11 +294,27 @@ window.ApothikiApp = (function () {
 
       dialog.querySelector('#ap-edit-item-form').addEventListener('submit', (e) => {
         e.preventDefault();
+        const prevPrice = Number(it.unitNetPrice) || 0;
+        const newPrice = Number(dialog.querySelector('#ed-price').value) || 0;
         it.description = dialog.querySelector('#ed-desc').value.trim() || it.description;
         it.code = dialog.querySelector('#ed-code').value.trim();
         it.category = dialog.querySelector('#ed-cat').value.trim() || 'Γενικά Υλικά';
         it.unit = dialog.querySelector('#ed-unit').value.trim() || 'ΤΕΜ';
-        it.unitNetPrice = Number(dialog.querySelector('#ed-price').value) || 0;
+        if (newPrice > 0 && Math.abs(newPrice - prevPrice) >= 0.0001) {
+          const cmp = S.comparePrice(prevPrice, newPrice);
+          if (cmp.dir === 'up' || cmp.dir === 'down') {
+            it.previousUnitNetPrice = prevPrice;
+            it.priceTrend = cmp.dir;
+            it.priceChangedAt = S.todayISO();
+          } else if (cmp.dir === 'same') {
+            it.previousUnitNetPrice = prevPrice;
+            it.priceTrend = 'same';
+            it.priceChangedAt = S.todayISO();
+          } else {
+            it.priceTrend = 'new';
+          }
+        }
+        it.unitNetPrice = newPrice;
         it.minThreshold = Number(dialog.querySelector('#ed-min').value) || 0;
         it.updatedAt = new Date().toISOString();
 
@@ -410,11 +426,13 @@ window.ApothikiApp = (function () {
     const stock = S.computeStock();
     const categories = Array.from(new Set(stock.rows.map((r) => r.item.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'el'));
 
+    const priceChangedCount = stock.rows.filter((r) => r.item.priceTrend === 'up' || r.item.priceTrend === 'down').length;
     const filtered = stock.rows.filter((r) => {
       if (stockCatFilter !== 'all' && r.item.category !== stockCatFilter) return false;
       if (stockStatusFilter === 'active' && r.balance === 0 && r.movementCount === 0) return false;
       if (stockStatusFilter === 'low' && !r.isLow) return false;
       if (stockStatusFilter === 'pos' && !(r.balance > 0)) return false;
+      if (stockStatusFilter === 'price_changed' && r.item.priceTrend !== 'up' && r.item.priceTrend !== 'down') return false;
       if (stockSearch) {
         const hay = Xlsx.normalizeText(`${r.item.code} ${r.item.description} ${r.item.category}`);
         const toks = Xlsx.normalizeText(stockSearch).split(/\s+/).filter(Boolean);
@@ -472,6 +490,7 @@ window.ApothikiApp = (function () {
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'active' ? 'btn-primary' : 'btn-outline'}" data-st-status="active">Με κίνηση (${stock.activeCount})</button>
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'pos' ? 'btn-emerald' : 'btn-outline'}" data-st-status="pos">✓ Θετικά</button>
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'low' ? 'btn-amber' : 'btn-outline'}" data-st-status="low">⚠️ Χαμηλό / &lt;0</button>
+            ${priceChangedCount > 0 ? `<button type="button" class="btn btn-xs ${stockStatusFilter === 'price_changed' ? 'btn-primary' : 'btn-outline'}" data-st-status="price_changed">📈 Μεταβολές τιμών (${priceChangedCount})</button>` : ''}
           </div>
         </div>
 
@@ -505,10 +524,11 @@ window.ApothikiApp = (function () {
                           ${r.item.code ? `<span style="color:var(--primary);">[${S.escapeHtml(r.item.code)}]</span> ` : ''}
                           ${S.escapeHtml(r.item.description)}
                         </div>
-                        <div style="font-size:0.74rem; color:var(--ink-muted);">
-                          ${S.escapeHtml(r.item.category || '')}
-                          ${r.item.unitNetPrice > 0 ? ` • ${Number(r.item.unitNetPrice).toFixed(2)} €/${S.escapeHtml(r.item.unit)}` : ''}
-                          ${r.item.minThreshold > 0 ? ` • Όριο: ${r.item.minThreshold}` : ''}
+                        <div style="font-size:0.74rem; color:var(--ink-muted); display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:2px;">
+                          <span>${S.escapeHtml(r.item.category || '')}${r.item.unitNetPrice > 0 ? ` • ${Number(r.item.unitNetPrice).toFixed(2)} €/${S.escapeHtml(r.item.unit)}` : ''}${r.item.minThreshold > 0 ? ` • Όριο: ${r.item.minThreshold}` : ''}</span>
+                          ${(r.item.priceTrend === 'up' || r.item.priceTrend === 'down' || r.item.priceTrend === 'same') && Number(r.item.previousUnitNetPrice) > 0
+                            ? S.formatPriceTrendBadge(r.item.previousUnitNetPrice, r.item.unitNetPrice, { compact: true })
+                            : ''}
                         </div>
                       </td>
                       <td class="num text-emerald">+${S.formatQty(r.inQty)}</td>
@@ -695,9 +715,31 @@ window.ApothikiApp = (function () {
           <div class="empty-state">
             Η λίστα «Προς Παραλαβή» είναι άδεια. Σκανάρετε ένα QR/Barcode ή βγάλτε φωτογραφία υλικού παραπάνω!
           </div>
-        ` : `
+        ` : (() => {
+          const priceStats = { up: 0, down: 0, same: 0, newPrice: 0 };
+          const enriched = pending.map((rec) => {
+            const ref = S.getReferencePrice(rec);
+            const cmp = S.comparePrice(ref.price, rec.unitNetPrice);
+            if (cmp.dir === 'up') priceStats.up++;
+            else if (cmp.dir === 'down') priceStats.down++;
+            else if (cmp.dir === 'same') priceStats.same++;
+            else if (cmp.dir === 'new') priceStats.newPrice++;
+            return { rec, ref, cmp };
+          });
+          const summaryHtml = (priceStats.up + priceStats.down + priceStats.same + priceStats.newPrice > 0) ? `
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:8px 12px; margin-bottom:10px; border-radius:10px; background:var(--surface-alt); border:1px solid var(--border); font-size:0.8rem;">
+              <strong style="color:var(--ink-secondary);">📊 Σύγκριση Τιμών (με Αποθήκη / Βάση):</strong>
+              ${priceStats.up > 0 ? `<span class="pill pill-rose">⬆️ Αυξήσεις: ${priceStats.up}</span>` : ''}
+              ${priceStats.down > 0 ? `<span class="pill pill-green">⬇️ Μειώσεις: ${priceStats.down}</span>` : ''}
+              ${priceStats.same > 0 ? `<span class="pill pill-slate">＝ Ίδιες: ${priceStats.same}</span>` : ''}
+              ${priceStats.newPrice > 0 ? `<span class="pill pill-blue">🆕 Νέες: ${priceStats.newPrice}</span>` : ''}
+            </div>
+          ` : '';
+          return summaryHtml + `
           <div style="display:flex; flex-direction:column; gap:10px;">
-            ${pending.map((rec) => `
+            ${enriched.map(({ rec, ref }) => {
+              const trendBadge = S.formatPriceTrendBadge(ref.price, rec.unitNetPrice);
+              return `
               <div class="card" style="padding:12px; margin-bottom:0; background:var(--surface-alt);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-start;">
                   ${rec.photoThumb ? `<img src="${rec.photoThumb}" alt="Φωτό υλικού" style="width:74px; height:74px; object-fit:cover; border-radius:8px; border:1px solid var(--border-strong); flex-shrink:0;" />` : ''}
@@ -707,6 +749,7 @@ window.ApothikiApp = (function () {
                         ${rec.source === 'barcode_scan' ? '📲 QR/Barcode' : (rec.source === 'pdf_invoice' ? '📄 Τιμολόγιο PDF' : (rec.source === 'invoice_photo' ? '🧾 Φωτό Τιμολογίου' : '📸 Φωτογραφία'))}
                       </span>
                       ${rec.barcode ? `<span class="pill pill-slate">BC: ${S.escapeHtml(rec.barcode.slice(0, 22))}</span>` : ''}
+                      ${trendBadge}
                       <span style="font-size:0.74rem; color:var(--ink-muted);">${S.formatDateGR(rec.createdAt)}</span>
                     </div>
                     <div style="display:grid; grid-template-columns: 105px 1fr 75px 65px 82px; gap:6px;">
@@ -724,9 +767,10 @@ window.ApothikiApp = (function () {
                   </div>
                 </div>
               </div>
-            `).join('')}
-          </div>
-        `}
+            `;
+            }).join('')}
+          </div>`;
+        })()}
       </section>
     `;
 
@@ -946,6 +990,7 @@ window.ApothikiApp = (function () {
           ? (Number(inp.value) || 1)
           : (field === 'unitNetPrice' ? (Number(inp.value) || 0) : inp.value.trim());
         S.persist();
+        if (field === 'unitNetPrice' || field === 'code') render();
       });
     });
 
@@ -1109,10 +1154,10 @@ window.ApothikiApp = (function () {
     });
     main.querySelectorAll('[data-del-mov]').forEach((b) => {
       b.addEventListener('click', () => {
-        if (!confirm('Να διαγραφεί αυτή η κίνηση από το ιστορικό;')) return;
+        if (!confirm('Να διαγραφεί αυτή η κίνηση από το ιστορικό της Αποθήκης;\n(Δεν επηρεάζει Ημερολόγιο/Vision Board και δεν θα ξαναεισαχθεί από συγχρονισμό.)')) return;
         S.deleteMovement(b.getAttribute('data-del-mov'));
         render();
-        toast('Η κίνηση αφαιρέθηκε');
+        toast('Η κίνηση αφαιρέθηκε (κλειδώθηκε από επανεισαγωγή)');
       });
     });
   }
