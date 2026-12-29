@@ -301,12 +301,19 @@ window.ApothikiScanner = (function () {
     if (typeof DecompressionStream !== 'undefined') {
       for (const fmt of ['deflate', 'deflate-raw']) {
         try {
-          const ds = new DecompressionStream(fmt);
-          const w = ds.writable.getWriter();
-          w.write(u8);
-          w.close();
-          const ab = await new Response(ds.readable).arrayBuffer();
-          return new Uint8Array(ab);
+          if (typeof Blob !== 'undefined' && typeof Blob.prototype.stream === 'function') {
+            const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream(fmt));
+            const ab = await new Response(stream).arrayBuffer();
+            if (ab && ab.byteLength > 0) return new Uint8Array(ab);
+          } else {
+            const ds = new DecompressionStream(fmt);
+            const readPromise = new Response(ds.readable).arrayBuffer();
+            const w = ds.writable.getWriter();
+            await w.write(u8);
+            await w.close();
+            const ab = await readPromise;
+            if (ab && ab.byteLength > 0) return new Uint8Array(ab);
+          }
         } catch (e) {}
       }
     }

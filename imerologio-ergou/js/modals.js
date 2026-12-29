@@ -461,10 +461,18 @@ window.AppModals = (function () {
         project.transactions.unshift(tx);
         window.SyncBridge.enqueueTransaction(project, tx);
         S.persist();
+        // Automatically send income/expense to Vision Board «⚡ Γρήγορη Προς Επεξεργασία» (+ Cloud push if online)
+        let vbQuickSent = false;
+        if (window.TNSync && typeof window.TNSync.syncImerologioToVisionBoard === 'function') {
+          const vbRes = window.TNSync.syncImerologioToVisionBoard({ pushCloud: true });
+          vbQuickSent = Boolean(vbRes && vbRes.ok && vbRes.addedQuick > 0);
+        }
         close();
         window.App.render();
 
-        if (tx.syncStatus === 'pending_visionboard') {
+        if (vbQuickSent) {
+          window.App.toast('Καταχωρήθηκε & στάλθηκε στη Γρήγορη του Vision Board!');
+        } else if (tx.syncStatus === 'pending_visionboard') {
           window.App.toast('Καταχωρήθηκε! Στάλθηκε σε αναμονή για Vision Board 2027 (Λοιπά)');
         } else {
           window.App.toast(tx.kind === 'income' ? 'Το έσοδο καταχωρήθηκε στην Ανάλυση' : 'Το έξοδο καταχωρήθηκε στην Ανάλυση');

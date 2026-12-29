@@ -21,8 +21,10 @@ window.RenderDiary = (function () {
   function ensureDay(project, dateKey) {
     if (!project.diaryDays) project.diaryDays = {};
     if (!project.diaryDays[dateKey]) {
-      project.diaryDays[dateKey] = { tasks: [], helpers: [], updatedAt: Date.now() };
+      project.diaryDays[dateKey] = { tasks: [], helpers: [], taskOps: {}, helperOps: {}, updatedAt: Date.now() };
     } else {
+      if (!project.diaryDays[dateKey].taskOps) project.diaryDays[dateKey].taskOps = {};
+      if (!project.diaryDays[dateKey].helperOps) project.diaryDays[dateKey].helperOps = {};
       project.diaryDays[dateKey].updatedAt = Date.now();
     }
     project.updatedAt = new Date().toISOString();
@@ -40,6 +42,20 @@ window.RenderDiary = (function () {
     const d = project.diaryDays && project.diaryDays[dateKey];
     if (d) d.updatedAt = Date.now();
     project.updatedAt = new Date().toISOString();
+  }
+
+  function recordTaskOp(day, label, opState) {
+    if (!day || !label) return;
+    if (!day.taskOps) day.taskOps = {};
+    day.taskOps[label] = { state: opState, at: Date.now() };
+    day.updatedAt = Date.now();
+  }
+
+  function recordHelperOp(day, helperId, opState, entry) {
+    if (!day || !helperId) return;
+    if (!day.helperOps) day.helperOps = {};
+    day.helperOps[helperId] = { state: opState, entry: opState === 'on' ? entry : null, at: Date.now() };
+    day.updatedAt = Date.now();
   }
 
   function markDiaryDeleted(project, dateKey) {
@@ -298,6 +314,7 @@ window.RenderDiary = (function () {
       clearDayTasksBtn.addEventListener('click', () => {
         const d = project.diaryDays && project.diaryDays[activeDate];
         if (!d) return;
+        (d.tasks || []).forEach((t) => recordTaskOp(d, t, 'off'));
         d.tasks = [];
         touchDay(project, activeDate);
         cleanupEmptyDay(project, activeDate);
@@ -321,9 +338,11 @@ window.RenderDiary = (function () {
         const idx = day.tasks.indexOf(label);
         if (idx >= 0) {
           day.tasks.splice(idx, 1);
+          recordTaskOp(day, label, 'off');
           cleanupEmptyDay(project, activeDate);
         } else {
           day.tasks.push(label);
+          recordTaskOp(day, label, 'on');
         }
         S.persist();
         window.App.render();
@@ -339,6 +358,7 @@ window.RenderDiary = (function () {
       const day = ensureDay(project, activeDate);
       if (!day.tasks.includes(text)) {
         day.tasks.push(text);
+        recordTaskOp(day, text, 'on');
         S.persist();
         window.App.render();
         window.App.toast(`Καταχωρήθηκε: ${text}`);
@@ -356,16 +376,19 @@ window.RenderDiary = (function () {
         const idx = day.helpers.findIndex((h) => h.helperId === helperId);
         if (idx >= 0) {
           day.helpers.splice(idx, 1);
+          recordHelperOp(day, helperId, 'off', null);
           cleanupEmptyDay(project, activeDate);
         } else {
-          day.helpers.push({
+          const entry = {
             helperId: helperObj.id,
             helperName: helperObj.name,
             rateType: helperObj.payType,
             rateAmount: helperObj.amount,
             factor: 1,
             computedCost: S.helperDailyCost(helperObj, 1)
-          });
+          };
+          day.helpers.push(entry);
+          recordHelperOp(day, helperId, 'on', entry);
           window.App.toast(`Καταχωρήθηκε ο βοηθός ${helperObj.name}`);
         }
         S.persist();
@@ -388,6 +411,7 @@ window.RenderDiary = (function () {
         };
         entry.factor = entry.factor === 0.5 ? 1 : 0.5;
         entry.computedCost = S.helperDailyCost(helperObj, entry.factor);
+        recordHelperOp(day, helperId, 'on', entry);
         touchDay(project, activeDate);
         S.persist();
         window.App.render();
@@ -420,6 +444,7 @@ window.RenderDiary = (function () {
         const d = project.diaryDays && project.diaryDays[dKey];
         if (!d) return;
         d.tasks = d.tasks.filter((t) => t !== tName);
+        recordTaskOp(d, tName, 'off');
         touchDay(project, dKey);
         cleanupEmptyDay(project, dKey);
         S.persist();
@@ -435,6 +460,7 @@ window.RenderDiary = (function () {
         const d = project.diaryDays && project.diaryDays[dKey];
         if (!d) return;
         d.helpers = d.helpers.filter((h) => h.helperId !== hId);
+        recordHelperOp(d, hId, 'off', null);
         touchDay(project, dKey);
         cleanupEmptyDay(project, dKey);
         S.persist();

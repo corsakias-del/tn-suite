@@ -76,10 +76,57 @@ window.ApothikiState = (function () {
       deletedIds: [],     // tombstones for future 2-way Firestore sync
       catalog: defaultCatalog(),
       settings: { geminiApiKey: '' },
+      cleanupVersion: 1,
+      syncCutoffDate: '2026-12-12',
       lastSyncImerologio: '',
       lastSyncMyTimologio: '',
       updatedAt: new Date().toISOString()
     };
+  }
+
+  function runOneTimePre20261212Cleanup() {
+    if (!state || Number(state.cleanupVersion) >= 1) return false;
+    const cutoff = '2026-12-12';
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    const delSet = new Set(state.deletedIds);
+    const badItemIds = new Set();
+
+    // 1. Remove any accidental PDF-filename items ("Τιμολόγιο PDF: ...")
+    state.items = (state.items || []).filter((it) => {
+      const desc = String((it && it.description) || '').trim();
+      if (/^τιμολ[οό]γιο\s+pdf\s*:/i.test(desc)) {
+        badItemIds.add(it.id);
+        delSet.add(it.id);
+        return false;
+      }
+      return true;
+    });
+
+    // 2. Remove all movements strictly before 2026-12-12 (or belonging to removed PDF-filename items)
+    state.movements = (state.movements || []).filter((mv) => {
+      const d = String((mv && mv.date) || '').slice(0, 10);
+      if (badItemIds.has(mv.itemId) || (d && d < cutoff)) {
+        if (mv && mv.id) delSet.add(mv.id);
+        return false;
+      }
+      return true;
+    });
+
+    // 3. Remove any leftover bogus PDF-filename pending receipt
+    state.pendingReceipts = (state.pendingReceipts || []).filter((r) => {
+      const desc = String((r && r.description) || '').trim();
+      if (/^τιμολ[οό]γιο\s+pdf\s*:/i.test(desc)) {
+        if (r && r.id) delSet.add(r.id);
+        return false;
+      }
+      return true;
+    });
+
+    state.deletedIds = Array.from(delSet);
+    state.syncCutoffDate = cutoff;
+    state.cleanupVersion = 1;
+    persist();
+    return true;
   }
 
   function init() {
@@ -93,6 +140,8 @@ window.ApothikiState = (function () {
       if (!Array.isArray(state.pendingReceipts)) state.pendingReceipts = [];
       if (!state.settings || typeof state.settings !== 'object') state.settings = { geminiApiKey: '' };
       if (!state.activeTab) state.activeTab = 'stock';
+      if (!state.syncCutoffDate) state.syncCutoffDate = '2026-12-12';
+      runOneTimePre20261212Cleanup();
     } else {
       state = createInitialState();
       persist();
@@ -225,9 +274,15 @@ window.ApothikiState = (function () {
 
   function computeStock() {
     const map = {};
+    const existingNormCodes = new Set();
+    const existingNormDescs = new Set();
+
     state.items.forEach((it) => {
+      if (it.code) existingNormCodes.add(Xlsx.normalizeText(it.code));
+      if (it.description) existingNormDescs.add(Xlsx.normalizeText(it.description));
       map[it.id] = {
         item: it,
+        isCatalogBase: false,
         inQty: 0,
         projectOutQty: 0,
         timologioOutQty: 0,
@@ -255,6 +310,7 @@ window.ApothikiState = (function () {
 
     let totalPositiveValueNet = 0;
     let lowOrNegCount = 0;
+    let activeCount = 0;
 
     const list = Object.values(map).map((row) => {
       row.balance = Math.round(row.balance * 1000) / 1000;
@@ -262,20 +318,76 @@ window.ApothikiState = (function () {
       row.indicativeValueNet = row.balance > 0 ? row.balance * unitP : 0;
       totalPositiveValueNet += row.indicativeValueNet;
       const thr = Number(row.item.minThreshold) || 0;
-      row.isLow = row.balance <= thr;
+      row.isLow = thr > 0 ? row.balance <= thr : row.balance < 0;
       if (row.isLow) lowOrNegCount++;
+      if (row.balance !== 0 || row.movementCount > 0) activeCount++;
       return row;
     });
 
-    list.sort((a, b) => a.item.description.localeCompare(b.item.description, 'el'));
+    // Include ALL Master Catalog materials at 0 balance (virtual rows — auto-materialize on first edit/movement/PDF!)
+    const catItems = (state.catalog && state.catalog.items) || [];
+    catItems.forEach((c, idx) => {
+      if (!c || (!c.code && !c.description)) return;
+      const nc = c.code ? Xlsx.normalizeText(c.code) : '';
+      const nd = c.description ? Xlsx.normalizeText(c.description) : '';
+      if ((nc && existingNormCodes.has(nc)) || (nd && existingNormDescs.has(nd))) return;
+      if (nc) existingNormCodes.add(nc);
+      if (nd) existingNormDescs.add(nd);
+      list.push({
+        item: {
+          id: 'catbase_' + (c.code ? c.code.replace(/[^A-Za-z0-9_-]/g, '_') : idx),
+          code: c.code || '',
+          barcode: '',
+          description: c.description || c.code || 'Υλικό',
+          category: c.category || 'Γενικά Υλικά',
+          unit: c.unit || 'ΤΕΜ',
+          unitNetPrice: Number(c.netPrice) || 0,
+          minThreshold: 0
+        },
+        isCatalogBase: true,
+        inQty: 0,
+        projectOutQty: 0,
+        timologioOutQty: 0,
+        manualOutQty: 0,
+        manualAdjQty: 0,
+        balance: 0,
+        indicativeValueNet: 0,
+        movementCount: 0,
+        isLow: false
+      });
+    });
+
+    list.sort((a, b) => {
+      // Show items with non-zero balance or movements first, then alphabetical by category & description
+      const aAct = (a.balance !== 0 || a.movementCount > 0) ? 0 : 1;
+      const bAct = (b.balance !== 0 || b.movementCount > 0) ? 0 : 1;
+      if (aAct !== bAct) return aAct - bAct;
+      const cCmp = String(a.item.category || '').localeCompare(String(b.item.category || ''), 'el');
+      if (cCmp !== 0) return cCmp;
+      return String(a.item.description || '').localeCompare(String(b.item.description || ''), 'el');
+    });
 
     return {
       rows: list,
       totalItems: list.length,
+      activeCount,
       totalMovements: state.movements.length,
       totalPositiveValueNet,
       lowOrNegCount
     };
+  }
+
+  function ensureRealItemFromRow(row) {
+    if (!row || !row.item) return null;
+    if (!row.isCatalogBase) return row.item;
+    return findOrCreateItem({
+      code: row.item.code,
+      description: row.item.description,
+      category: row.item.category,
+      unit: row.item.unit,
+      unitNetPrice: row.item.unitNetPrice,
+      minThreshold: row.item.minThreshold || 0
+    });
   }
 
   function setDirectBalance(itemId, targetBalance, note) {
@@ -333,6 +445,7 @@ window.ApothikiState = (function () {
       throw new Error('Δεν βρέθηκαν έργα Ημερολογίου στα δεδομένα');
     }
     const emporosMode = (opts && opts.emporosMode) || 'in_and_out';
+    const cutoffDate = (opts && opts.ignoreCutoff) ? '' : (state.syncCutoffDate || '');
     let added = 0;
     let skipped = 0;
     let returnsAdded = 0;
@@ -342,6 +455,11 @@ window.ApothikiState = (function () {
       (p.materials || []).forEach((m) => {
         const rawQty = Number(m.qty) || 0;
         if (rawQty === 0) return;
+        const mDate = String(m.date || '').slice(0, 10);
+        if (cutoffDate && mDate && mDate < cutoffDate) {
+          skipped++;
+          return;
+        }
 
         const item = findOrCreateItem({
           code: m.catalogCode || '',
@@ -609,6 +727,7 @@ window.ApothikiState = (function () {
     deleteMovement,
     deleteItem,
     computeStock,
+    ensureRealItemFromRow,
     setDirectBalance,
     receiveDirectToProject,
     syncFromImerologioData,

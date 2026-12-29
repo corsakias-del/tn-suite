@@ -68,6 +68,7 @@ window.App = (function () {
       lampBtn.classList.add('is-clear');
       lampLabel.textContent = 'Όλα ΟΚ';
       lampBtn.title = 'Όλα τα tasks του έργου έχουν ολοκληρωθεί';
+      notesBadge.textContent = '';
       notesBadge.hidden = true;
     }
 

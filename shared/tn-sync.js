@@ -163,7 +163,7 @@ window.TNSync = (function () {
         return;
       }
       const newer = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rp : lp;
-      // Merge diaryDays per-day by updatedAt (newest day wins so mobile task additions & removals sync cleanly!)
+      // Merge diaryDays per-TASK and per-HELPER (CRDT taskOps/helperOps) so mobile + PC edits on the SAME date NEVER overwrite each other!
       const mergedDiary = {};
       const allDKeys = new Set([...Object.keys(lp.diaryDays || {}), ...Object.keys(rp.diaryDays || {})]);
       allDKeys.forEach((dKey) => {
@@ -172,12 +172,67 @@ window.TNSync = (function () {
         const rd = rp.diaryDays && rp.diaryDays[dKey];
         if (ld && !rd) { mergedDiary[dKey] = ld; return; }
         if (!ld && rd) { mergedDiary[dKey] = rd; return; }
-        const lTs = toTs(ld.updatedAt);
-        const rTs = toTs(rd.updatedAt);
-        if (lTs > 0 || rTs > 0) {
-          mergedDiary[dKey] = rTs >= lTs ? rd : ld;
-        } else {
-          mergedDiary[dKey] = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rd : ld;
+
+        const lBaseTs = toTs(ld.updatedAt) || 1;
+        const rBaseTs = toTs(rd.updatedAt) || 1;
+
+        // Per-task CRDT merge
+        const lTaskOps = Object.assign({}, ld.taskOps || {});
+        (ld.tasks || []).forEach((t) => { if (!lTaskOps[t]) lTaskOps[t] = { state: 'on', at: lBaseTs }; });
+        const rTaskOps = Object.assign({}, rd.taskOps || {});
+        (rd.tasks || []).forEach((t) => { if (!rTaskOps[t]) rTaskOps[t] = { state: 'on', at: rBaseTs }; });
+
+        const mergedTaskOps = {};
+        const mergedTasks = [];
+        const allTaskLabels = new Set([...(ld.tasks || []), ...(rd.tasks || []), ...Object.keys(lTaskOps), ...Object.keys(rTaskOps)]);
+        allTaskLabels.forEach((lbl) => {
+          const lo = lTaskOps[lbl];
+          const ro = rTaskOps[lbl];
+          let winner;
+          if (lo && !ro) winner = lo;
+          else if (!lo && ro) winner = ro;
+          else if (lo.state === ro.state) winner = (ro.at >= lo.at ? ro : lo);
+          else {
+            // One side 'on', other side 'off': an explicit 'off' only removes if its timestamp is strictly newer
+            winner = (lo.state === 'off' && lo.at > ro.at) ? lo : ((ro.state === 'off' && ro.at > lo.at) ? ro : (lo.state === 'on' ? lo : ro));
+          }
+          mergedTaskOps[lbl] = winner;
+          if (winner.state === 'on') mergedTasks.push(lbl);
+        });
+
+        // Per-helper CRDT merge
+        const lHlpOps = Object.assign({}, ld.helperOps || {});
+        (ld.helpers || []).forEach((h) => { if (h && h.helperId && !lHlpOps[h.helperId]) lHlpOps[h.helperId] = { state: 'on', entry: h, at: lBaseTs }; });
+        const rHlpOps = Object.assign({}, rd.helperOps || {});
+        (rd.helpers || []).forEach((h) => { if (h && h.helperId && !rHlpOps[h.helperId]) rHlpOps[h.helperId] = { state: 'on', entry: h, at: rBaseTs }; });
+
+        const mergedHlpOps = {};
+        const mergedHelpersDay = [];
+        const allHlpIds = new Set([...Object.keys(lHlpOps), ...Object.keys(rHlpOps)]);
+        allHlpIds.forEach((hid) => {
+          const lo = lHlpOps[hid];
+          const ro = rHlpOps[hid];
+          let winner;
+          if (lo && !ro) winner = lo;
+          else if (!lo && ro) winner = ro;
+          else if (lo.state === ro.state) winner = (ro.at >= lo.at ? ro : lo);
+          else {
+            winner = (lo.state === 'off' && lo.at > ro.at) ? lo : ((ro.state === 'off' && ro.at > lo.at) ? ro : (lo.state === 'on' ? lo : ro));
+          }
+          mergedHlpOps[hid] = winner;
+          if (winner.state === 'on' && winner.entry) mergedHelpersDay.push(winner.entry);
+        });
+
+        const mergedDayObj = {
+          tasks: mergedTasks,
+          helpers: mergedHelpersDay,
+          taskOps: mergedTaskOps,
+          helperOps: mergedHlpOps,
+          updatedAt: Math.max(lBaseTs, rBaseTs)
+        };
+        if (ld.logged || rd.logged) mergedDayObj.logged = true;
+        if (mergedDayObj.logged || mergedTasks.length > 0 || mergedHelpersDay.length > 0) {
+          mergedDiary[dKey] = mergedDayObj;
         }
       });
 
@@ -379,8 +434,19 @@ window.TNSync = (function () {
     return 'cash';
   }
 
-  // Bridge 1A: Ημερολόγιο Έργου -> Vision Board 2027 (100% native Vision Board v15.6 schema!)
-  function syncImerologioToVisionBoard() {
+  function daysApart(d1, d2) {
+    if (!d1 || !d2) return 999;
+    const t1 = Date.parse(String(d1).slice(0, 10) + 'T12:00:00Z');
+    const t2 = Date.parse(String(d2).slice(0, 10) + 'T12:00:00Z');
+    if (isNaN(t1) || isNaN(t2)) return 999;
+    return Math.abs(t1 - t2) / 86400000;
+  }
+
+  // Bridge 1A: Ημερολόγιο Έργου -> Vision Board 2027
+  // - ALL new Ημερολόγιο incomes, expenses, AND paid helpers go into Vision Board's
+  //   «⚡ Γρήγορη Προς Επεξεργασία» (quickItems) with 100% native VB schema & prefill hints,
+  //   so the user confirms them cleanly alongside «Πορτοφόλι μου» with automatic duplicate detection!
+  function syncImerologioToVisionBoard(opts) {
     const imer = readJson(STORAGE_KEYS.imerologio, null);
     const vb = readJson(STORAGE_KEYS.visionBoard, null);
     if (!imer || !Array.isArray(imer.projects)) {
@@ -391,15 +457,26 @@ window.TNSync = (function () {
     };
     if (!Array.isArray(vbState.payments)) vbState.payments = [];
     if (!Array.isArray(vbState.expenses)) vbState.expenses = [];
+    if (!Array.isArray(vbState.helper)) vbState.helper = [];
     if (!Array.isArray(vbState.quickItems)) vbState.quickItems = [];
-    const vbDeleted = new Set(vbState.deletedIds || []);
+    const vbDeleted = new Set((vbState.deletedIds || []).map(String));
 
     const existingRefs = new Set();
     const existingIds = new Set();
-    [...vbState.payments, ...vbState.expenses, ...vbState.quickItems].forEach((row) => {
-      if (row && row.tnSyncRef) existingRefs.add(row.tnSyncRef);
+    [...vbState.payments, ...vbState.expenses, ...vbState.helper, ...vbState.quickItems].forEach((row) => {
+      if (row && row.tnSyncRef) existingRefs.add(String(row.tnSyncRef));
       if (row && row.id) existingIds.add(String(row.id));
     });
+
+    function alreadyFinalizedSame(kindCat, dateStr, amt) {
+      if (kindCat === 'income') {
+        return vbState.payments.some((r) => r && Math.abs((Number(r.amount) || 0) - amt) < 0.01 && daysApart(r.date, dateStr) <= 1);
+      }
+      if (kindCat === 'helper') {
+        return vbState.helper.some((r) => r && Math.abs((Number(r.amount) || 0) - amt) < 0.01 && daysApart(r.date, dateStr) <= 1);
+      }
+      return vbState.expenses.some((r) => r && Math.abs((Number(r.amount) || 0) - amt) < 0.01 && daysApart(r.date, dateStr) <= 1);
+    }
 
     const catLabels = {
       fuels: 'Καύσιμα',
@@ -415,11 +492,13 @@ window.TNSync = (function () {
 
     let addedPayments = 0;
     let addedExpenses = 0;
+    let addedHelpers = 0;
     let addedQuick = 0;
     let skipped = 0;
 
     imer.projects.forEach((p) => {
       const projKey = projectDisplayKey(p);
+      // 1. Transactions (Incomes & Expenses) -> Vision Board Γρήγορη (quickItems)
       (p.transactions || []).forEach((tx) => {
         const amt = Number(tx.amount) || 0;
         if (!(amt > 0)) return;
@@ -433,72 +512,98 @@ window.TNSync = (function () {
           skipped++;
           return;
         }
-        const nowTs = Date.now();
-        if (tx.kind === 'income') {
-          vbState.payments.push({
-            id: ref,
-            tnSyncRef: ref,
-            sourceApp: 'imerologio_ergou',
-            date: tx.date || new Date().toISOString().slice(0, 10),
-            source: 'Νέα Εγκατάσταση / Ανακαίνιση',
-            client: p.employer || p.name,
-            project: p.name,
-            kind: tx.paymentStatus === 'exoflesi' ? 'final' : 'advance',
-            amount: amt,
-            vat: tx.vatIncluded ? 'yes' : 'no',
-            withholding3: Boolean(tx.withholding3),
-            knownMaterials: 0,
-            quoteTotal: Number(p.budget) || 0,
-            payMethod: methodLabels[tx.paymentMethod] || 'Μετρητά',
-            notes: tx.description || 'Από Ημερολόγιο Έργου',
-            updatedAt: nowTs
-          });
-          addedPayments++;
-        } else if (tx.expenseCategory === 'other' || tx.syncStatus === 'pending_visionboard') {
-          vbState.quickItems.push({
-            id: ref,
-            tnSyncRef: ref,
-            sourceApp: 'imerologio_ergou',
-            date: tx.date || new Date().toISOString().slice(0, 10),
-            type: 'expense',
-            client: p.employer || '',
-            project: projKey,
-            category: 'Λοιπά έξοδα',
-            amount: amt,
-            notes: `[Ημερολόγιο: ${projKey}] ${tx.description || 'Λοιπά έξοδα (προς συμπλήρωση)'}`,
-            updatedAt: nowTs
-          });
-          addedQuick++;
-        } else {
-          vbState.expenses.push({
-            id: ref,
-            tnSyncRef: ref,
-            sourceApp: 'imerologio_ergou',
-            date: tx.date || new Date().toISOString().slice(0, 10),
-            project: projKey,
-            category: catLabels[tx.expenseCategory] || 'Λοιπά έξοδα',
-            amount: amt,
-            notes: `[Ημερολόγιο: ${projKey}] ${tx.description || ''}`.trim(),
-            updatedAt: nowTs
-          });
-          addedExpenses++;
+        const txDate = tx.date || new Date().toISOString().slice(0, 10);
+        const vbCat = tx.kind === 'income' ? 'income' : 'expense';
+        // Skip if identical finalized record already exists in Vision Board (prevents duplicate with manual/wallet finalized entry)
+        if (alreadyFinalizedSame(vbCat, txDate, amt)) {
+          skipped++;
+          return;
         }
+        const nowTs = Date.now();
+        const noteText = tx.kind === 'income'
+          ? `[Ημερολόγιο: ${projKey}] ${tx.paymentStatus === 'exoflesi' ? 'Εξόφληση' : 'Έναντι'} (${methodLabels[tx.paymentMethod] || 'Μετρητά'}${tx.vatIncluded ? ', Με ΦΠΑ' : ''})${tx.description ? ' — ' + tx.description : ''}`
+          : `[Ημερολόγιο: ${projKey}] ${catLabels[tx.expenseCategory] || 'Λοιπά έξοδα'}${tx.description ? ' — ' + tx.description : ''}`;
+
+        vbState.quickItems.unshift({
+          id: ref,
+          tnSyncRef: ref,
+          sourceApp: 'imerologio_ergou',
+          date: txDate,
+          category: vbCat,
+          amount: amt,
+          note: noteText,
+          // Prefill hints honored automatically by Vision Board startFinalizeQuickDraft!
+          client: p.employer || p.name,
+          project: p.name,
+          payKind: tx.paymentStatus === 'exoflesi' ? 'final' : 'advance',
+          payMethod: methodLabels[tx.paymentMethod] || 'Μετρητά',
+          vat: tx.vatIncluded ? 'yes' : 'no',
+          withholding3: Boolean(tx.withholding3),
+          quoteTotal: Number(p.budget) || 0,
+          expCategory: catLabels[tx.expenseCategory] || 'Λοιπά έξοδα',
+          dedupKey: ['quick', txDate, vbCat, amt.toFixed(2), noteText.toLowerCase()].join('|'),
+          updatedAt: nowTs
+        });
+        if (tx.kind === 'income') addedPayments++;
+        else addedExpenses++;
+        addedQuick++;
         existingRefs.add(ref);
+      });
+
+      // 2. Paid Helper Attendance (computedCost > 0) -> Vision Board Γρήγορη (category: 'helper')
+      Object.keys(p.diaryDays || {}).forEach((dKey) => {
+        const day = p.diaryDays[dKey];
+        (day && day.helpers || []).forEach((h) => {
+          const cost = Number(h && h.computedCost) || 0;
+          if (!(cost > 0)) return;
+          if (h.source === 'vision_board') { skipped++; return; }
+          const ref = `imer_hlp:${p.id}:${dKey}:${h.helperId || normGr(h.helperName)}`;
+          if (existingRefs.has(ref) || vbDeleted.has(ref)) {
+            skipped++;
+            return;
+          }
+          if (alreadyFinalizedSame('helper', dKey, cost)) {
+            skipped++;
+            return;
+          }
+          const noteText = `[Ημερολόγιο: ${projKey}] Βοηθός ${h.helperName || ''}${h.factor === 0.5 ? ' (½ μέρα)' : ''}`.trim();
+          vbState.quickItems.unshift({
+            id: ref,
+            tnSyncRef: ref,
+            sourceApp: 'imerologio_ergou',
+            date: dKey,
+            category: 'helper',
+            amount: cost,
+            note: noteText,
+            helperName: h.helperName || '',
+            project: p.name,
+            dedupKey: ['quick', dKey, 'helper', cost.toFixed(2), noteText.toLowerCase()].join('|'),
+            updatedAt: Date.now()
+          });
+          addedHelpers++;
+          addedQuick++;
+          existingRefs.add(ref);
+        });
       });
     });
 
-    if (addedPayments + addedExpenses + addedQuick > 0) {
+    if (addedQuick > 0) {
       vbState.pendingSync = true;
+      vbState.updatedAt = Date.now();
       writeJson(STORAGE_KEYS.visionBoard, vbState);
+      if (opts && opts.pushCloud) {
+        pushVisionBoardQuickItemsToCloud();
+      }
     }
 
     return {
       ok: true,
       addedPayments,
       addedExpenses,
+      addedHelpers,
       addedQuick,
       skipped,
-      totalAdded: addedPayments + addedExpenses + addedQuick
+      totalAdded: addedQuick
     };
   }
 
@@ -659,8 +764,27 @@ window.TNSync = (function () {
 
       if (existingTx) {
         let updated = false;
-        // Backfill withholding3 flag from Vision Board if missing on existing synced payment
-        if (pay.withholding3 && !existingTx.withholding3) {
+        const payTs = toTs(pay.updatedAt);
+        const txTs = toTs(existingTx.updatedAt || existingTx.createdAt);
+        // Propagate edits made in Vision Board back into Ημερολόγιο when Vision Board record is newer!
+        const newAmt = Number(pay.amount) || 0;
+        const newVat = pay.vat === 'yes' || pay.vat === true;
+        const newWh3 = Boolean(pay.withholding3);
+        const newStatus = pay.kind === 'final' ? 'exoflesi' : 'enanti';
+        const newMethod = mapVbMethodToImer(pay.payMethod);
+        if (payTs > txTs) {
+          if (newAmt > 0 && Math.abs((Number(existingTx.amount) || 0) - newAmt) >= 0.01) { existingTx.amount = newAmt; updated = true; }
+          if (pay.date && existingTx.date !== pay.date) { existingTx.date = pay.date; updated = true; }
+          if (Boolean(existingTx.vatIncluded) !== newVat) { existingTx.vatIncluded = newVat; updated = true; }
+          if (Boolean(existingTx.withholding3) !== newWh3) { existingTx.withholding3 = newWh3; updated = true; }
+          if (existingTx.paymentStatus !== newStatus) { existingTx.paymentStatus = newStatus; updated = true; }
+          if (existingTx.paymentMethod !== newMethod) { existingTx.paymentMethod = newMethod; updated = true; }
+          if (pay.id && !existingTx.vbPaymentId) { existingTx.vbPaymentId = String(pay.id); updated = true; }
+          if (updated) {
+            existingTx.updatedAt = new Date(payTs).toISOString();
+            importedPayments++;
+          }
+        } else if (newWh3 && !existingTx.withholding3) {
           existingTx.withholding3 = true;
           updated = true;
         }
@@ -790,7 +914,56 @@ window.TNSync = (function () {
       }
     });
 
-    if (importedPayments > 0 || createdProjects > 0) {
+    // Pass 4: Sync Vision Board helper payouts matched to an Ημερολόγιο project (without duplicating existing attendance!)
+    let importedHelpers = 0;
+    (vb.helper || []).forEach((vh) => {
+      if (!vh || !vh.date || !(Number(vh.amount) > 0)) return;
+      if (!vh.project) return;
+      const targetProj = findMatchingImerProject({ client: '', project: vh.project });
+      if (!targetProj) return;
+      const dKey = String(vh.date).slice(0, 10);
+      if (!targetProj.diaryDays) targetProj.diaryDays = {};
+      // Never invent phantom historical workdays before 2026-12-25 for lump-sum Vision Board payouts
+      if (!targetProj.diaryDays[dKey]) {
+        if (dKey < '2026-12-25') return;
+        targetProj.diaryDays[dKey] = { tasks: [], helpers: [], taskOps: {}, helperOps: {}, updatedAt: toTs(vh.updatedAt) || Date.now() };
+      }
+      const day = targetProj.diaryDays[dKey];
+      if (!Array.isArray(day.helpers)) day.helpers = [];
+      const hNameNorm = normGr(vh.name || '');
+      const rosterHit = (imer.helpers || []).find((rh) => hNameNorm && normGr(rh.name).includes(hNameNorm));
+      const hId = (rosterHit && rosterHit.id) || ('hlp_vb_' + (hNameNorm || 'helper').replace(/\s+/g, '_'));
+      const existingH = day.helpers.find((x) => x.helperId === hId || (hNameNorm && normGr(x.helperName) === hNameNorm));
+      if (existingH) {
+        // Update computedCost if it was 0 or Vision Board edit is newer
+        const vhTs = toTs(vh.updatedAt);
+        if ((!(Number(existingH.computedCost) > 0) || vhTs > toTs(day.updatedAt)) && Number(existingH.computedCost) !== Number(vh.amount)) {
+          existingH.computedCost = Number(vh.amount);
+          day.updatedAt = Math.max(toTs(day.updatedAt), vhTs || Date.now());
+          targetProj.updatedAt = new Date().toISOString();
+          importedHelpers++;
+        }
+      } else {
+        const entry = {
+          helperId: hId,
+          helperName: (rosterHit && rosterHit.name) || vh.name || 'Βοηθός',
+          rateType: 'daily',
+          rateAmount: Number(vh.amount),
+          factor: 1,
+          computedCost: Number(vh.amount),
+          source: 'vision_board',
+          vbHelperId: String(vh.id || '')
+        };
+        day.helpers.push(entry);
+        if (!day.helperOps) day.helperOps = {};
+        day.helperOps[hId] = { state: 'on', entry, at: toTs(vh.updatedAt) || Date.now() };
+        day.updatedAt = Math.max(toTs(day.updatedAt), toTs(vh.updatedAt) || Date.now());
+        targetProj.updatedAt = new Date().toISOString();
+        importedHelpers++;
+      }
+    });
+
+    if (importedPayments > 0 || createdProjects > 0 || importedHelpers > 0) {
       imer.updatedAt = new Date().toISOString();
       writeJson(STORAGE_KEYS.imerologio, imer);
       markDirty('imerologio');
@@ -799,6 +972,7 @@ window.TNSync = (function () {
     return {
       ok: true,
       importedPayments,
+      importedHelpers,
       skippedPayments,
       createdProjects,
       matchedSummary
@@ -904,10 +1078,13 @@ window.TNSync = (function () {
       return true;
     }
 
+    const syncCutoff = apState.syncCutoffDate || '';
     imer.projects.forEach((p) => {
       (p.materials || []).forEach((m) => {
         const q = Number(m.qty) || 0;
         if (q === 0) return;
+        const mDate = String(m.date || '').slice(0, 10);
+        if (syncCutoff && mDate && mDate < syncCutoff) return;
         const item = ensureItem(m.catalogCode, m.description || m.catalogDesc, m.unit, m.unitNetPrice);
         if (m.origin === 'return_to_edra') {
           if (pushMov(item, 'project_return_in', Math.abs(q), m.date, `imerologio_ret:${p.id}:${m.id}`, `Επιστροφή από έργο: ${p.name}`)) added++;
@@ -1167,6 +1344,7 @@ window.TNSync = (function () {
       if (rTs > 0 && rTs <= lastAppliedTs) return;
       lastAppliedTs = rTs || Date.now();
 
+      const hadPendingLocalPush = Boolean(autoPushTimers[appKey]);
       const applied = applyRemoteDocLocally(appKey, remoteData);
       if (applied.changed) {
         const m = getMeta();
@@ -1175,6 +1353,10 @@ window.TNSync = (function () {
         saveMeta(m);
         if (typeof onRemoteUpdate === 'function') {
           onRemoteUpdate({ ok: true, merged: applied.merged, live: true });
+        }
+        // If local had unsaved edits when remote arrived, push the merged union back so both devices converge!
+        if (hadPendingLocalPush) {
+          scheduleAutoPush(appKey);
         }
       }
     }, (err) => {
@@ -1304,6 +1486,38 @@ window.TNSync = (function () {
       m.lastError[appKey] = errMsg;
       saveMeta(m);
       return { ok: false, message: errMsg };
+    }
+  }
+
+  async function pushVisionBoardQuickItemsToCloud() {
+    const initRes = await initCloud();
+    if (!initRes.ok || !currentUser) return { ok: false, offline: true };
+    try {
+      const ref = fbFns.doc(fbDb, 'cashflowUsers', currentUser.uid, 'state', DOC_IDS.visionBoard);
+      const snap = await fbFns.getDoc(ref);
+      const remote = snap.exists() ? (snap.data() || {}) : {};
+      const local = readJson(STORAGE_KEYS.visionBoard, null) || {};
+      const delSet = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])].map(String));
+      const mergedQuick = mergeArrayById(local.quickItems || [], remote.quickItems || [], delSet);
+      const mergedVb = Object.assign({}, remote, local, {
+        payments: mergeArrayById(local.payments || [], remote.payments || [], delSet),
+        expenses: mergeArrayById(local.expenses || [], remote.expenses || [], delSet),
+        helper: mergeArrayById(local.helper || [], remote.helper || [], delSet),
+        materials: mergeArrayById(local.materials || [], remote.materials || [], delSet),
+        projectExtras: mergeArrayById(local.projectExtras || [], remote.projectExtras || [], delSet),
+        quickItems: mergedQuick,
+        deletedIds: Array.from(delSet),
+        updatedAt: Date.now()
+      });
+      writeJson(STORAGE_KEYS.visionBoard, mergedVb);
+      await fbFns.setDoc(ref, cleanForFirestore({
+        quickItems: mergedQuick,
+        deletedIds: Array.from(delSet),
+        updatedAt: Date.now()
+      }), { merge: true });
+      return { ok: true, quickCount: mergedQuick.length };
+    } catch (err) {
+      return { ok: false, message: 'Σφάλμα push Γρήγορης Vision Board: ' + (err.message || err) };
     }
   }
 
@@ -1588,6 +1802,7 @@ window.TNSync = (function () {
     syncAppDoc,
     subscribeAppDoc,
     pullVisionBoardFromCloud,
+    pushVisionBoardQuickItemsToCloud,
     syncAllCloud,
     openCloudModal,
     mountCloudButton,

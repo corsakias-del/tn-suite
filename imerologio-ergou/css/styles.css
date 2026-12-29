@@ -293,6 +293,10 @@ button {
   justify-content: center;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* ---------------- Main Container ---------------- */
 .app-main {
   max-width: 1120px;

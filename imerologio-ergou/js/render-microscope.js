@@ -252,8 +252,10 @@ window.RenderMicroscope = (function () {
             <div class="kpi-label">Ακραίο Καθαρό Κέρδος</div>
             <div class="kpi-value ${ms.extremeNetProfit >= 0 ? 'text-emerald' : 'text-rose'}">${S.formatMoney(ms.extremeNetProfit)}</div>
             <div class="kpi-sub">
-              ${ms.includeMaterialsInExtreme && ms.materialsCostForExtreme > 0 ? `Περιλαμβάνει υλικά: −${S.formatMoney(ms.materialsCostForExtreme)}<br/>` : ''}
-              ${stats.workDays > 0 ? `<strong>Δικό σου ημερομίσθιο: ${S.formatMoney(myDailyWage)}/ημ.</strong>` : `Μετά από ${S.formatMoney(ms.totalMicroscopeHiddenCost)} κρυφά έξοδα`}
+              ${ms.includeMaterialsInExtreme && ms.materialsCostForExtreme > 0
+                ? `Έχουν αφαιρεθεί υλικά: −${S.formatMoney(ms.materialsCostForExtreme)}${ms.totalMicroscopeHiddenCost > 0 ? ` &amp; κρυφά: −${S.formatMoney(ms.totalMicroscopeHiddenCost)}` : ''}<br/>`
+                : (ms.totalMicroscopeHiddenCost > 0 ? `Έχουν αφαιρεθεί κρυφά: −${S.formatMoney(ms.totalMicroscopeHiddenCost)}<br/>` : '')}
+              ${stats.workDays > 0 ? `<strong>Δικό σου ημερομίσθιο (μετά όλα τα έξοδα): ${S.formatMoney(myDailyWage)}/ημ.</strong>` : `Μετά από ${S.formatMoney(ms.totalMicroscopeHiddenCost)} κρυφά έξοδα`}
             </div>
           </div>
         </div>

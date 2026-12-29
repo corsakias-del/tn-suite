@@ -222,7 +222,7 @@ window.ApothikiApp = (function () {
 
   /* ---------------- Edit Item & Direct Quantity Modal ---------------- */
   function openEditItemModal(row) {
-    const it = row.item;
+    const it = S.ensureRealItemFromRow(row) || row.item;
     openModal(`
       <div class="modal-header">
         <div>
@@ -412,6 +412,7 @@ window.ApothikiApp = (function () {
 
     const filtered = stock.rows.filter((r) => {
       if (stockCatFilter !== 'all' && r.item.category !== stockCatFilter) return false;
+      if (stockStatusFilter === 'active' && r.balance === 0 && r.movementCount === 0) return false;
       if (stockStatusFilter === 'low' && !r.isLow) return false;
       if (stockStatusFilter === 'pos' && !(r.balance > 0)) return false;
       if (stockSearch) {
@@ -426,9 +427,9 @@ window.ApothikiApp = (function () {
       <!-- KPIs -->
       <div class="grid-4">
         <div class="kpi-card">
-          <div class="kpi-label">Είδη σε Παρακολούθηση</div>
+          <div class="kpi-label">Λίστα Βάσης Υλικών</div>
           <div class="kpi-value text-primary">${stock.totalItems}</div>
-          <div class="kpi-sub">Από τιμολόγια &amp; χειροκίνητες εγγραφές</div>
+          <div class="kpi-sub">Με κίνηση / ≠0: <strong>${stock.activeCount}</strong> είδη</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Ενδεικτική Αξία (Καθ.)</div>
@@ -438,12 +439,12 @@ window.ApothikiApp = (function () {
         <div class="kpi-card">
           <div class="kpi-label">Χαμηλό / Αρνητικό</div>
           <div class="kpi-value ${stock.lowOrNegCount > 0 ? 'text-rose' : 'text-emerald'}">${stock.lowOrNegCount}</div>
-          <div class="kpi-sub">Κάτω ή ίσο από το όριο / ≤ 0</div>
+          <div class="kpi-sub">Κάτω από το όριο σας ή &lt; 0</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Καταγεγραμμένες Κινήσεις</div>
           <div class="kpi-value">${stock.totalMovements}</div>
-          <div class="kpi-sub">Τιμολόγια, Έργα, myTimologio, Διορθ.</div>
+          <div class="kpi-sub">Τιμολόγια, Έργα (από 12/12/26), Διορθ.</div>
         </div>
       </div>
 
@@ -451,8 +452,8 @@ window.ApothikiApp = (function () {
       <section class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">📦 Ενδεικτικά Υπόλοιπα Αποθήκης (${filtered.length})</h2>
-            <p class="card-subtitle">Χρησιμοποιήστε <strong>−</strong> / <strong>+</strong> ή <strong>✎ Ορισμός</strong> για άμεση χειροκίνητη διόρθωση ποσότητας</p>
+            <h2 class="card-title">📦 Υπόλοιπα Αποθήκης (${filtered.length} από ${stock.totalItems})</h2>
+            <p class="card-subtitle">Όλα τα υλικά της Βάσης Τιμών με αρχική ποσότητα <strong>0</strong> — ενημερώνονται με <strong>+1/−1/✎</strong>, PDF τιμολόγιο ή νέα κίνηση</p>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" id="st-add-new" class="btn btn-primary btn-xs">+ Νέο Υλικό / Κίνηση</button>
@@ -466,10 +467,11 @@ window.ApothikiApp = (function () {
             <option value="all">Όλες οι κατηγορίες</option>
             ${categories.map((c) => `<option value="${S.escapeHtml(c)}" ${stockCatFilter === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
           </select>
-          <div style="display:flex; gap:4px;">
-            <button type="button" class="btn btn-xs ${stockStatusFilter === 'all' ? 'btn-primary' : 'btn-outline'}" data-st-status="all">Όλα</button>
-            <button type="button" class="btn btn-xs ${stockStatusFilter === 'low' ? 'btn-amber' : 'btn-outline'}" data-st-status="low">⚠️ Χαμηλό / ≤0</button>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-xs ${stockStatusFilter === 'all' ? 'btn-primary' : 'btn-outline'}" data-st-status="all">Όλα (${stock.totalItems})</button>
+            <button type="button" class="btn btn-xs ${stockStatusFilter === 'active' ? 'btn-primary' : 'btn-outline'}" data-st-status="active">Με κίνηση (${stock.activeCount})</button>
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'pos' ? 'btn-emerald' : 'btn-outline'}" data-st-status="pos">✓ Θετικά</button>
+            <button type="button" class="btn btn-xs ${stockStatusFilter === 'low' ? 'btn-amber' : 'btn-outline'}" data-st-status="low">⚠️ Χαμηλό / &lt;0</button>
           </div>
         </div>
 
@@ -495,7 +497,7 @@ window.ApothikiApp = (function () {
               <tbody>
                 ${filtered.map((r) => {
                   const totalOut = r.projectOutQty + r.timologioOutQty + r.manualOutQty;
-                  const balPill = r.balance < 0 ? 'pill-rose' : (r.isLow ? 'pill-amber' : 'pill-green');
+                  const balPill = r.balance < 0 ? 'pill-rose' : (r.isLow ? 'pill-amber' : (r.balance > 0 ? 'pill-green' : 'pill-slate'));
                   return `
                     <tr>
                       <td>
@@ -561,8 +563,11 @@ window.ApothikiApp = (function () {
       b.addEventListener('click', () => {
         const id = b.getAttribute('data-step-item');
         const delta = Number(b.getAttribute('data-step-delta'));
+        const row = stock.rows.find((r) => r.item.id === id);
+        const realItem = row ? S.ensureRealItemFromRow(row) : null;
+        if (!realItem) return;
         S.addMovement({
-          itemId: id,
+          itemId: realItem.id,
           type: delta > 0 ? 'manual_in' : 'manual_out',
           qtyDelta: delta,
           date: S.todayISO(),
@@ -817,20 +822,13 @@ window.ApothikiApp = (function () {
             });
           });
           render();
-          toast(`Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!`);
+          toast(`✓ Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!`);
         } else {
-          S.enqueuePendingReceipt({
-            code: '',
-            description: `Τιμολόγιο PDF: ${file.name}`,
-            qty: 1,
-            unit: 'ΤΕΜ',
-            source: 'pdf_invoice',
-            note: apiKey
-              ? 'Δεν βρέθηκαν γραμμές υλικών — συμπληρώστε χειροκίνητα'
-              : 'Σκαναρισμένο PDF χωρίς κείμενο — βάλτε Gemini API Key για αυτόματη ανάγνωση ή συμπληρώστε χειροκίνητα'
-          });
-          render();
-          toast('Δεν εντοπίστηκε κείμενο στο PDF — προστέθηκε στην ουρά (για σκαναρισμένα PDF βάλτε Gemini API Key).');
+          // NEVER insert the PDF filename itself as a material item!
+          photoStatus.textContent = apiKey
+            ? `⚠️ Δεν εντοπίστηκαν γραμμές υλικών στο «${file.name}» — ελέγξτε αν το PDF είναι καθαρό.`
+            : `⚠️ Το «${file.name}» δεν περιείχε αναγνώσιμο πίνακα κειμένου (πιθανώς σκαναρισμένη εικόνα). Για σκαναρισμένα PDF βάλτε προαιρετικά Gemini API Key ή ανεβάστε το ως φωτογραφία.`;
+          toast('Δεν εντοπίστηκαν υλικά στο PDF (δεν προστέθηκε το αρχείο ως είδος).');
         }
       } catch (err) {
         photoStatus.textContent = '⚠️ Σφάλμα PDF: ' + (err.message || '');
@@ -1546,7 +1544,8 @@ window.ApothikiApp = (function () {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-thr-save');
         const inp = container.querySelector(`[data-thr-input="${id}"]`);
-        const it = S.get().items.find((x) => x.id === id);
+        const row = stock.rows.find((r) => r.item.id === id);
+        const it = row ? S.ensureRealItemFromRow(row) : S.get().items.find((x) => x.id === id);
         if (!it || !inp) return;
         it.minThreshold = Math.max(0, Number(inp.value) || 0);
         it.updatedAt = new Date().toISOString();
