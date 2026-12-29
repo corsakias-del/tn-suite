@@ -102,6 +102,7 @@
     .app-tag.emerald { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
     .app-tag.violet { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
     .app-tag.rose { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+    .app-tag.cyan { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
 
     .app-title { font-size: 1.04rem; font-weight: 800; margin: 0 0 4px; }
     .app-desc { font-size: 0.8rem; color: var(--muted); margin: 0; line-height: 1.4; }
@@ -161,7 +162,7 @@
         <div>
           <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             TN Web Suite
-            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v1.9 • 29/12/2026</span>
+            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v1.10 • 29/12/2026</span>
           </h1>
           <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
         </div>
@@ -172,7 +173,7 @@
       </div>
     </header>
 
-    <!-- 5 App Cards -->
+    <!-- 6 App Cards -->
     <section class="apps-grid">
       <a class="app-card" href="./imerologio-ergou/index.html">
         <div>
@@ -233,6 +234,18 @@
         </div>
         <div class="app-kpi"><span>Άνοιγμα Προσφορών</span><span>→</span></div>
       </a>
+
+      <a class="app-card" href="./metro-photo/index.html">
+        <div>
+          <div class="app-head">
+            <div class="app-ico">📐</div>
+            <span class="app-tag cyan">Μετρήσεις • v1.0</span>
+          </div>
+          <h3 class="app-title" style="margin-top:10px;">ΜέτροΦωτό</h3>
+          <p class="app-desc">Φωτογράφιση, βελάκια διαστάσεων (cm/mm/m), γραμμικό σχέδιο ακμών &amp; εξαγωγή A4 PDF.</p>
+        </div>
+        <div class="app-kpi" id="kpi-metrophoto"><span>Έτοιμο Offline</span><span>Άνοιγμα →</span></div>
+      </a>
     </section>
 
     <!-- Control Panels: Cross-App Sync, Cloud Firebase, Master Backup -->
@@ -292,7 +305,7 @@
     </section>
 
       <footer class="footer">
-      TN Web Suite <strong>v1.9</strong> (29/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+      TN Web Suite <strong>v1.10</strong> (29/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
     </footer>
   </div>
 
@@ -315,7 +328,7 @@
           const pending = active.reduce((acc, p) => acc + (p.notes || []).filter((n) => !n.done).length, 0);
           imerEl.innerHTML = `<span><strong>${active.length}</strong> ενεργά έργα${pending > 0 ? ' • 🔴 ' + pending + ' εκκρεμή' : ''}</span><span>Άνοιγμα →</span>`;
         } else {
-          imerEl.innerHTML = '<span>Σύνδεση Cloud / Νέο Έργο</span><span>Άνοιγμα →</span>';
+          imerEl.innerHTML = '<span>3 έτοιμα έργα (άνοιγμα 1ης φοράς)</span><span>Άνοιγμα →</span>';
         }
 
         // Vision Board
@@ -344,6 +357,34 @@
         const timEl = document.getElementById('kpi-timologio');
         if (tim && tim.clientName) {
           timEl.innerHTML = `<span>Τελευταίο: ${tim.clientName}</span><span>Άνοιγμα →</span>`;
+        }
+
+        // ΜέτροΦωτό (IndexedDB)
+        const mpEl = document.getElementById('kpi-metrophoto');
+        if (mpEl && typeof indexedDB !== 'undefined') {
+          try {
+            const req = indexedDB.open('metro_photo_db_v1', 1);
+            req.onupgradeneeded = () => {
+              if (!req.result.objectStoreNames.contains('sessions')) {
+                req.result.createObjectStore('sessions');
+              }
+            };
+            req.onsuccess = () => {
+              try {
+                const db = req.result;
+                if (!db.objectStoreNames.contains('sessions')) return;
+                const tx = db.transaction('sessions', 'readonly');
+                const getReq = tx.objectStore('sessions').get('active_session');
+                getReq.onsuccess = () => {
+                  const s = getReq.result;
+                  if (s && Array.isArray(s.photos) && s.photos.length > 0) {
+                    const dims = s.photos.reduce((acc, p) => acc + (p.dimensions ? p.dimensions.length : 0), 0);
+                    mpEl.innerHTML = `<span><strong>${s.photos.length}</strong> φωτό • ${dims} διαστάσεις</span><span>Άνοιγμα →</span>`;
+                  }
+                };
+              } catch (e) {}
+            };
+          } catch (e) {}
         }
       }
 
