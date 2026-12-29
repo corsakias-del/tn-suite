@@ -70,6 +70,7 @@ window.AppModals = (function () {
           <label class="form-label" for="prj-employer">Εργοδότης *</label>
           <input id="prj-employer" class="form-input" required placeholder="π.χ. Νίκος Παπαδόπουλος" value="${S.escapeHtml(p.employer)}" />
         </div>
+        <div id="prj-dup-warn" hidden style="margin-bottom:10px; padding:9px 11px; border-radius:9px; background:#fffbeb; border:1px solid #f59e0b; color:#92400e; font-size:0.8rem; line-height:1.45;"></div>
         <div class="form-grid-2">
           <div class="form-row">
             <label class="form-label" for="prj-location">Τοποθεσία</label>
@@ -98,6 +99,62 @@ window.AppModals = (function () {
       </form>
     `, (dialog) => {
       const form = dialog.querySelector('#project-form');
+      const dupBox = dialog.querySelector('#prj-dup-warn');
+      const nameInp = dialog.querySelector('#prj-name');
+      const empInp = dialog.querySelector('#prj-employer');
+
+      function normDup(s) {
+        return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ').replace(/\s+/g, ' ').trim();
+      }
+      function checkDuplicates() {
+        if (!dupBox) return;
+        const qName = normDup(nameInp.value);
+        const qEmp = normDup(empInp.value);
+        if (qName.length < 3 && qEmp.length < 3) { dupBox.hidden = true; return; }
+        const matches = [];
+        // 1. Check existing Ημερολόγιο projects
+        (S.get().projects || []).forEach((other) => {
+          if (existingProject && other.id === existingProject.id) return;
+          const on = normDup(other.name);
+          const oe = normDup(other.employer);
+          if ((qName.length >= 3 && (on.includes(qName) || qName.includes(on))) ||
+              (qEmp.length >= 3 && oe && (oe.includes(qEmp) || qEmp.includes(oe)))) {
+            matches.push(`📒 Ημερολόγιο: «${other.name}»${other.employer ? ' (' + other.employer + ')' : ''}`);
+          }
+        });
+        // 2. Check Vision Board clients & projects
+        try {
+          const vbRaw = localStorage.getItem('tn_cashflow_v13');
+          const vb = vbRaw ? JSON.parse(vbRaw) : null;
+          const vbSeen = new Set();
+          (vb && vb.payments || []).forEach((pay) => {
+            const c = String(pay.client || '').trim();
+            const pr = String(pay.project || '').trim();
+            const nc = normDup(c);
+            const np = normDup(pr);
+            const hit = (qName.length >= 3 && ((np && (np.includes(qName) || qName.includes(np))) || (nc && (nc.includes(qName) || qName.includes(nc))))) ||
+                        (qEmp.length >= 3 && nc && (nc.includes(qEmp) || qEmp.includes(nc)));
+            if (hit) {
+              const lbl = pr ? `${c ? c + ' — ' : ''}${pr}` : c;
+              if (lbl && !vbSeen.has(lbl)) {
+                vbSeen.add(lbl);
+                matches.push(`📊 Vision Board: «${lbl}»`);
+              }
+            }
+          });
+        } catch (err) {}
+
+        if (matches.length > 0) {
+          dupBox.hidden = false;
+          dupBox.innerHTML = `<strong>⚠️ Προσοχή — βρέθηκε παρόμοιο έργο / πελάτης:</strong><br/>${matches.slice(0, 5).map((m) => S.escapeHtml(m)).join('<br/>')}`;
+        } else {
+          dupBox.hidden = true;
+        }
+      }
+      nameInp.addEventListener('input', checkDuplicates);
+      empInp.addEventListener('input', checkDuplicates);
+      if (!isEdit) checkDuplicates();
+
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const name = dialog.querySelector('#prj-name').value.trim();

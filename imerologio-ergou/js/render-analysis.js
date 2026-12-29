@@ -70,6 +70,7 @@ window.RenderAnalysis = (function () {
           <div class="kpi-value text-emerald">${S.formatMoney(stats.totalIncome)}</div>
           <div class="kpi-sub">
             Καθαρό: ${S.formatMoney(stats.totalIncomeNet)} • ΦΠΑ: ${S.formatMoney(stats.totalIncomeVat)}
+            ${stats.totalWithholding > 0 ? `<br/>Παρακράτηση 3%: <strong>${S.formatMoney(stats.totalWithholding)}</strong>` : ''}
           </div>
         </div>
 
@@ -82,10 +83,10 @@ window.RenderAnalysis = (function () {
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-label">Καθαρό Ισοζύγιο</div>
-          <div class="kpi-value ${stats.netResult >= 0 ? 'text-emerald' : 'text-rose'}">${S.formatMoney(stats.netResult)}</div>
+          <div class="kpi-label">Ακραίο Καθαρό Κέρδος</div>
+          <div class="kpi-value ${stats.microscope.extremeNetProfit >= 0 ? 'text-emerald' : 'text-rose'}">${S.formatMoney(stats.microscope.extremeNetProfit)}</div>
           <div class="kpi-sub">
-            Έξοδα: ${S.formatMoney(stats.totalExpenses)} + Βοηθοί: ${S.formatMoney(stats.totalHelperCost)}
+            Υλικά: ${S.formatMoney(stats.microscope.materialsCostForExtreme + stats.expenseByCategory.materials)} • Έξοδα+Βοηθ.: ${S.formatMoney(stats.totalAllExpenses - stats.expenseByCategory.materials)} • Geek: ${S.formatMoney(stats.microscope.totalMicroscopeHiddenCost)}
           </div>
         </div>
       </div>
@@ -157,18 +158,22 @@ window.RenderAnalysis = (function () {
         </div>
       `}
 
-      <!-- Breakdown: Expenses by Category & Payment Methods -->
+      <!-- Breakdown: Expenses by Category (incl. Materials Tab + Geek Hidden Costs) & Payment Methods -->
       <div class="grid-2">
         <section class="card">
-          <h3 class="card-title" style="margin-bottom:10px;">Ανάλυση Εξόδων &amp; Βοηθών</h3>
+          <h3 class="card-title" style="margin-bottom:10px;">Ανάλυση Κόστους Έργου (Υλικά + Έξοδα + Βοηθοί + Geek)</h3>
           <table class="data-table">
             <tbody>
               <tr>
-                <td>📦 Υλικά</td>
+                <td>📦 Υλικά Έργου <span style="font-size:0.74rem; color:var(--ink-muted);">(από καρτέλα Υλικά: ${stats.microscope.materialsPriceMode === 'gross' ? 'Με ΦΠΑ' : 'Καθαρή'})</span></td>
+                <td class="num"><strong>${S.formatMoney(stats.microscope.materialsCostForExtreme)}</strong></td>
+              </tr>
+              <tr>
+                <td>🧾 Χειροκίνητα Έξοδα Υλικών (Ποσά)</td>
                 <td class="num"><strong>${S.formatMoney(stats.expenseByCategory.materials)}</strong></td>
               </tr>
               <tr>
-                <td>⛽ Καύσιμα</td>
+                <td>⛽ Καύσιμα (Ποσά)</td>
                 <td class="num"><strong>${S.formatMoney(stats.expenseByCategory.fuels)}</strong></td>
               </tr>
               <tr>
@@ -183,9 +188,17 @@ window.RenderAnalysis = (function () {
                 <td>👷 Αμοιβές Βοηθών (${stats.helperStats.length})</td>
                 <td class="num"><strong>${S.formatMoney(stats.totalHelperCost)}</strong></td>
               </tr>
+              <tr style="background:#fffbeb;">
+                <td>🤓 Κρυφά Geek <span style="font-size:0.73rem; color:var(--ink-muted);">(km/καύσιμα ${S.formatMoney(stats.microscope.commuteFuelCost)} + φθορά ${S.formatMoney(stats.microscope.vehicleWearCost)} + καφέδες/άλλα ${S.formatMoney(stats.microscope.coffeesCost + stats.microscope.customExtrasCost)})</span></td>
+                <td class="num text-amber"><strong>${S.formatMoney(stats.microscope.totalMicroscopeHiddenCost)}</strong></td>
+              </tr>
               <tr style="background:var(--surface-alt);">
-                <td><strong>Σύνολο Εξόδων Έργου</strong></td>
-                <td class="num text-rose"><strong>${S.formatMoney(stats.totalAllExpenses)}</strong></td>
+                <td><strong>Γενικό Σύνολο Κόστους (με Υλικά &amp; Geek)</strong></td>
+                <td class="num text-rose"><strong>${S.formatMoney(stats.totalAllExpenses + stats.microscope.materialsCostForExtreme + stats.microscope.totalMicroscopeHiddenCost)}</strong></td>
+              </tr>
+              <tr style="background:#ecfdf5;">
+                <td><strong>💰 Ακραίο Καθαρό Κέρδος (Έσοδα − Όλα τα Κόστη)</strong></td>
+                <td class="num ${stats.microscope.extremeNetProfit >= 0 ? 'text-emerald' : 'text-rose'}"><strong>${S.formatMoney(stats.microscope.extremeNetProfit)}</strong></td>
               </tr>
             </tbody>
           </table>

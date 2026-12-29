@@ -512,21 +512,28 @@ window.AppPrint = (function () {
     const showAneu = Boolean(order.aneuChecked && (order.aneuText || '').trim());
 
     return `
-      <div class="print-section">
-        <h2>Λίστα Παραγγελίας Υλικών</h2>
+      <div class="print-header" style="margin-bottom:12px;">
+        <div>
+          <h1 style="margin:0 0 2px; font-size:15pt;">ΠΑΡΑΓΓΕΛΙΑ ΥΛΙΚΩΝ</h1>
+          <div class="print-meta">Ημερομηνία: <strong>${S.formatDateGR(S.todayISO())}</strong></div>
+        </div>
+        <div class="print-badge">${items.length} είδη</div>
+      </div>
+
+      <div class="print-section print-section-breakable">
         ${(order.supplierName || order.deliveryNote) ? `
           <div style="margin-bottom:10px; font-size:9.5pt;">
-            ${order.supplierName ? `<strong>Προς Έμπορο:</strong> ${S.escapeHtml(order.supplierName)} &nbsp;&nbsp;` : ''}
+            ${order.supplierName ? `<strong>Προς:</strong> ${S.escapeHtml(order.supplierName)} &nbsp;&nbsp;` : ''}
             ${order.deliveryNote ? `<strong>Σημείωση:</strong> ${S.escapeHtml(order.deliveryNote)}` : ''}
           </div>
         ` : ''}
         ${items.length === 0 ? '<p>Δεν υπάρχουν είδη στην παραγγελία.</p>' : `
-          <table class="print-table">
+          <table class="print-table print-table-compact">
             <thead>
               <tr>
-                <th style="width:45px;">#</th>
+                <th style="width:36px;">#</th>
                 <th>Περιγραφή Υλικού</th>
-                <th class="num" style="width:130px;">Ποσότητα</th>
+                <th class="num" style="width:110px;">Ποσότητα</th>
               </tr>
             </thead>
             <tbody>
@@ -535,7 +542,7 @@ window.AppPrint = (function () {
                   <td>${idx + 1}</td>
                   <td>
                     ${it.code ? `<strong>[${S.escapeHtml(it.code)}]</strong> ` : ''}${S.escapeHtml(it.description)}
-                    ${it.note ? `<div style="font-size:8.5pt; color:#475569;">${S.escapeHtml(it.note)}</div>` : ''}
+                    ${it.note ? `<div style="font-size:8pt; color:#333;">${S.escapeHtml(it.note)}</div>` : ''}
                   </td>
                   <td class="num"><strong>${it.qty} ${S.escapeHtml(it.unit || '')}</strong></td>
                 </tr>
@@ -544,7 +551,7 @@ window.AppPrint = (function () {
           </table>
         `}
         ${showAneu ? `
-          <div style="margin-top:16px; padding:10px 14px; border:2px solid #0f172a; border-radius:6px; font-size:11pt; font-weight:700;">
+          <div style="margin-top:14px; padding:9px 12px; border:2px solid #000; border-radius:4px; font-size:10.5pt; font-weight:700;">
             ✓ ${S.escapeHtml(order.aneuText.trim())}
           </div>
         ` : ''}
@@ -877,8 +884,8 @@ window.AppPrint = (function () {
     } else if (mode === 'materials') {
       html = buildHeader(project, 'Αναφορά Υλικών Έργου', true) + buildMaterialsSection(project);
     } else if (mode === 'order') {
-      // Order print: NO budget/prices, shows "Άνευ..." ONLY if ticked
-      html = buildHeader(project, 'Παραγγελία Υλικών', false) + buildOrderSection(project);
+      // Order print: STRICTLY NO project title, employer, location, or budget — ONLY date & items (+ optional "Άνευ...")
+      html = buildOrderSection(project);
     } else if (mode === 'diary') {
       // STRICTLY NO MONETARY AMOUNTS (even budget is omitted!)
       html = buildHeader(project, 'Ημερολόγιο Εργασιών', false) + buildDiarySection(project);
@@ -893,8 +900,8 @@ window.AppPrint = (function () {
 
     html += `
       <div class="print-footer">
-        <span>Ημερολόγιο Έργου</span>
-        <span>${S.escapeHtml(project.name)} • ${S.formatDateGR(S.todayISO())}</span>
+        <span>${mode === 'order' ? 'Παραγγελία Υλικών' : 'Ημερολόγιο Έργου'}</span>
+        <span>${mode === 'order' ? S.formatDateGR(S.todayISO()) : (S.escapeHtml(project.name) + ' • ' + S.formatDateGR(S.todayISO()))}</span>
       </div>
     `;
 

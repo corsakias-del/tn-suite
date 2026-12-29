@@ -291,6 +291,7 @@ window.RenderMaterials = (function () {
                       <td class="num" style="white-space:nowrap;"><strong>${S.formatMoney(rowNet)}</strong></td>
                       <td class="num" style="white-space:nowrap; color:var(--ink-secondary);">${S.formatMoney(rowGross)}</td>
                       <td class="num" style="white-space:nowrap;">
+                        <button type="button" class="btn btn-outline btn-xs" data-edit-mat="${m.id}" title="Επεξεργασία ημερομηνίας, ποσότητας ή τιμής">✎</button>
                         ${m.origin !== 'return_to_edra' && qty > 0 ? `<button type="button" class="btn btn-outline btn-xs" data-return-mat="${m.id}" title="Επιστροφή περίσσιου υλικού στην Αποθήκη Έδρας">↩️</button>` : ''}
                         <button type="button" class="btn btn-danger-soft btn-xs" data-del-mat="${m.id}" title="Διαγραφή">✕</button>
                       </td>
@@ -748,6 +749,77 @@ window.RenderMaterials = (function () {
             window.AppModals.close();
             window.App.render();
             window.App.toast(codeRaw ? `Αποθηκεύτηκε αντιστοίχιση → ${codeRaw}` : 'Η τιμή αποθηκεύτηκε');
+          });
+        });
+      });
+    });
+
+    // Edit material row (preserve / adjust original date, qty, price, origin, note)
+    container.querySelectorAll('[data-edit-mat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-edit-mat');
+        const mat = project.materials.find((x) => x.id === id);
+        if (!mat) return;
+        window.AppModals.open(`
+          <div class="modal-header">
+            <h2>✎ Επεξεργασία Υλικού Έργου</h2>
+            <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+          </div>
+          <form id="mat-edit-form">
+            <div class="form-row">
+              <label class="form-label" for="ed-mat-desc">Περιγραφή *</label>
+              <input id="ed-mat-desc" class="form-input" value="${S.escapeHtml(mat.description || '')}" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label class="form-label" for="ed-mat-date">Ημερομηνία Εισαγωγής</label>
+                <input id="ed-mat-date" type="date" class="form-input" value="${S.escapeHtml(mat.date || '')}" />
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="ed-mat-origin">Προέλευση</label>
+                <select id="ed-mat-origin" class="form-select">
+                  <option value="edra" ${mat.origin === 'edra' ? 'selected' : ''}>🏠 Από Έδρα</option>
+                  <option value="emporos" ${mat.origin === 'emporos' ? 'selected' : ''}>🏪 Από Έμπορο</option>
+                  <option value="return_to_edra" ${mat.origin === 'return_to_edra' ? 'selected' : ''}>↩️ Επιστροφή Έδρα</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label class="form-label" for="ed-mat-qty">Ποσότητα (${S.escapeHtml(mat.unit || 'ΤΕΜ')})</label>
+                <input id="ed-mat-qty" type="number" step="0.01" class="form-input" value="${Number(mat.qty) || 0}" required />
+              </div>
+              <div class="form-row">
+                <label class="form-label" for="ed-mat-net">Τιμή Καθαρή (€)</label>
+                <input id="ed-mat-net" type="number" step="0.0001" min="0" class="form-input" value="${Number(mat.unitNetPrice) || 0}" />
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="ed-mat-note">Σημείωση</label>
+              <input id="ed-mat-note" class="form-input" value="${S.escapeHtml(mat.note || '')}" />
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
+              <button type="submit" class="btn btn-primary">Αποθήκευση</button>
+            </div>
+          </form>
+        `, (dialog) => {
+          dialog.querySelector('#mat-edit-form').addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const net = Number(dialog.querySelector('#ed-mat-net').value) || 0;
+            const vatRate = Number(mat.vatRate) || 0.24;
+            mat.description = dialog.querySelector('#ed-mat-desc').value.trim() || mat.description;
+            mat.date = dialog.querySelector('#ed-mat-date').value || mat.date;
+            mat.origin = dialog.querySelector('#ed-mat-origin').value;
+            mat.qty = Number(dialog.querySelector('#ed-mat-qty').value) || 0;
+            mat.unitNetPrice = Math.round(net * 10000) / 10000;
+            mat.unitGrossPrice = Math.round(net * (1 + vatRate) * 10000) / 10000;
+            mat.note = dialog.querySelector('#ed-mat-note').value.trim();
+            mat.updatedAt = new Date().toISOString();
+            S.persist();
+            window.AppModals.close();
+            window.App.render();
+            window.App.toast('Το υλικό ενημερώθηκε');
           });
         });
       });

@@ -2446,7 +2446,7 @@
           : ' <button type="button" class="pay-popup-btn no-print" title="Προβολή πληρωμών έργου (ημερομηνία &amp; ποσό)" data-show-pay-popup="'+esc(r.name)+'">'+(payCount>0?payCount+' πληρ.':'Πληρ.')+'</button>';
         var nameHtml = isPrint
           ? '<strong>'+esc(r.name)+'</strong>'
-          : '<button type="button" class="link-btn" data-jump-project="'+esc(r.name)+'">'+esc(r.name)+'</button>'+payBtn+' <button type="button" class="ghost no-print" title="Επεξεργασία πελάτη / έργου σε όλες τις καρτέλες" style="padding:0 3px;font-size:11px;vertical-align:middle" data-rename-project="'+esc(r.name)+'" data-rename-client="'+esc(r.client||'')+'" data-rename-proj="'+esc(r.projectOnly||'')+'">✏️</button>';
+          : '<button type="button" class="link-btn" data-jump-project="'+esc(r.name)+'">'+esc(r.name)+'</button>'+payBtn+' <button type="button" class="ghost no-print" title="Επεξεργασία πελάτη / έργου σε όλες τις καρτέλες" style="padding:0 3px;font-size:11px;vertical-align:middle" data-rename-project="'+esc(r.name)+'" data-rename-client="'+esc(r.client||'')+'" data-rename-proj="'+esc(r.projectOnly||'')+'">✏️</button> <button type="button" class="ghost no-print" title="Διαγραφή έργου &amp; όλων των εγγραφών του" style="padding:0 3px;font-size:11px;vertical-align:middle;color:#fb7185" data-delete-project="'+esc(r.name)+'">🗑️</button>';
         var statusBadge = (r.hasPrevYear ? ' <button type="button" class="pay-popup-btn no-print" title="Προβολή συνολικής εικόνας έργου σε όλα τα έτη" data-cross-year="'+esc(r.name)+'">Από '+esc(r.prevYearEarliest||'προηγ. έτος')+'</button>' : '') +
           (r.hasPrevYear && isPrint ? ' <span class="badge">Από '+esc(r.prevYearEarliest||'προηγ. έτος')+'</span>' : '') +
           (r.isPaidOff ? ' <span class="badge ok">Εξοφλήθηκε</span>' : (r.hasOpenAdvance && r.hasFinal ? ' <span class="badge warn">Σε εξέλιξη</span>' : ''));
@@ -4064,6 +4064,38 @@
       openProjectPaymentsModal(popBtn.getAttribute('data-show-pay-popup'));
       return;
     }
+    var delProjBtn = ev.target.closest('[data-delete-project]');
+    if(delProjBtn){
+      var oldDispDel = String(delProjBtn.getAttribute('data-delete-project')||'').trim();
+      var oldKeyDel = normText(oldDispDel);
+      if(!oldKeyDel) return;
+      var keysDel = ['payments','expenses','helper','materials','projectExtras'];
+      var matchCountDel = 0;
+      keysDel.forEach(function(k){
+        (state[k]||[]).forEach(function(r){
+          var hit = (k === 'projectExtras')
+            ? (normText(r && r.project) === oldKeyDel)
+            : (getCanonicalProjKey(r) === oldKeyDel || (!String(r && r.client||'').trim() && normText(r && r.project) === oldKeyDel));
+          if(hit) matchCountDel++;
+        });
+      });
+      if(!matchCountDel){
+        alert('Δεν βρέθηκαν εγγραφές για το έργο «' + oldDispDel + '».');
+        return;
+      }
+      if(!window.confirm('Σίγουρα θέλεις να διαγράψεις ΟΡΙΣΤΙΚΑ το έργο «' + oldDispDel + '» (' + matchCountDel + ' ' + (matchCountDel===1?'εγγραφή':'εγγραφές') + ' από όλες τις καρτέλες);')) return;
+      keysDel.forEach(function(k){
+        state[k] = (state[k]||[]).filter(function(r){
+          var hit = (k === 'projectExtras')
+            ? (normText(r && r.project) === oldKeyDel)
+            : (getCanonicalProjKey(r) === oldKeyDel || (!String(r && r.client||'').trim() && normText(r && r.project) === oldKeyDel));
+          if(hit){ recordDeleted(r.id); return false; }
+          return true;
+        });
+      });
+      save();
+      return;
+    }
     var renBtn = ev.target.closest('[data-rename-project]');
     if(renBtn){
       openRenameProjectModal(
@@ -4934,6 +4966,60 @@
   var st = window.__getCashflowState ? window.__getCashflowState() : null;
   var savedCfg = ((st && st.firebaseConfig) || document.getElementById('firebaseConfigInput').value || '').trim();
   if(savedCfg) window.__initFirebaseSync(savedCfg);
+</script>
+<!-- TN Suite Non-Intrusive Cross-App Duplicate Alert (checks Ημερολόγιο Έργου) -->
+<script>
+  (function () {
+    var cInp = document.getElementById('payClient');
+    var pInp = document.getElementById('payProject');
+    if (!cInp || !pInp) return;
+    var warnEl = document.createElement('div');
+    warnEl.id = 'tnImerDupWarn';
+    warnEl.style.cssText = 'display:none;margin-top:6px;padding:7px 10px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);color:#fde68a;font-size:12px;line-height:1.4;';
+    var anchor = pInp.closest('label') || pInp.parentElement;
+    if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(warnEl, anchor.nextSibling);
+
+    function normG(s) {
+      return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ').replace(/\s+/g, ' ').trim();
+    }
+    function checkImerDup() {
+      var qc = normG(cInp.value);
+      var qp = normG(pInp.value);
+      if (qc.length < 3 && qp.length < 3) { warnEl.style.display = 'none'; return; }
+      try {
+        var raw = localStorage.getItem('imerologio_ergou_state_v1');
+        var imer = raw ? JSON.parse(raw) : null;
+        var projs = (imer && Array.isArray(imer.projects)) ? imer.projects : [];
+        var hits = projs.filter(function (pr) {
+          var pn = normG(pr.name);
+          var pe = normG(pr.employer);
+          var pl = normG(pr.location);
+          var hay = pn + ' ' + pe + ' ' + pl;
+          if (qp.length >= 3 && (hay.includes(qp) || (pn.length >= 3 && qp.includes(pn)))) return true;
+          if (qc.length >= 3 && (hay.includes(qc) || (pe.length >= 3 && qc.includes(pe)))) return true;
+          return false;
+        }).slice(0, 4);
+        if (!hits.length) { warnEl.style.display = 'none'; return; }
+        warnEl.innerHTML = '<strong>📒 Υπάρχει ήδη στο Ημερολόγιο Έργου:</strong> ' +
+          hits.map(function (h) {
+            var lbl = (h.employer ? h.employer + ' — ' : '') + h.name;
+            return '<button type="button" data-use-imer-c="' + String(h.employer || '').replace(/"/g, '&quot;') + '" data-use-imer-p="' + String(h.name || '').replace(/"/g, '&quot;') + '" style="margin:3px 4px 0 0;padding:2px 7px;border-radius:6px;border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.18);color:#fef3c7;cursor:pointer;font-size:11px;font-weight:700;">' + lbl.replace(/</g, '&lt;') + '</button>';
+          }).join('');
+        warnEl.style.display = 'block';
+      } catch (e) { warnEl.style.display = 'none'; }
+    }
+    warnEl.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-use-imer-p]');
+      if (!b) return;
+      var ec = b.getAttribute('data-use-imer-c') || '';
+      var ep = b.getAttribute('data-use-imer-p') || '';
+      if (ec) cInp.value = ec;
+      if (ep) pInp.value = ep;
+      warnEl.style.display = 'none';
+    });
+    cInp.addEventListener('input', checkImerDup);
+    pInp.addEventListener('input', checkImerDup);
+  })();
 </script>
 </body>
 </html>

@@ -1307,6 +1307,211 @@ window.ApothikiApp = (function () {
     });
   }
 
+  /* ---------------- Tab: ⚠️ Χαμηλό Απόθεμα (Custom Thresholds & Alerts) ---------------- */
+  let lowStockSearch = '';
+
+  function renderLowStockTab(container) {
+    const st = S.get();
+    const stock = S.computeStock();
+    const monitored = stock.rows.filter((r) => (Number(r.item.minThreshold) || 0) > 0);
+    const activeAlerts = monitored
+      .filter((r) => r.balance <= (Number(r.item.minThreshold) || 0))
+      .sort((a, b) => (a.balance - (Number(a.item.minThreshold) || 0)) - (b.balance - (Number(b.item.minThreshold) || 0)));
+
+    const q = lowStockSearch.trim().toLowerCase();
+    const filteredAll = stock.rows.filter((r) => {
+      if (!q) return true;
+      return `${r.item.code || ''} ${r.item.description || ''} ${r.item.category || ''}`.toLowerCase().includes(q);
+    });
+
+    const catItems = (st.catalog && st.catalog.items) || [];
+
+    container.innerHTML = `
+      <section class="card" style="border-color:${activeAlerts.length > 0 ? '#f43f5e' : '#10b981'}; background:${activeAlerts.length > 0 ? '#fff1f2' : '#ecfdf5'}; margin-bottom:14px;">
+        <div class="card-header" style="margin-bottom:8px;">
+          <div>
+            <h2 class="card-title">${activeAlerts.length > 0 ? `🚨 Ενεργές Ειδοποιήσεις Χαμηλού Αποθέματος (${activeAlerts.length})` : '✅ Όλα τα παρακολουθούμενα υλικά είναι πάνω από το όριο!'}</h2>
+            <p class="card-subtitle">Εμφανίζονται αυτόματα όσα υλικά έπεσαν κάτω ή ίσα με το ελάχιστο όριο που έχετε ορίσει εσείς (${monitored.length} υλικά με ενεργό όριο).</p>
+          </div>
+        </div>
+
+        ${activeAlerts.length === 0 ? '' : `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Υλικό / Κωδικός</th>
+                  <th class="num">Τρέχον Υπόλοιπο</th>
+                  <th class="num">Το Όριό σας</th>
+                  <th class="num">Έλλειμμα</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${activeAlerts.map((r) => {
+                  const thr = Number(r.item.minThreshold) || 0;
+                  const deficit = Math.max(0, thr - r.balance);
+                  return `
+                    <tr>
+                      <td>
+                        <strong>${S.escapeHtml(r.item.description)}</strong>
+                        ${r.item.code ? `<span class="pill pill-slate" style="margin-left:4px; font-size:0.7rem;">${S.escapeHtml(r.item.code)}</span>` : ''}
+                      </td>
+                      <td class="num text-rose"><strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
+                      <td class="num"><strong>${S.formatQty(thr)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
+                      <td class="num text-amber"><strong>−${S.formatQty(deficit)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
+                      <td class="num" style="white-space:nowrap;">
+                        <button type="button" class="btn btn-emerald btn-xs" data-low-receive="${r.item.id}">+ Παραλαβή</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+
+      <!-- Add any material from Excel Catalog to watch list -->
+      <section class="card" style="margin-bottom:14px;">
+        <h3 class="card-title" style="margin-bottom:4px;">➕ Προσθήκη Υλικού σε Παρακολούθηση Χαμηλού Αποθέματος</h3>
+        <p class="card-subtitle" style="margin-bottom:10px;">Ορίστε ελάχιστο όριο για οποιοδήποτε υλικό (ακόμη κι αν δεν υπάρχει ακόμη στην Αποθήκη)</p>
+        <form id="form-add-watch-item" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+          <div style="flex:2; min-width:220px;">
+            <label class="form-label" for="watch-desc">Υλικό ή Κωδικός *</label>
+            <input id="watch-desc" class="form-input" list="watch-catalog-list" placeholder="π.χ. NYM 3x1,5 ή K028" required />
+            <datalist id="watch-catalog-list">
+              ${catItems.slice(0, 400).map((it) => `<option value="${S.escapeHtml(it.code ? '[' + it.code + '] ' + it.description : it.description)}"></option>`).join('')}
+            </datalist>
+          </div>
+          <div style="width:130px;">
+            <label class="form-label" for="watch-thr">Ελάχιστο Όριο *</label>
+            <input id="watch-thr" type="number" step="1" min="1" class="form-input" placeholder="π.χ. 100" required />
+          </div>
+          <div style="width:95px;">
+            <label class="form-label" for="watch-unit">Μονάδα</label>
+            <input id="watch-unit" class="form-input" value="ΤΕΜ" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">💾 Ορισμός Ορίου</button>
+        </form>
+      </section>
+
+      <!-- Configure Thresholds per Existing Item -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">⚙️ Όρια Χαμηλού Αποθέματος ανά Υλικό (${filteredAll.length})</h3>
+            <p class="card-subtitle">Βάλτε ποσότητα &gt; 0 για να ενεργοποιηθεί η ειδοποίηση, ή 0 για απενεργοποίηση.</p>
+          </div>
+          <input id="lowstock-search" class="form-input" style="max-width:240px;" placeholder="🔍 Αναζήτηση υλικού..." value="${S.escapeHtml(lowStockSearch)}" />
+        </div>
+
+        ${filteredAll.length === 0 ? '<div class="empty-state">Δεν βρέθηκαν υλικά στην Αποθήκη.</div>' : `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Υλικό / Κωδικός</th>
+                  <th class="num">Υπόλοιπο</th>
+                  <th class="num" style="width:170px;">Ελάχιστο Όριο</th>
+                  <th>Κατάσταση</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filteredAll.map((r) => {
+                  const thr = Number(r.item.minThreshold) || 0;
+                  const statusBadge = thr <= 0
+                    ? '<span class="pill pill-slate">Χωρίς όριο</span>'
+                    : (r.balance <= thr
+                      ? '<span class="pill pill-rose">🚨 Χαμηλό!</span>'
+                      : '<span class="pill pill-green">✓ ΟΚ</span>');
+                  return `
+                    <tr>
+                      <td>
+                        <strong>${S.escapeHtml(r.item.description)}</strong>
+                        ${r.item.code ? `<span style="font-size:0.74rem; color:var(--ink-muted);"> [${S.escapeHtml(r.item.code)}]</span>` : ''}
+                      </td>
+                      <td class="num" style="white-space:nowrap;"><strong>${S.formatQty(r.balance)}</strong> ${S.escapeHtml(r.item.unit || '')}</td>
+                      <td class="num" style="white-space:nowrap;">
+                        <input type="number" step="1" min="0" class="form-input" data-thr-input="${r.item.id}" value="${thr}" style="width:86px; display:inline-block; padding:4px 7px; text-align:right;" />
+                        <button type="button" class="btn btn-outline btn-xs" data-thr-save="${r.item.id}">ΟΚ</button>
+                      </td>
+                      <td>${statusBadge}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+    `;
+
+    const sInp = container.querySelector('#lowstock-search');
+    if (sInp) {
+      sInp.addEventListener('input', () => {
+        lowStockSearch = sInp.value;
+        renderLowStockTab(container);
+        const nextInp = container.querySelector('#lowstock-search');
+        if (nextInp) { nextInp.focus(); nextInp.selectionStart = nextInp.selectionEnd = nextInp.value.length; }
+      });
+    }
+
+    container.querySelectorAll('[data-low-receive]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const it = S.get().items.find((x) => x.id === btn.getAttribute('data-low-receive'));
+        if (it) openAddMovementModal(it);
+      });
+    });
+
+    container.querySelectorAll('[data-thr-save]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-thr-save');
+        const inp = container.querySelector(`[data-thr-input="${id}"]`);
+        const it = S.get().items.find((x) => x.id === id);
+        if (!it || !inp) return;
+        it.minThreshold = Math.max(0, Number(inp.value) || 0);
+        it.updatedAt = new Date().toISOString();
+        S.persist();
+        render();
+        toast(it.minThreshold > 0
+          ? `Όριο για «${it.description}»: ${it.minThreshold} ${it.unit || ''}`
+          : `Απενεργοποιήθηκε το όριο για «${it.description}»`);
+      });
+    });
+
+    const addForm = container.querySelector('#form-add-watch-item');
+    if (addForm) {
+      addForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rawDesc = container.querySelector('#watch-desc').value.trim();
+        const thr = Math.max(1, Number(container.querySelector('#watch-thr').value) || 0);
+        const unit = container.querySelector('#watch-unit').value.trim() || 'ΤΕΜ';
+        if (!rawDesc) return;
+        const codeMatch = rawDesc.match(/^\[([^\]]+)\]\s*(.*)$/);
+        const code = codeMatch ? codeMatch[1].trim() : '';
+        const desc = codeMatch ? (codeMatch[2].trim() || rawDesc) : rawDesc;
+        const catHit = catItems.find((c) =>
+          (code && String(c.code || '').toUpperCase() === code.toUpperCase()) ||
+          String(c.description || '').toLowerCase() === desc.toLowerCase()
+        );
+        const item = S.findOrCreateItem({
+          code: (catHit && catHit.code) || code,
+          description: (catHit && catHit.description) || desc,
+          category: (catHit && catHit.category) || '',
+          unit: (catHit && catHit.unit) || unit,
+          unitNetPrice: (catHit && catHit.netPrice) || 0,
+          minThreshold: thr
+        });
+        item.minThreshold = thr;
+        item.updatedAt = new Date().toISOString();
+        S.persist();
+        render();
+        toast(`Ορίστηκε ελάχιστο όριο ${thr} ${item.unit || ''} για «${item.description}»!`);
+      });
+    }
+  }
+
   /* ---------------- Main Render & Boot ---------------- */
   function render() {
     const st = S.get();
@@ -1325,8 +1530,17 @@ window.ApothikiApp = (function () {
       badge.textContent = String(pendCount);
     }
 
+    const lowBadge = document.getElementById('lowstock-badge');
+    if (lowBadge) {
+      const stockNow = S.computeStock();
+      const customLowCount = stockNow.rows.filter((r) => (Number(r.item.minThreshold) || 0) > 0 && r.balance <= (Number(r.item.minThreshold) || 0)).length;
+      lowBadge.hidden = customLowCount === 0;
+      lowBadge.textContent = String(customLowCount);
+    }
+
     const main = document.getElementById('main-content');
     if (st.activeTab === 'stock') renderStockTab(main);
+    else if (st.activeTab === 'lowstock') renderLowStockTab(main);
     else if (st.activeTab === 'receive') renderReceiveTab(main);
     else if (st.activeTab === 'ledger') renderLedgerTab(main);
     else if (st.activeTab === 'sync') renderSyncTab(main);

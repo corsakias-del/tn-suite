@@ -70,12 +70,12 @@ window.RenderOrder = (function () {
       return { it, lines, noteLines, rowH };
     });
 
-    const headerH = 152;
-    const tableHeadH = 48;
+    const headerH = 104;
+    const tableHeadH = 46;
     const rowsTotalH = measuredRows.reduce((a, r) => a + r.rowH, 0) || 70;
-    const aneuBoxH = showAneu ? 84 : 0;
-    const footerH = 74;
-    const totalH = headerH + tableHeadH + rowsTotalH + aneuBoxH + footerH + 36;
+    const aneuBoxH = showAneu ? 78 : 0;
+    const footerH = 68;
+    const totalH = headerH + tableHeadH + rowsTotalH + aneuBoxH + footerH + 30;
 
     const scale = 2; // Crisp 2x resolution for Viber compression
     const canvas = document.createElement('canvas');
@@ -84,74 +84,66 @@ window.RenderOrder = (function () {
     const ctx = canvas.getContext('2d');
     ctx.scale(scale, scale);
 
-    // White background
+    // Pure Black & White clean layout (NO colors, NO project title/employer/location)
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, totalH);
 
-    // Dark Slate Header Banner
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, width, headerH);
+    // Clean B&W Header (ONLY title + date + optional supplier/delivery note)
+    ctx.fillStyle = '#000000';
+    ctx.font = '800 30px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    ctx.fillText('ΠΑΡΑΓΓΕΛΙΑ ΥΛΙΚΩΝ', padX, 46);
 
-    // Amber accent stripe
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(0, headerH - 6, width, 6);
+    const metaParts = [`Ημερομηνία: ${S.formatDateGR(S.todayISO())}`];
+    if (order.supplierName) metaParts.push(`Προς: ${order.supplierName}`);
+    if (order.deliveryNote) metaParts.push(order.deliveryNote);
+    ctx.fillStyle = '#222222';
+    ctx.font = '600 19px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    ctx.fillText(metaParts.join('  •  ').slice(0, 82), padX, 80);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 32px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    ctx.fillText('ΠΑΡΑΓΓΕΛΙΑ ΥΛΙΚΩΝ', padX, 54);
+    // Clean black divider line under header
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, headerH - 6);
+    ctx.lineTo(padX + contentW, headerH - 6);
+    ctx.stroke();
 
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 20px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    const meta1 = `Έργο: ${project.name}${project.location ? ' (' + project.location + ')' : ''}`;
-    ctx.fillText(meta1.slice(0, 68), padX, 92);
-
-    const meta2Parts = [`Ημερομηνία: ${S.formatDateGR(S.todayISO())}`];
-    if (order.supplierName) meta2Parts.push(`Προς: ${order.supplierName}`);
-    if (order.deliveryNote) meta2Parts.push(order.deliveryNote);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '500 18px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    ctx.fillText(meta2Parts.join('  •  ').slice(0, 78), padX, 124);
-
-    // Table Header
-    let y = headerH + 18;
-    ctx.fillStyle = '#f1f5f9';
+    // Table Header (pure grayscale B&W)
+    let y = headerH + 12;
+    ctx.fillStyle = '#f2f2f2';
     ctx.fillRect(padX, y, contentW, tableHeadH);
-    ctx.strokeStyle = '#cbd5e1';
+    ctx.strokeStyle = '#000000';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(padX, y, contentW, tableHeadH);
 
-    ctx.fillStyle = '#334155';
+    ctx.fillStyle = '#000000';
     ctx.font = '700 18px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    ctx.fillText('#', padX + 14, y + 30);
-    ctx.fillText('ΠΕΡΙΓΡΑΦΗ ΥΛΙΚΟΥ', padX + colNumW + 8, y + 30);
+    ctx.fillText('#', padX + 14, y + 29);
+    ctx.fillText('ΠΕΡΙΓΡΑΦΗ ΥΛΙΚΟΥ', padX + colNumW + 8, y + 29);
     ctx.textAlign = 'right';
-    ctx.fillText('ΠΟΣΟΤΗΤΑ', padX + contentW - 16, y + 30);
+    ctx.fillText('ΠΟΣΟΤΗΤΑ', padX + contentW - 16, y + 29);
     ctx.textAlign = 'left';
     y += tableHeadH;
 
-    // Rows
+    // Rows (pure B&W)
     if (measuredRows.length === 0) {
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = '#333333';
       ctx.font = '500 20px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
       ctx.fillText('Δεν υπάρχουν είδη στην παραγγελία.', padX + 16, y + 42);
       y += 70;
     } else {
       measuredRows.forEach((row, idx) => {
-        if (idx % 2 === 1) {
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(padX, y, contentW, row.rowH);
-        }
-        ctx.strokeStyle = '#e2e8f0';
+        ctx.strokeStyle = '#999999';
         ctx.lineWidth = 1;
         ctx.strokeRect(padX, y, contentW, row.rowH);
 
         // Index
-        ctx.fillStyle = '#64748b';
+        ctx.fillStyle = '#000000';
         ctx.font = '700 20px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
         ctx.fillText(String(idx + 1), padX + 14, y + 34);
 
         // Description lines
-        ctx.fillStyle = '#0f172a';
+        ctx.fillStyle = '#000000';
         ctx.font = '600 22px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
         let ty = y + 32;
         row.lines.forEach((line) => {
@@ -160,7 +152,7 @@ window.RenderOrder = (function () {
         });
 
         if (row.noteLines.length) {
-          ctx.fillStyle = '#475569';
+          ctx.fillStyle = '#333333';
           ctx.font = 'italic 17px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
           row.noteLines.forEach((nl) => {
             ctx.fillText(nl, padX + colNumW + 8, ty);
@@ -169,7 +161,7 @@ window.RenderOrder = (function () {
         }
 
         // Quantity
-        ctx.fillStyle = '#0f172a';
+        ctx.fillStyle = '#000000';
         ctx.font = '800 24px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
         ctx.textAlign = 'right';
         const qtyText = `${row.it.qty} ${row.it.unit || ''}`.trim();
@@ -180,35 +172,35 @@ window.RenderOrder = (function () {
       });
     }
 
-    // "Άνευ..." Box — ONLY drawn when ticked!
+    // "Άνευ..." Box — Pure B&W, ONLY drawn when ticked!
     if (showAneu) {
-      y += 18;
-      ctx.fillStyle = '#fffbeb';
-      ctx.fillRect(padX, y, contentW, 58);
-      ctx.strokeStyle = '#f59e0b';
+      y += 16;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(padX, y, contentW, 54);
+      ctx.strokeStyle = '#000000';
       ctx.lineWidth = 2;
-      ctx.strokeRect(padX, y, contentW, 58);
+      ctx.strokeRect(padX, y, contentW, 54);
 
-      ctx.fillStyle = '#92400e';
+      ctx.fillStyle = '#000000';
       ctx.font = '800 22px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-      ctx.fillText('✓  ' + order.aneuText.trim(), padX + 18, y + 37);
-      y += 66;
+      ctx.fillText('✓  ' + order.aneuText.trim(), padX + 18, y + 35);
+      y += 62;
     }
 
-    // Footer
-    y += 28;
-    ctx.strokeStyle = '#cbd5e1';
+    // Footer (pure B&W, no project title)
+    y += 24;
+    ctx.strokeStyle = '#000000';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padX, y);
     ctx.lineTo(padX + contentW, y);
     ctx.stroke();
 
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#222222';
     ctx.font = '600 16px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    ctx.fillText(`Σύνολο ειδών: ${items.length}`, padX, y + 30);
+    ctx.fillText(`Σύνολο ειδών: ${items.length}`, padX, y + 28);
     ctx.textAlign = 'right';
-    ctx.fillText(`Ημερολόγιο Έργου • ${S.formatDateGR(S.todayISO())}`, padX + contentW, y + 30);
+    ctx.fillText(`Ημερομηνία: ${S.formatDateGR(S.todayISO())}`, padX + contentW, y + 28);
     ctx.textAlign = 'left';
 
     return canvas;
@@ -222,8 +214,7 @@ window.RenderOrder = (function () {
     }
 
     const canvas = buildOrderCanvas(project);
-    const safeName = (project.name || 'ergo').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 24);
-    const fileName = `Paraggelia_${safeName}_${S.todayISO()}.png`;
+    const fileName = `Paraggelia_Ylikon_${S.todayISO()}.png`;
 
     canvas.toBlob(async (blob) => {
       if (!blob) return;
@@ -233,7 +224,7 @@ window.RenderOrder = (function () {
           const file = new File([blob], fileName, { type: 'image/png' });
           if (navigator.canShare({ files: [file] })) {
             await navigator.share({
-              title: `Παραγγελία Υλικών — ${project.name}`,
+              title: `Παραγγελία Υλικών — ${S.formatDateGR(S.todayISO())}`,
               text: `Παραγγελία υλικών (${order.items.length} είδη)`,
               files: [file]
             });

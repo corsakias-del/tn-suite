@@ -27,6 +27,11 @@ window.TNSync = (function () {
     apothiki: 'tn_apothiki_state_v1',
     mytimologioState: 'tn_timologio_v20_state',
     mytimologioSettings: 'tn_timologio_v20_settings',
+    prosforesHistory: 'tn_prosfores_2026_history',
+    prosforesOverrides: 'tn_prosfores_2026_price_overrides',
+    prosforesExtra: 'tn_prosfores_2026_extra_sheet_items',
+    prosforesCustom: 'tn_prosfores_2026_custom',
+    prosforesSyncCfg: 'tn_prosfores_2026_sync_cfg',
     syncMeta: 'tn_suite_sync_meta_v1',
     outbox: 'tn_suite_outbox_v1'
   };
@@ -36,6 +41,7 @@ window.TNSync = (function () {
     imerologio: 'imerologio_ergou',
     apothiki: 'apothiki_edras',
     mytimologio: 'mytimologio_v20',
+    prosfores: 'prosfores_2026',
     outbox: 'suite_outbox'
   };
 
@@ -846,6 +852,13 @@ window.TNSync = (function () {
         apothiki: readJson(STORAGE_KEYS.apothiki, null),
         mytimologioState: readJson(STORAGE_KEYS.mytimologioState, null),
         mytimologioSettings: readJson(STORAGE_KEYS.mytimologioSettings, null),
+        prosfores: {
+          history: readJson(STORAGE_KEYS.prosforesHistory, null),
+          overrides: readJson(STORAGE_KEYS.prosforesOverrides, null),
+          extra: readJson(STORAGE_KEYS.prosforesExtra, null),
+          custom: readJson(STORAGE_KEYS.prosforesCustom, null),
+          syncCfg: readJson(STORAGE_KEYS.prosforesSyncCfg, null)
+        },
         outbox: readJson(STORAGE_KEYS.outbox, [])
       }
     };
@@ -872,6 +885,14 @@ window.TNSync = (function () {
     }
     if (apps.mytimologioState) { writeJson(STORAGE_KEYS.mytimologioState, apps.mytimologioState); markDirty('mytimologio'); }
     if (apps.mytimologioSettings) writeJson(STORAGE_KEYS.mytimologioSettings, apps.mytimologioSettings);
+    if (apps.prosfores && typeof apps.prosfores === 'object') {
+      if (apps.prosfores.history) writeJson(STORAGE_KEYS.prosforesHistory, apps.prosfores.history);
+      if (apps.prosfores.overrides) writeJson(STORAGE_KEYS.prosforesOverrides, apps.prosfores.overrides);
+      if (apps.prosfores.extra) writeJson(STORAGE_KEYS.prosforesExtra, apps.prosfores.extra);
+      if (apps.prosfores.custom) writeJson(STORAGE_KEYS.prosforesCustom, apps.prosfores.custom);
+      if (apps.prosfores.syncCfg) writeJson(STORAGE_KEYS.prosforesSyncCfg, apps.prosfores.syncCfg);
+      markDirty('prosfores');
+    }
     if (Array.isArray(apps.outbox)) { writeJson(STORAGE_KEYS.outbox, apps.outbox); markDirty('outbox'); }
     return true;
   }
@@ -987,7 +1008,9 @@ window.TNSync = (function () {
     if (!currentUser) return { ok: false, needsAuth: true, message: 'Απαιτείται σύνδεση Firebase (Email / Password).' };
 
     const docId = DOC_IDS[appKey];
-    const storageKey = STORAGE_KEYS[appKey] || (appKey === 'mytimologio' ? STORAGE_KEYS.mytimologioState : null);
+    const storageKey = STORAGE_KEYS[appKey] ||
+      (appKey === 'mytimologio' ? STORAGE_KEYS.mytimologioState : null) ||
+      (appKey === 'prosfores' ? STORAGE_KEYS.prosforesHistory : null);
     if (!docId || !storageKey) return { ok: false, message: 'Άγνωστη εφαρμογή: ' + appKey };
 
     try {
@@ -1041,6 +1064,41 @@ window.TNSync = (function () {
             _suiteSyncedAt: Date.now()
           }), { merge: true });
         }
+      } else if (appKey === 'prosfores') {
+        const localHistory = readJson(STORAGE_KEYS.prosforesHistory, []);
+        const localOverrides = readJson(STORAGE_KEYS.prosforesOverrides, {});
+        const localExtra = readJson(STORAGE_KEYS.prosforesExtra, []);
+        const localCustom = readJson(STORAGE_KEYS.prosforesCustom, []);
+        const localCfg = readJson(STORAGE_KEYS.prosforesSyncCfg, null);
+
+        const rHist = (remoteData && Array.isArray(remoteData.history)) ? remoteData.history : [];
+        const rOver = (remoteData && remoteData.overrides && typeof remoteData.overrides === 'object') ? remoteData.overrides : {};
+        const rExtra = (remoteData && Array.isArray(remoteData.extra)) ? remoteData.extra : [];
+        const rCustom = (remoteData && Array.isArray(remoteData.custom)) ? remoteData.custom : [];
+        const rCfg = (remoteData && remoteData.syncCfg && typeof remoteData.syncCfg === 'object') ? remoteData.syncCfg : null;
+
+        const mergedHistory = mergeArrayById(localHistory, rHist, []);
+        const mergedOverrides = Object.assign({}, rOver, localOverrides);
+        const mergedExtra = mergeArrayById(localExtra, rExtra, []);
+        const mergedCustom = mergeArrayById(localCustom, rCustom, []);
+        const mergedCfg = (localCfg && localCfg.url) ? localCfg : (rCfg && rCfg.url ? rCfg : (localCfg || rCfg || null));
+
+        writeJson(STORAGE_KEYS.prosforesHistory, mergedHistory);
+        writeJson(STORAGE_KEYS.prosforesOverrides, mergedOverrides);
+        writeJson(STORAGE_KEYS.prosforesExtra, mergedExtra);
+        writeJson(STORAGE_KEYS.prosforesCustom, mergedCustom);
+        if (mergedCfg) writeJson(STORAGE_KEYS.prosforesSyncCfg, mergedCfg);
+
+        const pulledRemote = Boolean(remoteData && (rHist.length > localHistory.length || (!localCfg?.url && rCfg?.url)));
+        merged = { history: mergedHistory, overrides: mergedOverrides, extra: mergedExtra, custom: mergedCustom, syncCfg: mergedCfg, pulledRemote };
+        await fbFns.setDoc(ref, cleanForFirestore({
+          history: mergedHistory,
+          overrides: mergedOverrides,
+          extra: mergedExtra,
+          custom: mergedCustom,
+          syncCfg: mergedCfg,
+          _suiteSyncedAt: Date.now()
+        }), { merge: true });
       } else if (appKey === 'outbox') {
         const mergedList = mergeArrayById(localData || [], (remoteData && remoteData.items) || [], []);
         writeJson(storageKey, mergedList);
@@ -1094,7 +1152,7 @@ window.TNSync = (function () {
   async function syncAllCloud() {
     const results = {};
     results.visionBoard = await pullVisionBoardFromCloud();
-    for (const key of ['imerologio', 'apothiki', 'mytimologio', 'outbox']) {
+    for (const key of ['imerologio', 'apothiki', 'mytimologio', 'prosfores', 'outbox']) {
       results[key] = await syncAppDoc(key);
       if (results[key].needsAuth || results[key].offline) break;
     }

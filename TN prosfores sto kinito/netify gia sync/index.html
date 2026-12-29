@@ -558,12 +558,15 @@
         </button>
       </div>
 
-      <!-- Suite, Sync & History Buttons -->
+      <!-- Suite, Cloud Sync, Sheets Sync & History Buttons -->
       <div class="order-2 sm:order-3 flex items-center gap-1.5 flex-shrink-0">
         <a href="../../index.html" class="no-print bg-white/10 hover:bg-white/15 active:scale-95 text-white text-xs font-semibold px-2 py-1 rounded-lg flex items-center gap-1 transition border border-white/15" style="text-decoration:none;" title="Επιστροφή στον Κόμβο TN Suite">
           <span>🏠</span>
           <span class="hidden sm:inline">Suite</span>
         </a>
+        <button id="tn-prosfores-cloud-btn" type="button" class="no-print bg-white/10 hover:bg-white/15 active:scale-95 text-white text-xs font-semibold px-2 py-1 rounded-lg flex items-center gap-1 transition border border-white/15" title="Firebase Cloud Sync (cashflowv2026)">
+          ☁️ <span class="hidden sm:inline">Sync</span>
+        </button>
         <button id="sync-header-btn" type="button" onclick="openSyncModal()" class="bg-white/10 hover:bg-white/15 active:scale-95 text-white text-xs font-semibold px-2 py-1 rounded-lg flex items-center gap-1.5 transition border border-white/15" title="Συγχρονισμός Google Sheets & Offline">
           <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-gray-400 flex-shrink-0"></span>
           <svg id="sync-header-icon" class="w-3.5 h-3.5 text-gray-200 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1107,8 +1110,8 @@
     // =========================================================================
     // 0. APP VERSION & RELEASE DATE
     // =========================================================================
-    const APP_VERSION = "v2.1";
-    const APP_RELEASE_DATE = "27/12/2026";
+    const APP_VERSION = "v2.2";
+    const APP_RELEASE_DATE = "29/12/2026";
 
     // =========================================================================
     // 1. PRICELIST DATA (9 Categories, 96 Items synced with v13 Excel)
@@ -3224,6 +3227,25 @@
         navigator.serviceWorker.register("./sw.js").catch(() => {});
       }
     });
+  </script>
+  <!-- TN Suite Shared Firebase Cloud Sync (syncs Prosfores history, price overrides & Sheets config across PC <-> Mobile) -->
+  <script src="../../shared/tn-sync.js"></script>
+  <script>
+    (function () {
+      var btn = document.getElementById("tn-prosfores-cloud-btn");
+      if (btn && window.TNSync && typeof window.TNSync.mountCloudButton === "function") {
+        window.TNSync.mountCloudButton(btn, {
+          appKey: "prosfores",
+          onSynced: function (res, silent) {
+            if (res && res.merged && res.merged.pulledRemote) {
+              location.reload();
+            } else if (!silent) {
+              if (typeof showToast === "function") showToast("☁️ Cloud Sync Προσφορών ολοκληρώθηκε!");
+            }
+          }
+        });
+      }
+    })();
   </script>
 </body>
 </html>

@@ -23,7 +23,7 @@
             </svg>
           </div>
           <div class="brand-text">
-            <h1 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">Αποθήκη Έδρας <span style="font-size:0.68rem;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,0.14);color:#e2e8f0;" title="Έκδοση εφαρμογής">v1.3 • 28/12/2026</span></h1>
+            <h1 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">Αποθήκη Έδρας <span style="font-size:0.68rem;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,0.14);color:#e2e8f0;" title="Έκδοση εφαρμογής">v1.4 • 29/12/2026</span></h1>
             <span class="brand-sub">TN Web Suite • Ενδεικτική Παρακολούθηση Υλικών</span>
           </div>
         </div>
@@ -46,6 +46,10 @@
       <nav class="tab-nav" role="tablist">
         <button type="button" class="tab-btn is-active" data-tab="stock" role="tab" aria-selected="true">
           📦 <span>Υπόλοιπα Αποθήκης</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="lowstock" role="tab" aria-selected="false">
+          ⚠️ <span>Χαμηλό Απόθεμα</span>
+          <span id="lowstock-badge" class="pill pill-rose" style="padding:1px 6px; font-size:0.7rem;" hidden>0</span>
         </button>
         <button type="button" class="tab-btn" data-tab="receive" role="tab" aria-selected="false">
           📷 <span>Παραλαβή (Φωτό / QR)</span>
