@@ -249,32 +249,112 @@ window.ApothikiScanner = (function () {
     );
   }
 
+  const GEMINI_FALLBACK_MODELS = [
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-3-flash-preview',
+    'gemini-flash-latest',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite'
+  ];
+  let lastWorkingGeminiModel = null;
+
+  async function discoverGeminiFlashModels(apiKey) {
+    try {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (!resp.ok) return [];
+      const data = await resp.json();
+      const models = Array.isArray(data && data.models) ? data.models : [];
+      return models
+        .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter((name) => name.includes('gemini') && name.includes('flash') && !name.includes('tts') && !name.includes('audio') && !name.includes('live') && !name.includes('image'))
+        .sort((a, b) => {
+          // Prefer non-lite newer versions first, then lite fallback
+          const score = (n) => {
+            const verM = n.match(/gemini-(\d+)(?:\.(\d+))?/);
+            const maj = verM ? Number(verM[1]) : 0;
+            const min = verM && verM[2] ? Number(verM[2]) : 0;
+            const isLite = n.includes('lite') ? -0.3 : 0;
+            const isExp = n.includes('exp') ? -0.4 : 0;
+            return maj * 10 + min + isLite + isExp;
+          };
+          return score(b) - score(a);
+        });
+    } catch (_) {
+      return [];
+    }
+  }
+
   async function callGeminiInlineData(mimeType, base64Data, apiKey, mode) {
     if (!apiKey) throw new Error('Δεν έχει καταχωρηθεί Gemini API Key');
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       throw new Error('Είστε Offline — το αρχείο μπήκε στην ουρά για ανάλυση μόλις βρείτε δίκτυο');
     }
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: buildVisionPrompt(mode) },
-            { inline_data: { mime_type: mimeType, data: base64Data } }
-          ]
-        }],
-        generationConfig: { temperature: 0.1 }
-      })
+
+    const st = S.get();
+    const savedModel = (st && st.settings && st.settings.geminiModel) || '';
+    const preferred = lastWorkingGeminiModel || savedModel;
+    const candidates = preferred
+      ? [preferred, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferred)]
+      : [...GEMINI_FALLBACK_MODELS];
+    const body = JSON.stringify({
+      contents: [{
+        parts: [
+          { text: buildVisionPrompt(mode) },
+          { inline_data: { mime_type: mimeType, data: base64Data } }
+        ]
+      }],
+      generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
     });
 
-    if (!resp.ok) {
+    let discovered = false;
+    let lastError = 'Αδυναμία επικοινωνίας με το Gemini API';
+    let json = null;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const model = candidates[i];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body
+      });
+
+      if (resp.ok) {
+        lastWorkingGeminiModel = model;
+        if (st && st.settings && st.settings.geminiModel !== model) {
+          st.settings.geminiModel = model;
+          S.persist();
+        }
+        json = await resp.json();
+        break;
+      }
+
       const txt = await resp.text().catch(() => '');
-      throw new Error(`Σφάλμα Gemini API (${resp.status}): ${txt.slice(0, 120)}`);
+      lastError = `Σφάλμα Gemini API (${resp.status}): ${txt.slice(0, 120)}`;
+      const lower = txt.toLowerCase();
+      if (resp.status === 403 || (resp.status === 400 && (lower.includes('api_key_invalid') || lower.includes('api key not valid')))) {
+        throw new Error('Μη έγκυρο Gemini API Key — ελέγξτε το κλειδί στο Google AI Studio.');
+      }
+      if (resp.status === 404 || resp.status === 429 || resp.status === 503) {
+        if (lastWorkingGeminiModel === model) lastWorkingGeminiModel = null;
+        if (!discovered && i === candidates.length - 1) {
+          discovered = true;
+          const extra = (await discoverGeminiFlashModels(apiKey)).filter((m) => !candidates.includes(m));
+          if (extra.length > 0) candidates.push(...extra);
+        }
+        continue;
+      }
+      throw new Error(lastError);
     }
 
-    const json = await resp.json();
+    if (!json) {
+      throw new Error(lastError);
+    }
+
     const rawText = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts || [])
       .map((p) => p.text || '')
       .join('\n')
@@ -287,7 +367,7 @@ window.ApothikiScanner = (function () {
     return enrichDetectedItems(parsed);
   }
 
-  // Analyze photo (label or full invoice page) using Gemini 2.5 Flash Vision API
+  // Analyze photo (label or full invoice page) using Gemini Flash Vision API
   async function analyzePhotoWithGemini(jpegDataUrl, apiKey, mode) {
     const base64 = jpegDataUrl.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
     return callGeminiInlineData('image/jpeg', base64, apiKey, mode || 'photo');
@@ -1000,6 +1080,7 @@ window.ApothikiScanner = (function () {
     capturePhotoFromVideo,
     parseOcrTextToMaterial,
     analyzePhotoWithOcr,
+    discoverGeminiFlashModels,
     analyzePhotoWithGemini,
     analyzeInvoicePdf
   };

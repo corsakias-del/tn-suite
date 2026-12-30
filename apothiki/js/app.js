@@ -1314,15 +1314,15 @@ window.ApothikiApp = (function () {
 
           <details style="font-size:0.8rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
             <summary style="cursor:pointer; font-weight:700; color:var(--ink-secondary);">
-              🔑 Προαιρετικό Gemini API Key (για ακόμα ακριβέστερη AI όραση) ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-green" style="margin-left:6px;">PDF &amp; OCR Ενσωματωμένο ✓</span>'}
+              🔑 Προαιρετικό Gemini Flash API Key (AI Όραση) ${apiKey ? `<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό${st.settings && st.settings.geminiModel ? ' (' + S.escapeHtml(st.settings.geminiModel) + ')' : ' (Auto Flash)'}</span>` : '<span class="pill pill-green" style="margin-left:6px;">PDF &amp; OCR Ενσωματωμένο ✓</span>'}
             </summary>
             <div style="margin-top:8px;">
               <p style="margin:0 0 6px; font-size:0.75rem; color:var(--ink-muted);">
-                Τα ψηφιακά <strong>PDF τιμολόγια</strong> διαβάζονται <strong>100% Offline χωρίς κλειδί</strong>, και οι φωτογραφίες υλικών χρησιμοποιούν αυτόματα το <strong>δωρεάν OCR (Ελληνικά + Αγγλικά)</strong>. Αν βάλετε προαιρετικά Gemini API Key, ενεργοποιείται επιπλέον AI αναγνώριση αντικειμένων &amp; τιμολογίων.
+                Επιλέγει <strong>αυτόματα το νεότερο διαθέσιμο Gemini Flash</strong> (π.χ. <code>gemini-3.8-flash</code> / <code>gemini-3-flash</code> / <code>flash-latest</code>) με αυτόματη εναλλαγή αν αλλάξει έκδοση. Το κλειδί μένει μόνο τοπικά στη συσκευή σας.
               </p>
               <div style="display:flex; gap:6px;">
                 <input id="gemini-key-input" type="password" class="form-input" value="${S.escapeHtml(apiKey)}" placeholder="AIza..." />
-                <button type="button" id="gemini-key-save" class="btn btn-primary btn-xs">Αποθήκευση</button>
+                <button type="button" id="gemini-key-save" class="btn btn-primary btn-xs">Αποθήκευση &amp; Έλεγχος</button>
               </div>
             </div>
           </details>
@@ -1467,14 +1467,27 @@ window.ApothikiApp = (function () {
     main.querySelector('#rcp-dest').addEventListener('change', (e) => { receiveDestination = e.target.value; });
     main.querySelector('#rcp-prj-name').addEventListener('input', (e) => { receiveProjectName = e.target.value; });
 
-    // Save Gemini API key
-    main.querySelector('#gemini-key-save').addEventListener('click', () => {
+    // Save & auto-detect newest active Gemini Flash model for this API key
+    main.querySelector('#gemini-key-save').addEventListener('click', async () => {
+      const btn = main.querySelector('#gemini-key-save');
       const val = main.querySelector('#gemini-key-input').value.trim();
       if (!st.settings) st.settings = {};
       st.settings.geminiApiKey = val;
+      st.settings.geminiModel = '';
+      if (val && navigator.onLine !== false && Scanner.discoverGeminiFlashModels) {
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Έλεγχος…'; }
+        const models = await Scanner.discoverGeminiFlashModels(val);
+        if (models && models.length > 0) {
+          st.settings.geminiModel = models[0];
+          S.persist();
+          render();
+          toast(`✓ Gemini API Key ΟΚ! Ενεργό μοντέλο: ${models[0]}`);
+          return;
+        }
+      }
       S.persist();
       render();
-      toast(val ? 'Το Gemini API Key αποθηκεύτηκε τοπικά!' : 'Το Gemini API Key αφαιρέθηκε');
+      toast(val ? 'Το Gemini API Key αποθηκεύτηκε τοπικά (Auto Flash)!' : 'Το Gemini API Key αφαιρέθηκε');
     });
 
     // Live QR/Barcode Camera Scanner
