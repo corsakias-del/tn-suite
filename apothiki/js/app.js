@@ -395,6 +395,14 @@ window.ApothikiApp = (function () {
               </div>
             </div>
           </div>
+          <div style="margin-top:8px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:0.8rem;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700;">
+              <input type="radio" name="ph-qty-mode" value="add" checked /> ➕ Προσθήκη (+)
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700;">
+              <input type="radio" name="ph-qty-mode" value="set_balance" /> ⚖️ Νέο Σύνολο (=)
+            </label>
+          </div>
           <div style="margin-top:7px; font-size:0.76rem; color:#92400e;">
             ⏳ <strong>Δεν μπαίνει αμέσως στο υπόλοιπο Αποθήκης</strong> — αποθηκεύεται στη λίστα <strong>«Προς Παραλαβή»</strong> για τελικό έλεγχο &amp; επιβεβαίωση σε επόμενο χρόνο.
           </div>
@@ -419,18 +427,26 @@ window.ApothikiApp = (function () {
       let selectedTargetId = '';
       let createAsNew = false;
 
+      function getPhQtyMode() {
+        const checked = dialog.querySelector('input[name="ph-qty-mode"]:checked');
+        return (checked && checked.value === 'set_balance') ? 'set_balance' : 'add';
+      }
+
       function refreshBasicCheck() {
         if (!basicCheckEl) return;
         const hasDesc = descEl.value.trim().length >= 2;
         const hasCode = codeEl.value.trim().length >= 1;
         const hasCat = Boolean((catEl.value === '__new__' ? catCustomEl.value.trim() : catEl.value.trim()));
-        const hasQty = Number(qtyEl.value) > 0;
+        const qVal = Number(qtyEl.value) || 0;
+        const hasQty = qVal > 0;
+        const mode = getPhQtyMode();
+        const modePrefix = mode === 'set_balance' ? '=' : '+';
         basicCheckEl.innerHTML = `
           <strong style="color:var(--ink-secondary);">Βασικά στοιχεία:</strong>
           <span class="pill ${hasDesc ? 'pill-green' : 'pill-rose'}">${hasDesc ? '✅ Περιγραφή' : '⚠️ Περιγραφή'}</span>
           <span class="pill ${hasCode ? 'pill-green' : 'pill-slate'}">${hasCode ? '✅ Κωδικός' : '⚪ Χωρίς κωδικό'}</span>
           <span class="pill ${hasCat ? 'pill-green' : 'pill-slate'}">${hasCat ? '✅ Κατηγορία' : '⚪ Χωρίς κατηγορία'}</span>
-          <span class="pill ${hasQty ? 'pill-green' : 'pill-amber'}">${hasQty ? '✅ Ποσότητα: ' + S.formatQty(Number(qtyEl.value)) : '✏️ Δώστε ποσότητα'}</span>
+          <span class="pill ${hasQty ? 'pill-green' : 'pill-amber'}">${hasQty ? '✅ ' + (mode === 'set_balance' ? 'Νέο σύνολο: =' : 'Προσθήκη: +') + S.formatQty(qVal) : '✏️ Δώστε ποσότητα (' + modePrefix + ')'}</span>
         `;
       }
 
@@ -450,13 +466,20 @@ window.ApothikiApp = (function () {
           if (autoCat && Array.from(catEl.options).some((o) => o.value === autoCat)) catEl.value = autoCat;
         }
         refreshBasicCheck();
+        const qNum = Number(qtyEl.value) || 0;
+        const qMode = getPhQtyMode();
         const m = S.findSimilarWarehouseItems({ code: c, barcode: initBarcode, description: d, unit: u });
         if (m.status === 'exact' && m.exactMatch) {
           const r = m.exactMatch.row;
           if (!createAsNew) selectedTargetId = r.item.id;
+          const previewBal = qNum > 0
+            ? (qMode === 'set_balance'
+              ? `${S.formatQty(r.balance)} → <strong>=${S.formatQty(qNum)} ${S.escapeHtml(r.item.unit)}</strong> (Νέο σύνολο)`
+              : `${S.formatQty(r.balance)} → <strong>${S.formatQty(r.balance + qNum)} ${S.escapeHtml(r.item.unit)}</strong> (+${S.formatQty(qNum)})`)
+            : `<strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong>`;
           matchBox.innerHTML = `
             <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:10px; padding:8px 10px; font-size:0.78rem; color:#065f46;">
-              ✅ <strong>Υπάρχει ήδη στην Αποθήκη (${S.escapeHtml(m.exactMatch.reason)}):</strong> ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: <strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong>) — θα γίνει συμψηφισμός μόλις επιβεβαιώσετε την παραλαβή.
+              ✅ <strong>Υπάρχει ήδη στην Αποθήκη (${S.escapeHtml(m.exactMatch.reason)}):</strong> ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} • Υπόλ: ${previewBal}
             </div>`;
         } else if (m.status === 'similar_confirm' && m.similarMatches.length > 0) {
           const top = m.similarMatches[0];
@@ -474,7 +497,10 @@ window.ApothikiApp = (function () {
       descEl.addEventListener('input', refreshMatchUI);
       codeEl.addEventListener('input', refreshMatchUI);
       unitEl.addEventListener('input', refreshMatchUI);
-      qtyEl.addEventListener('input', refreshBasicCheck);
+      qtyEl.addEventListener('input', refreshMatchUI);
+      dialog.querySelectorAll('input[name="ph-qty-mode"]').forEach((rad) => {
+        rad.addEventListener('change', refreshMatchUI);
+      });
       refreshMatchUI();
       setTimeout(() => { if (qtyEl) qtyEl.focus(); }, 60);
 
@@ -485,6 +511,7 @@ window.ApothikiApp = (function () {
         const code = codeEl.value.trim();
         const catVal = catEl.value === '__new__' ? catCustomEl.value.trim() : catEl.value.trim();
         const qty = Number(qtyEl.value);
+        const qtyMode = getPhQtyMode();
         const unit = unitEl.value.trim() || 'ΤΕΜ';
         const price = Number(priceEl.value) || 0;
         if (!desc || !(qty > 0)) return;
@@ -495,17 +522,18 @@ window.ApothikiApp = (function () {
           description: desc,
           category: catVal || (S.suggestCategoryFromText ? S.suggestCategoryFromText(desc, code) : ''),
           qty,
+          qtyMode,
           unit,
           unitNetPrice: price,
           source: 'photo_vision',
           photoThumb: thumb,
           targetItemId: (!createAsNew && selectedTargetId) ? selectedTargetId : '',
           forceNew: createAsNew,
-          note: `${methodBadge} • Προς έλεγχο & επιβεβαίωση`
+          note: `${methodBadge} • ${qtyMode === 'set_balance' ? 'Νέο σύνολο (=)' : 'Προσθήκη (+)'} • Προς έλεγχο`
         });
         closeModal();
         render();
-        toast(`📥 Μπήκε «Προς Έλεγχο» (${desc} × ${S.formatQty(qty)} ${unit}) — δεν προστέθηκε ακόμα στην Αποθήκη!`);
+        toast(`📥 Μπήκε «Προς Έλεγχο» (${desc} · ${qtyMode === 'set_balance' ? '=' : '+'}${S.formatQty(qty)} ${unit}) — δεν προστέθηκε ακόμα στην Αποθήκη!`);
       });
     });
   }
@@ -1365,12 +1393,18 @@ window.ApothikiApp = (function () {
               const trendBadge = S.formatPriceTrendBadge(ref.price, rec.unitNetPrice);
               const curCat = rec.category || (S.suggestCategoryFromText ? S.suggestCategoryFromText(rec.description, rec.code) : '');
               const catsForRow = curCat && !allCats.includes(curCat) ? [curCat, ...allCats] : allCats;
+              const isSetTotal = rec.qtyMode === 'set_balance';
+              const qAmt = Number(rec.qty) || 0;
               let reconHtml = '';
               if (matchInfo.status === 'exact' && matchInfo.exactMatch) {
                 const r = matchInfo.exactMatch.row;
-                reconHtml = `<div style="margin-top:6px; font-size:0.74rem; padding:4px 8px; border-radius:7px; background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46;">
-                  ✅ <strong>Αυτόματος συμψηφισμός</strong> → ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} → <strong>${S.formatQty(r.balance + (Number(rec.qty) || 0))} ${S.escapeHtml(r.item.unit)}</strong>)
-                </div>`;
+                reconHtml = isSetTotal
+                  ? `<div style="margin-top:6px; font-size:0.74rem; padding:4px 8px; border-radius:7px; background:#eff6ff; border:1px solid #93c5fd; color:#1e40af;">
+                      ⚖️ <strong>Νέο Σύνολο</strong> → ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} → <strong>=${S.formatQty(qAmt)} ${S.escapeHtml(r.item.unit)}</strong>)
+                    </div>`
+                  : `<div style="margin-top:6px; font-size:0.74rem; padding:4px 8px; border-radius:7px; background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46;">
+                      ✅ <strong>Προσθήκη (+${S.formatQty(qAmt)})</strong> → ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} → <strong>${S.formatQty(r.balance + qAmt)} ${S.escapeHtml(r.item.unit)}</strong>)
+                    </div>`;
               } else if (matchInfo.status === 'similar_confirm' && matchInfo.similarMatches.length > 0) {
                 const top = matchInfo.similarMatches[0];
                 const r = top.row;
@@ -1379,7 +1413,7 @@ window.ApothikiApp = (function () {
                 reconHtml = `<div style="margin-top:6px; font-size:0.74rem; padding:6px 8px; border-radius:7px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px;">
                   <span>⚠️ <strong>Παρόμοιο είδος:</strong> ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)} • <em>${S.escapeHtml((top.diffReasons || []).join(', '))}</em>)</span>
                   <span style="display:flex; gap:5px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-xs ${isMerged ? 'btn-emerald' : 'btn-outline'}" data-rcp-merge="${rec.id}" data-target-id="${S.escapeHtml(r.item.id)}">${isMerged ? '✓ Θα συγχωνευτεί' : '🔗 Συγχώνευση (+' + S.formatQty(rec.qty) + ')'}</button>
+                    <button type="button" class="btn btn-xs ${isMerged ? 'btn-emerald' : 'btn-outline'}" data-rcp-merge="${rec.id}" data-target-id="${S.escapeHtml(r.item.id)}">${isMerged ? '✓ Θα συγχωνευτεί' : (isSetTotal ? '🔗 Ορισμός (=' + S.formatQty(qAmt) + ')' : '🔗 Συγχώνευση (+' + S.formatQty(qAmt) + ')')}</button>
                     <button type="button" class="btn btn-xs ${isNew ? 'btn-primary' : 'btn-outline'}" data-rcp-forcenew="${rec.id}">${isNew ? '✓ Ως νέο είδος' : '🆕 Νέο είδος'}</button>
                   </span>
                 </div>`;
@@ -1393,6 +1427,9 @@ window.ApothikiApp = (function () {
                       <span class="pill ${rec.source === 'barcode_scan' ? 'pill-blue' : (rec.source === 'pdf_invoice' ? 'pill-amber' : 'pill-violet')}">
                         ${rec.source === 'barcode_scan' ? '📲 QR/Barcode' : (rec.source === 'pdf_invoice' ? '📄 Τιμολόγιο PDF' : (rec.source === 'invoice_photo' ? '🧾 Φωτό Τιμολογίου' : '📸 Φωτογραφία'))}
                       </span>
+                      <button type="button" class="pill ${isSetTotal ? 'pill-blue' : 'pill-green'}" data-rcp-qtymode="${rec.id}" style="cursor:pointer; border:none;" title="Κλικ για εναλλαγή μεταξύ Προσθήκης (+) και Νέου Συνόλου (=)">
+                        ${isSetTotal ? '⚖️ Νέο Σύνολο (=)' : '➕ Προσθήκη (+)'}
+                      </button>
                       ${rec.barcode ? `<span class="pill pill-slate">BC: ${S.escapeHtml(rec.barcode.slice(0, 22))}</span>` : ''}
                       ${trendBadge}
                       <span style="font-size:0.74rem; color:var(--ink-muted);">${S.formatDateGR(rec.createdAt)}</span>
@@ -1748,7 +1785,19 @@ window.ApothikiApp = (function () {
           ? (Number(inp.value) || 1)
           : (field === 'unitNetPrice' ? (Number(inp.value) || 0) : inp.value.trim());
         S.persist();
-        if (field === 'unitNetPrice' || field === 'code' || field === 'description' || field === 'unit') render();
+        if (field === 'unitNetPrice' || field === 'code' || field === 'description' || field === 'unit' || field === 'qty') render();
+      });
+    });
+
+    // Toggle Add (+) vs Set New Total (=) on any pending row
+    main.querySelectorAll('[data-rcp-qtymode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-rcp-qtymode');
+        const rec = (st.pendingReceipts || []).find((r) => r.id === id);
+        if (!rec) return;
+        rec.qtyMode = rec.qtyMode === 'set_balance' ? 'add' : 'set_balance';
+        S.persist();
+        render();
       });
     });
 

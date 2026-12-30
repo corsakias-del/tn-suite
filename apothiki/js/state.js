@@ -1102,7 +1102,7 @@ window.ApothikiState = (function () {
   };
 
   // Queue detected photo/QR/barcode items as "Προς Παραλαβή" before confirming into stock
-  function enqueuePendingReceipt({ code, barcode, description, category, qty, unit, unitNetPrice, source, photoThumb, note, targetItemId, forceNew }) {
+  function enqueuePendingReceipt({ code, barcode, description, category, qty, qtyMode, unit, unitNetPrice, source, photoThumb, note, targetItemId, forceNew }) {
     const cleanDesc = String(description || '').trim();
     const cleanCode = String(code || '').trim();
     const rec = {
@@ -1112,6 +1112,7 @@ window.ApothikiState = (function () {
       description: cleanDesc,
       category: String(category || '').trim() || suggestCategoryFromText(cleanDesc, cleanCode),
       qty: Number(qty) > 0 ? Number(qty) : 1,
+      qtyMode: qtyMode === 'set_balance' ? 'set_balance' : 'add', // 'add' (+) | 'set_balance' (=)
       unit: String(unit || 'ΤΕΜ').trim(),
       unitNetPrice: Number(unitNetPrice) || 0,
       source: source || 'photo_vision', // 'photo_vision' | 'barcode_scan' | 'pdf_invoice' | 'invoice_photo' | 'manual_draft'
@@ -1152,6 +1153,7 @@ window.ApothikiState = (function () {
     const date = (opts && opts.date) || todayISO();
     const targetItemId = (opts && opts.targetItemId) || rec.targetItemId || '';
     const forceNew = Boolean((opts && opts.forceNew) || rec.forceNew);
+    const qtyMode = ((opts && opts.qtyMode) || rec.qtyMode) === 'set_balance' ? 'set_balance' : 'add';
 
     let item = null;
     if (targetItemId && !forceNew) {
@@ -1217,6 +1219,22 @@ window.ApothikiState = (function () {
         sourceApp: rec.source || 'receipt',
         note: rec.note || 'Παραλαβή από Φωτό/QR'
       });
+    } else if (qtyMode === 'set_balance') {
+      const targetBal = Math.max(0, Number(rec.qty) || 0);
+      const stockNow = computeStock();
+      const curRow = stockNow.rows.find((r) => r.item.id === item.id);
+      const curBal = curRow ? curRow.balance : 0;
+      const diff = Math.round((targetBal - curBal) * 1000) / 1000;
+      if (Math.abs(diff) >= 0.0001) {
+        addMovement({
+          itemId: item.id,
+          type: 'manual_adjust',
+          qtyDelta: diff,
+          date,
+          sourceApp: rec.source || 'receipt',
+          note: `Νέο σύνολο = ${formatQty(targetBal)} ${item.unit}` + (rec.note ? ` (${rec.note})` : '')
+        });
+      }
     } else if (destination === 'return_from_project') {
       addMovement({
         itemId: item.id,
