@@ -1,6 +1,6 @@
 {
-  "name": "TN Web Suite — Νεκτάριος Τομπούδης",
-  "short_name": "TN Suite",
+  "name": "ΝΤ Web Suite — Νεκτάριος Τομπούδης",
+  "short_name": "ΝΤ Suite",
   "description": "Ενιαίος κόμβος εφαρμογών: Ημερολόγιο Έργου, Vision Board 2027, Αποθήκη Έδρας, myTimologio & Προσφορές",
   "start_url": "./index.html",
   "display": "standalone",

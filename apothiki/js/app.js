@@ -83,6 +83,7 @@ window.ApothikiApp = (function () {
       </div>
 
       <form id="ap-add-form">
+        <div id="ap-similar-box" style="margin-bottom:8px;"></div>
         <div class="form-row">
           <label class="form-label" for="ap-desc">Περιγραφή Υλικού ή Κωδικός *</label>
           <input id="ap-desc" class="form-input" autocomplete="off" required value="${S.escapeHtml(prefillItem ? prefillItem.description : '')}" placeholder="π.χ. NYM 3x1.5, K028, πρίζα σούκο..." />
@@ -160,13 +161,65 @@ window.ApothikiApp = (function () {
       const unitInp = dialog.querySelector('#ap-unit');
       const priceInp = dialog.querySelector('#ap-price');
       const suggBox = dialog.querySelector('#ap-sugg-box');
+      const simBox = dialog.querySelector('#ap-similar-box');
+      let pickedExistingItemId = prefillItem ? prefillItem.id : '';
+
+      function refreshSimilarBanner() {
+        if (!simBox || !S.findSimilarWarehouseItems) return;
+        const dVal = descInp.value.trim();
+        const cVal = codeInp.value.trim();
+        if (dVal.length < 2 && cVal.length < 2) { simBox.innerHTML = ''; return; }
+        // Auto-suggest category when user hasn't picked one manually
+        if (S.suggestCategoryFromText && (!catSel.value || catSel.value === 'Γενικά Υλικά')) {
+          const sCat = S.suggestCategoryFromText(dVal, cVal);
+          if (sCat && Array.from(catSel.options).some((o) => o.value === sCat)) {
+            catSel.value = sCat;
+          }
+        }
+        const m = S.findSimilarWarehouseItems({ code: cVal, description: dVal, unit: unitInp.value.trim() });
+        if (m.status === 'exact' && m.exactMatch) {
+          const r = m.exactMatch.row;
+          simBox.innerHTML = `
+            <div style="background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; border-radius:9px; padding:7px 10px; font-size:0.78rem; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span>✅ <strong>Αυτόματος συμψηφισμός</strong> με υπάρχον: <strong>${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)}</strong> (Υπόλ: <strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong>)</span>
+            </div>`;
+        } else if (m.status === 'similar_confirm' && m.similarMatches.length > 0) {
+          const top = m.similarMatches[0];
+          const r = top.row;
+          simBox.innerHTML = `
+            <div style="background:#fffbeb; border:1px solid #fcd34d; color:#92400e; border-radius:9px; padding:7px 10px; font-size:0.78rem; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span>🔍 <strong>Παρόμοιο είδος στην Αποθήκη:</strong> ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)} • ${S.escapeHtml((top.diffReasons || []).join(', '))})</span>
+              <button type="button" id="ap-use-similar" class="btn btn-amber btn-xs">🔗 Χρήση &amp; Συμπλήρωση</button>
+            </div>`;
+          const uBtn = simBox.querySelector('#ap-use-similar');
+          if (uBtn) {
+            uBtn.addEventListener('click', () => {
+              const real = S.ensureRealItemFromRow(r);
+              pickedExistingItemId = real ? real.id : '';
+              descInp.value = r.item.description;
+              codeInp.value = r.item.code || codeInp.value;
+              if (r.item.category && Array.from(catSel.options).some((o) => o.value === r.item.category)) catSel.value = r.item.category;
+              unitInp.value = r.item.unit || unitInp.value;
+              if (r.item.unitNetPrice > 0) priceInp.value = Number(r.item.unitNetPrice).toFixed(4);
+              suggBox.innerHTML = '';
+              refreshSimilarBanner();
+            });
+          }
+        } else {
+          simBox.innerHTML = '';
+        }
+      }
 
       catSel.addEventListener('change', () => {
         catCustomInp.style.display = catSel.value === '__new__' ? 'block' : 'none';
         if (catSel.value === '__new__') catCustomInp.focus();
       });
 
+      codeInp.addEventListener('input', () => { pickedExistingItemId = ''; refreshSimilarBanner(); });
+
       descInp.addEventListener('input', () => {
+        pickedExistingItemId = '';
+        refreshSimilarBanner();
         const q = descInp.value.trim();
         if (q.length < 2) { suggBox.innerHTML = ''; return; }
         const chosenFilter = (catSel.value && catSel.value !== '__new__') ? catSel.value : '';
@@ -212,13 +265,38 @@ window.ApothikiApp = (function () {
 
         if (!desc || isNaN(qty)) return;
 
-        const item = S.findOrCreateItem({
-          code,
-          description: desc,
-          category: cat || (pickedCat && pickedCat.category) || '',
-          unit,
-          unitNetPrice: price
-        });
+        let item = null;
+        if (pickedExistingItemId) {
+          item = S.get().items.find((x) => x.id === pickedExistingItemId) || null;
+        }
+        if (!item && S.findSimilarWarehouseItems) {
+          const simCheck = S.findSimilarWarehouseItems({ code, description: desc, unit });
+          if (simCheck.status === 'similar_confirm' && simCheck.similarMatches.length > 0) {
+            const top = simCheck.similarMatches[0];
+            const r = top.row;
+            const diffs = (top.diffReasons || []).join(', ');
+            const mergeYes = confirm(
+              `Βρέθηκε παρόμοιο είδος στην Αποθήκη:\n` +
+              `${r.item.code ? '[' + r.item.code + '] ' : ''}${r.item.description} (Υπόλοιπο: ${S.formatQty(r.balance)} ${r.item.unit})\n` +
+              `Διαφορά: ${diffs}\n\n` +
+              `Πατήστε OK για ΣΥΜΨΗΦΙΣΜΟ / συμπλήρωση ποσότητας στο υπάρχον είδος,\n` +
+              `ή Άκυρο για καταχώρηση ως ΝΕΟ ξεχωριστό είδος.`
+            );
+            if (mergeYes) {
+              item = S.ensureRealItemFromRow(r);
+              if (item && !item.code && code) item.code = code;
+            }
+          }
+        }
+        if (!item) {
+          item = S.findOrCreateItem({
+            code,
+            description: desc,
+            category: cat || (pickedCat && pickedCat.category) || (S.suggestCategoryFromText ? S.suggestCategoryFromText(desc, code) : ''),
+            unit,
+            unitNetPrice: price
+          });
+        }
 
         if (type === 'set_balance') {
           S.setDirectBalance(item.id, qty, note || `Ορισμός υπολοίπου σε ${S.formatQty(qty)}`);
@@ -242,6 +320,265 @@ window.ApothikiApp = (function () {
         closeModal();
         render();
         toast('Η κίνηση αποθηκεύτηκε!');
+      });
+    });
+  }
+
+  /* ---------------- Photo / Camera Quick Material Capture & Similar-Item Confirmation Modal ---------------- */
+  function openPhotoMaterialConfirmModal(detected) {
+    const allCats = getAllWarehouseCategories();
+    const initDesc = String((detected && detected.description) || '').trim();
+    const initCode = String((detected && detected.code) || '').trim();
+    const initBarcode = String((detected && detected.barcode) || '').trim();
+    const initUnit = String((detected && detected.unit) || 'ΤΕΜ').trim() || 'ΤΕΜ';
+    const initPrice = Number((detected && detected.unitNetPrice) || 0);
+    const suggestedCat = String((detected && detected.category) || '').trim() ||
+      (S.suggestCategoryFromText ? S.suggestCategoryFromText(initDesc, initCode) : '');
+    if (suggestedCat && !allCats.includes(suggestedCat)) allCats.unshift(suggestedCat);
+    const thumb = (detected && detected.photoThumb) || '';
+    const methodBadge = (detected && detected.methodLabel) || '📸 Φωτογραφία';
+
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h2>📸 Καταχώρηση Υλικού από Φωτογραφία</h2>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(methodBadge)} • Συμπληρώστε την ποσότητα &amp; επιβεβαιώστε</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+      </div>
+
+      <form id="ph-confirm-form">
+        <div style="display:flex; gap:12px; align-items:flex-start; margin-bottom:10px; flex-wrap:wrap;">
+          ${thumb ? `<img src="${thumb}" alt="Φωτό υλικού" style="width:92px; height:92px; object-fit:cover; border-radius:10px; border:1px solid var(--border-strong); flex-shrink:0;" />` : ''}
+          <div style="flex:1; min-width:210px;">
+            <div class="form-row" style="margin-bottom:8px;">
+              <label class="form-label" for="ph-desc">Περιγραφή Υλικού *</label>
+              <input id="ph-desc" class="form-input" required value="${S.escapeHtml(initDesc)}" placeholder="π.χ. Μικροαυτόματος Hager C16 / Καλώδιο NYA 1.5" />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-row" style="margin-bottom:0;">
+                <label class="form-label" for="ph-code">Κωδικός (αν υπάρχει)</label>
+                <input id="ph-code" class="form-input" value="${S.escapeHtml(initCode)}" placeholder="π.χ. MCN116" />
+              </div>
+              <div class="form-row" style="margin-bottom:0;">
+                <label class="form-label" for="ph-cat">Κατηγορία ${suggestedCat ? '<span style="color:#047857;font-weight:700;">(💡 Πρόταση)</span>' : ''}</label>
+                <select id="ph-cat" class="form-select">
+                  <option value="">— Επιλογή κατηγορίας —</option>
+                  ${allCats.map((c) => `<option value="${S.escapeHtml(c)}" ${suggestedCat === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
+                  <option value="__new__">➕ Νέα κατηγορία…</option>
+                </select>
+                <input id="ph-cat-custom" class="form-input" style="margin-top:5px; display:none;" placeholder="Όνομα νέας κατηγορίας..." />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="ph-match-box" style="margin-bottom:10px;"></div>
+
+        <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:10px;">
+          <div class="form-grid-2">
+            <div class="form-row" style="margin-bottom:0;">
+              <label class="form-label" for="ph-qty">Ποσότητα (χειροκίνητα) *</label>
+              <input id="ph-qty" type="number" step="0.01" min="0.01" required class="form-input" style="font-size:1.15rem; font-weight:800; text-align:center;" placeholder="π.χ. 10" />
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+              <div class="form-row" style="margin-bottom:0;">
+                <label class="form-label" for="ph-unit">Μονάδα</label>
+                <input id="ph-unit" class="form-input" value="${S.escapeHtml(initUnit)}" />
+              </div>
+              <div class="form-row" style="margin-bottom:0;">
+                <label class="form-label" for="ph-price">Τιμή Καθ. (€)</label>
+                <input id="ph-price" type="number" step="0.0001" min="0" class="form-input" value="${initPrice > 0 ? initPrice : ''}" placeholder="0.00" />
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:8px; display:flex; gap:12px; flex-wrap:wrap; font-size:0.8rem;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700;">
+              <input type="radio" name="ph-qty-mode" value="add" checked /> ➕ Προσθήκη στο υπόλοιπο (+ποσότητα)
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700;">
+              <input type="radio" name="ph-qty-mode" value="set_balance" /> ⚖️ Διόρθωση υπολοίπου (=ποσότητα)
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <button type="button" id="ph-to-queue" class="btn btn-outline btn-sm">📥 Στη λίστα Παραλαβής</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
+            <button type="submit" class="btn btn-emerald">✓ Καταχώρηση στην Αποθήκη</button>
+          </div>
+        </div>
+      </form>
+    `, (dialog) => {
+      const descEl = dialog.querySelector('#ph-desc');
+      const codeEl = dialog.querySelector('#ph-code');
+      const catEl = dialog.querySelector('#ph-cat');
+      const catCustomEl = dialog.querySelector('#ph-cat-custom');
+      const qtyEl = dialog.querySelector('#ph-qty');
+      const unitEl = dialog.querySelector('#ph-unit');
+      const priceEl = dialog.querySelector('#ph-price');
+      const matchBox = dialog.querySelector('#ph-match-box');
+
+      let selectedTargetId = '';
+      let createAsNew = false;
+
+      catEl.addEventListener('change', () => {
+        catCustomEl.style.display = catEl.value === '__new__' ? 'block' : 'none';
+        if (catEl.value === '__new__') catCustomEl.focus();
+      });
+
+      function refreshMatchUI() {
+        const d = descEl.value.trim();
+        const c = codeEl.value.trim();
+        const u = unitEl.value.trim();
+        if (!catEl.value && S.suggestCategoryFromText) {
+          const autoCat = S.suggestCategoryFromText(d, c);
+          if (autoCat && Array.from(catEl.options).some((o) => o.value === autoCat)) catEl.value = autoCat;
+        }
+        const m = S.findSimilarWarehouseItems({ code: c, barcode: initBarcode, description: d, unit: u });
+        if (m.status === 'exact' && m.exactMatch) {
+          const r = m.exactMatch.row;
+          if (!createAsNew) selectedTargetId = r.item.id;
+          matchBox.innerHTML = `
+            <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:10px; padding:9px 11px; font-size:0.8rem; color:#065f46;">
+              <div style="font-weight:800; margin-bottom:4px;">✅ Βρέθηκε ίδιο είδος στην Αποθήκη (${S.escapeHtml(m.exactMatch.reason)}):</div>
+              <div><strong>${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)}</strong> — Τρέχον υπόλοιπο: <strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong></div>
+              <div style="margin-top:6px; display:flex; gap:10px; flex-wrap:wrap;">
+                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; font-weight:700;">
+                  <input type="radio" name="ph-merge-choice" value="merge" ${!createAsNew ? 'checked' : ''} /> 🔗 Ενημέρωση αυτού του είδους
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+                  <input type="radio" name="ph-merge-choice" value="new" ${createAsNew ? 'checked' : ''} /> 🆕 Ως νέο ξεχωριστό είδος
+                </label>
+              </div>
+            </div>`;
+        } else if (m.status === 'similar_confirm' && m.similarMatches.length > 0) {
+          if (!selectedTargetId && !createAsNew) selectedTargetId = m.similarMatches[0].row.item.id;
+          matchBox.innerHTML = `
+            <div style="background:#fffbeb; border:1px solid #fcd34d; border-radius:10px; padding:9px 11px; font-size:0.8rem; color:#92400e;">
+              <div style="font-weight:800; margin-bottom:5px;">🔍 Βρέθηκε παρόμοιο είδος στην Αποθήκη — επιβεβαιώστε:</div>
+              ${m.similarMatches.map((cand) => {
+                const r = cand.row;
+                const isSel = !createAsNew && selectedTargetId === r.item.id;
+                return `
+                  <label style="display:flex; align-items:center; gap:7px; padding:4px 6px; border-radius:7px; background:${isSel ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.65)'}; margin-bottom:4px; cursor:pointer;">
+                    <input type="radio" name="ph-merge-choice" value="target:${S.escapeHtml(r.item.id)}" ${isSel ? 'checked' : ''} />
+                    <span style="flex:1;"><strong>${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)}</strong> • Υπόλ: <strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong> <span style="opacity:.85;">(${S.escapeHtml((cand.diffReasons || []).join(', '))})</span></span>
+                  </label>`;
+              }).join('')}
+              <label style="display:flex; align-items:center; gap:7px; padding:4px 6px; border-radius:7px; background:${createAsNew ? 'rgba(59,130,246,0.12)' : 'transparent'}; cursor:pointer; font-weight:700; color:#1e40af;">
+                <input type="radio" name="ph-merge-choice" value="new" ${createAsNew ? 'checked' : ''} /> 🆕 Καταχώρηση ως νέο ξεχωριστό είδος
+              </label>
+            </div>`;
+        } else {
+          selectedTargetId = '';
+          matchBox.innerHTML = `<div style="font-size:0.76rem; color:var(--ink-muted); padding:2px 2px;">🆕 Νέο είδος — δεν βρέθηκε παρόμοιο στην Αποθήκη.</div>`;
+        }
+        matchBox.querySelectorAll('input[name="ph-merge-choice"]').forEach((rad) => {
+          rad.addEventListener('change', () => {
+            if (rad.value === 'new') { createAsNew = true; selectedTargetId = ''; }
+            else if (rad.value === 'merge' && m.exactMatch) { createAsNew = false; selectedTargetId = m.exactMatch.row.item.id; }
+            else if (rad.value.startsWith('target:')) { createAsNew = false; selectedTargetId = rad.value.slice(7); }
+          });
+        });
+      }
+
+      descEl.addEventListener('input', refreshMatchUI);
+      codeEl.addEventListener('input', refreshMatchUI);
+      unitEl.addEventListener('input', refreshMatchUI);
+      refreshMatchUI();
+      setTimeout(() => { if (qtyEl) qtyEl.focus(); }, 60);
+
+      dialog.querySelector('#ph-to-queue').addEventListener('click', () => {
+        const catVal = catEl.value === '__new__' ? catCustomEl.value.trim() : catEl.value.trim();
+        S.enqueuePendingReceipt({
+          code: codeEl.value.trim(),
+          barcode: initBarcode,
+          description: descEl.value.trim() || codeEl.value.trim() || 'Υλικό από Φωτογραφία',
+          category: catVal,
+          qty: Number(qtyEl.value) > 0 ? Number(qtyEl.value) : 1,
+          unit: unitEl.value.trim() || 'ΤΕΜ',
+          unitNetPrice: Number(priceEl.value) || 0,
+          source: 'photo_vision',
+          photoThumb: thumb,
+          note: methodBadge
+        });
+        closeModal();
+        render();
+        toast('Προστέθηκε στη λίστα «Προς Παραλαβή»!');
+      });
+
+      dialog.querySelector('#ph-confirm-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const desc = descEl.value.trim();
+        const code = codeEl.value.trim();
+        const catVal = catEl.value === '__new__' ? catCustomEl.value.trim() : catEl.value.trim();
+        const qty = Number(qtyEl.value);
+        const unit = unitEl.value.trim() || 'ΤΕΜ';
+        const price = Number(priceEl.value) || 0;
+        const qtyMode = (dialog.querySelector('input[name="ph-qty-mode"]:checked') || {}).value || 'add';
+        if (!desc || !(qty > 0)) return;
+
+        let item = null;
+        if (!createAsNew && selectedTargetId) {
+          item = S.get().items.find((x) => x.id === selectedTargetId) || null;
+          if (!item) {
+            const cRow = S.computeStock().rows.find((r) => r.item.id === selectedTargetId);
+            if (cRow) item = S.ensureRealItemFromRow(cRow);
+          }
+          if (item) {
+            if (!item.code && code) item.code = code;
+            if (!item.barcode && initBarcode) item.barcode = initBarcode;
+            if (catVal && (!item.category || item.category === 'Γενικά Υλικά')) item.category = catVal;
+            if (price > 0) item.unitNetPrice = price;
+            item.updatedAt = new Date().toISOString();
+          }
+        }
+        if (!item && createAsNew) {
+          item = {
+            id: S.uid('itm'),
+            code,
+            barcode: initBarcode,
+            description: desc,
+            category: catVal || (S.suggestCategoryFromText ? S.suggestCategoryFromText(desc, code) : '') || 'Γενικά Υλικά',
+            unit,
+            unitNetPrice: price,
+            previousUnitNetPrice: 0,
+            priceTrend: price > 0 ? 'new' : '',
+            priceChangedAt: price > 0 ? S.todayISO() : '',
+            minThreshold: 0,
+            updatedAt: new Date().toISOString()
+          };
+          S.get().items.push(item);
+        }
+        if (!item) {
+          item = S.findOrCreateItem({
+            code,
+            barcode: initBarcode,
+            description: desc,
+            category: catVal || (S.suggestCategoryFromText ? S.suggestCategoryFromText(desc, code) : ''),
+            unit,
+            unitNetPrice: price
+          });
+        }
+
+        if (qtyMode === 'set_balance') {
+          S.setDirectBalance(item.id, qty, `Διόρθωση υπολοίπου από Φωτογραφία (${S.formatQty(qty)} ${unit})`);
+        } else {
+          S.addMovement({
+            itemId: item.id,
+            type: 'manual_in',
+            qtyDelta: Math.abs(qty),
+            date: S.todayISO(),
+            sourceApp: 'apothiki',
+            note: `Εισαγωγή από Φωτογραφία (${methodBadge})`
+          });
+          S.persist();
+        }
+        closeModal();
+        render();
+        toast(`✓ Καταχωρήθηκε: ${item.description} (${qtyMode === 'set_balance' ? '=' : '+'}${S.formatQty(qty)} ${item.unit})`);
       });
     });
   }
@@ -627,7 +964,7 @@ window.ApothikiApp = (function () {
       <div class="print-header">
         <div>
           <h1>Αποθήκη Έδρας — Ενδεικτικό Υπόλοιπο Υλικών</h1>
-          <div class="print-meta">Ημερομηνία εκτύπωσης: ${S.formatDateGR(S.todayISO())} • TN Web Suite</div>
+          <div class="print-meta">Ημερομηνία εκτύπωσης: ${S.formatDateGR(S.todayISO())} • ΝΤ Web Suite — Νεκτάριος Τομπούδης</div>
         </div>
         <div class="print-badge">ΕΝΔΕΙΚΤΙΚΗ ΕΙΚΟΝΑ</div>
       </div>
@@ -759,6 +1096,7 @@ window.ApothikiApp = (function () {
             <p class="card-subtitle">Όλα τα υλικά της Βάσης Τιμών με αρχική ποσότητα <strong>0</strong> — ενημερώνονται με <strong>+1/−1/✎</strong>, PDF τιμολόγιο ή νέα κίνηση</p>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="st-photo-add" class="btn btn-amber btn-xs" title="Εισαγωγή υλικού από κάμερα ή φωτογραφία">📸 Φωτό Υλικού</button>
             <button type="button" id="st-add-new" class="btn btn-primary btn-xs">+ Νέο Υλικό / Κίνηση</button>
             <button type="button" id="st-export-csv" class="btn btn-outline btn-xs">📊 Excel CSV</button>
           </div>
@@ -859,6 +1197,14 @@ window.ApothikiApp = (function () {
       </section>
     `;
 
+    main.querySelector('#st-photo-add').addEventListener('click', () => {
+      S.get().activeTab = 'receive';
+      render();
+      setTimeout(() => {
+        const camBtn = document.getElementById('photo-cam-start-btn');
+        if (camBtn) camBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    });
     main.querySelector('#st-add-new').addEventListener('click', () => openAddMovementModal(null));
     main.querySelector('#st-export-csv').addEventListener('click', exportStockCsv);
 
@@ -950,36 +1296,46 @@ window.ApothikiApp = (function () {
           </form>
         </section>
 
-        <!-- B. Invoice PDF + Invoice Photo + Label Photo Capture -->
+        <!-- B. In-App Camera Capture, Photo Upload & Invoice PDF -->
         <section class="card">
-          <h2 class="card-title">🧾 2. Εισαγωγή από PDF Τιμολογίου &amp; Φωτογραφία</h2>
+          <h2 class="card-title">📸 2. Φωτογράφιση Υλικού &amp; Τιμολόγια (PDF / Φωτό)</h2>
           <p class="card-subtitle" style="margin-bottom:10px;">
-            Ανεβάστε <strong>PDF τιμολογίου</strong>, <strong>φωτογραφία ολόκληρου τιμολογίου/δελτίου</strong> ή <strong>φωτό ετικέτας</strong> — εξάγει αυτόματα όλα τα υλικά στη λίστα <strong>Προς Παραλαβή</strong> για έλεγχο &amp; αποδοχή!
+            <strong>Υλικό με 1 κλικ:</strong> ανοίξτε κάμερα εντός εφαρμογής ή επιλέξτε φωτογραφία — διαβάζει περιγραφή, κωδικό, προτείνει κατηγορία, ελέγχει για παρόμοιο είδος &amp; βάζετε ποσότητα χειροκίνητα!
           </p>
 
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px;">
+            <button type="button" id="photo-cam-start-btn" class="btn btn-emerald btn-sm">📸 Κάμερα (Εντός Εφαρμογής)</button>
+            <label class="btn btn-amber btn-sm" style="cursor:pointer;">
+              🖼️ Φωτογραφία Υλικού
+              <input id="photo-gallery-input" type="file" accept="image/*" hidden />
+            </label>
             <label class="btn btn-primary btn-sm" style="cursor:pointer;">
               📄 Τιμολόγιο PDF (.pdf)
               <input id="invoice-pdf-input" type="file" accept=".pdf,application/pdf" hidden />
             </label>
-            <label class="btn btn-amber btn-sm" style="cursor:pointer;">
-              🧾 Φωτογραφία Τιμολογίου
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              🧾 Φωτό Τιμολογίου
               <input id="invoice-photo-input" type="file" accept="image/*" hidden />
             </label>
-            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-              📸 Κάμερα (Ετικέτα / Υλικό)
-              <input id="photo-vision-input" type="file" accept="image/*" capture="environment" hidden />
-            </label>
+            <input id="photo-vision-input" type="file" accept="image/*" capture="environment" hidden />
+          </div>
+
+          <div id="photo-cam-wrap" hidden style="margin-bottom:10px; border-radius:10px; overflow:hidden; background:#000; border:2px solid var(--primary);">
+            <video id="photo-cam-video" playsinline muted style="width:100%; max-height:290px; object-fit:cover; display:block;"></video>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:#0f172a;">
+              <button type="button" id="photo-cam-snap-btn" class="btn btn-emerald btn-sm" style="flex:1;">📸 Λήψη Φωτογραφίας</button>
+              <button type="button" id="photo-cam-stop-btn" class="btn btn-outline btn-sm" style="color:#fff; border-color:rgba(255,255,255,0.25);">✕ Κλείσιμο</button>
+            </div>
           </div>
           <div id="photo-vision-status" style="font-size:0.8rem; color:var(--ink-secondary); margin-bottom:10px;"></div>
 
           <details style="font-size:0.8rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
             <summary style="cursor:pointer; font-weight:700; color:var(--ink-secondary);">
-              🔑 Προαιρετικό Gemini API Key (μόνο για Φωτογραφίες / Σκαναρισμένα PDF) ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-green" style="margin-left:6px;">PDF Τιμολόγια: 100% Offline ✓</span>'}
+              🔑 Προαιρετικό Gemini API Key (για ακόμα ακριβέστερη AI όραση) ${apiKey ? '<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό</span>' : '<span class="pill pill-green" style="margin-left:6px;">PDF &amp; OCR Ενσωματωμένο ✓</span>'}
             </summary>
             <div style="margin-top:8px;">
               <p style="margin:0 0 6px; font-size:0.75rem; color:var(--ink-muted);">
-                Τα ψηφιακά <strong>PDF τιμολόγια</strong> (Μυλωνάς / Impact / ERP) διαβάζονται <strong>100% Offline χωρίς API Key</strong> (με κωδικούς, ποσότητες &amp; καθαρές τιμές μετά έκπτωση). Το Gemini API Key (δωρεάν από aistudio.google.com, μένει μόνο στη συσκευή σας) χρειάζεται <strong>μόνο</strong> αν θέλετε αυτόματη ανάγνωση από <em>φωτογραφία</em> ή <em>σκαναρισμένο PDF</em>.
+                Τα ψηφιακά <strong>PDF τιμολόγια</strong> διαβάζονται <strong>100% Offline χωρίς κλειδί</strong>, και οι φωτογραφίες υλικών χρησιμοποιούν αυτόματα το <strong>δωρεάν OCR (Ελληνικά + Αγγλικά)</strong>. Αν βάλετε προαιρετικά Gemini API Key, ενεργοποιείται επιπλέον AI αναγνώριση αντικειμένων &amp; τιμολογίων.
               </p>
               <div style="display:flex; gap:6px;">
                 <input id="gemini-key-input" type="password" class="form-input" value="${S.escapeHtml(apiKey)}" placeholder="AIza..." />
@@ -1028,6 +1384,7 @@ window.ApothikiApp = (function () {
           </div>
         ` : (() => {
           const priceStats = { up: 0, down: 0, same: 0, newPrice: 0 };
+          const allCats = getAllWarehouseCategories();
           const enriched = pending.map((rec) => {
             const ref = S.getReferencePrice(rec);
             const cmp = S.comparePrice(ref.price, rec.unitNetPrice);
@@ -1035,7 +1392,8 @@ window.ApothikiApp = (function () {
             else if (cmp.dir === 'down') priceStats.down++;
             else if (cmp.dir === 'same') priceStats.same++;
             else if (cmp.dir === 'new') priceStats.newPrice++;
-            return { rec, ref, cmp };
+            const matchInfo = S.findSimilarWarehouseItems ? S.findSimilarWarehouseItems(rec) : { status: 'new', exactMatch: null, similarMatches: [] };
+            return { rec, ref, cmp, matchInfo };
           });
           const summaryHtml = (priceStats.up + priceStats.down + priceStats.same + priceStats.newPrice > 0) ? `
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:8px 12px; margin-bottom:10px; border-radius:10px; background:var(--surface-alt); border:1px solid var(--border); font-size:0.8rem;">
@@ -1048,8 +1406,29 @@ window.ApothikiApp = (function () {
           ` : '';
           return summaryHtml + `
           <div style="display:flex; flex-direction:column; gap:10px;">
-            ${enriched.map(({ rec, ref }) => {
+            ${enriched.map(({ rec, ref, matchInfo }) => {
               const trendBadge = S.formatPriceTrendBadge(ref.price, rec.unitNetPrice);
+              const curCat = rec.category || (S.suggestCategoryFromText ? S.suggestCategoryFromText(rec.description, rec.code) : '');
+              const catsForRow = curCat && !allCats.includes(curCat) ? [curCat, ...allCats] : allCats;
+              let reconHtml = '';
+              if (matchInfo.status === 'exact' && matchInfo.exactMatch) {
+                const r = matchInfo.exactMatch.row;
+                reconHtml = `<div style="margin-top:6px; font-size:0.74rem; padding:4px 8px; border-radius:7px; background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46;">
+                  ✅ <strong>Αυτόματος συμψηφισμός</strong> → ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} → <strong>${S.formatQty(r.balance + (Number(rec.qty) || 0))} ${S.escapeHtml(r.item.unit)}</strong>)
+                </div>`;
+              } else if (matchInfo.status === 'similar_confirm' && matchInfo.similarMatches.length > 0) {
+                const top = matchInfo.similarMatches[0];
+                const r = top.row;
+                const isMerged = rec.targetItemId === r.item.id && !rec.forceNew;
+                const isNew = Boolean(rec.forceNew);
+                reconHtml = `<div style="margin-top:6px; font-size:0.74rem; padding:6px 8px; border-radius:7px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px;">
+                  <span>⚠️ <strong>Παρόμοιο είδος:</strong> ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)} • <em>${S.escapeHtml((top.diffReasons || []).join(', '))}</em>)</span>
+                  <span style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-xs ${isMerged ? 'btn-emerald' : 'btn-outline'}" data-rcp-merge="${rec.id}" data-target-id="${S.escapeHtml(r.item.id)}">${isMerged ? '✓ Θα συγχωνευτεί' : '🔗 Συγχώνευση (+' + S.formatQty(rec.qty) + ')'}</button>
+                    <button type="button" class="btn btn-xs ${isNew ? 'btn-primary' : 'btn-outline'}" data-rcp-forcenew="${rec.id}">${isNew ? '✓ Ως νέο είδος' : '🆕 Νέο είδος'}</button>
+                  </span>
+                </div>`;
+              }
               return `
               <div class="card" style="padding:12px; margin-bottom:0; background:var(--surface-alt);">
                 <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-start;">
@@ -1063,13 +1442,20 @@ window.ApothikiApp = (function () {
                       ${trendBadge}
                       <span style="font-size:0.74rem; color:var(--ink-muted);">${S.formatDateGR(rec.createdAt)}</span>
                     </div>
-                    <div style="display:grid; grid-template-columns: 105px 1fr 75px 65px 82px; gap:6px;">
+                    <div style="display:grid; grid-template-columns: 95px 1fr 70px 60px 76px; gap:6px;">
                       <input class="form-input" data-rcp-field="code" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.code)}" placeholder="Κωδικός" style="padding:5px 7px; font-size:0.82rem;" />
                       <input class="form-input" data-rcp-field="description" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.description)}" placeholder="Περιγραφή / Τύπος υλικού" style="padding:5px 7px; font-size:0.82rem; font-weight:700;" />
                       <input type="number" step="0.01" min="0.01" class="form-input" data-rcp-field="qty" data-rcp-id="${rec.id}" value="${rec.qty}" style="padding:5px 7px; font-size:0.82rem; text-align:center; font-weight:700;" />
                       <input class="form-input" data-rcp-field="unit" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.unit)}" placeholder="Μ.Μ." style="padding:5px 7px; font-size:0.82rem;" />
                       <input type="number" step="0.01" min="0" class="form-input" data-rcp-field="unitNetPrice" data-rcp-id="${rec.id}" value="${Number(rec.unitNetPrice) || 0}" placeholder="€ καθ." title="Καθαρή τιμή μονάδας (€)" style="padding:5px 7px; font-size:0.82rem; text-align:right;" />
                     </div>
+                    <div style="margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                      <select class="form-select" data-rcp-field="category" data-rcp-id="${rec.id}" style="width:auto; max-width:240px; padding:3px 7px; font-size:0.75rem;">
+                        <option value="">Κατηγορία (αυτόματη)</option>
+                        ${catsForRow.map((c) => `<option value="${S.escapeHtml(c)}" ${curCat === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
+                      </select>
+                    </div>
+                    ${reconHtml}
                   </div>
                   <div style="display:flex; gap:6px; align-items:center;">
                     ${rec.photoThumb && apiKey ? `<button type="button" class="btn btn-outline btn-xs" data-rcp-ai="${rec.id}" title="Ανάλυση φωτογραφίας με Gemini AI">🤖 AI</button>` : ''}
@@ -1192,52 +1578,155 @@ window.ApothikiApp = (function () {
       }
     });
 
-    // Shared Photo Handler (supports both Full Invoice Photo high-res & Label Camera)
-    async function processPhotoFile(file, isInvoiceMode) {
-      if (!file) return;
-      photoStatus.textContent = isInvoiceMode ? '⏳ Επεξεργασία φωτογραφίας τιμολογίου (υψηλή ανάλυση)…' : '⏳ Επεξεργασία φωτογραφίας…';
+    // Shared Single-Material Photo Processor (In-app Camera OR Gallery Upload -> Barcode / Gemini / Free OCR -> Confirmation Modal!)
+    async function processMaterialPhotoData(fileOrDataUrl, sourceLabel) {
+      if (!fileOrDataUrl) return;
+      photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας υλικού…';
       try {
-        const aiJpeg = await Scanner.resizeImageToJpeg(file, isInvoiceMode ? 1800 : 1280, isInvoiceMode ? 0.88 : 0.82);
-        const thumbJpeg = await Scanner.resizeImageToJpeg(file, 360, 0.72);
-        const srcTag = isInvoiceMode ? 'invoice_photo' : 'photo_vision';
+        const aiJpeg = await Scanner.resizeImageToJpeg(fileOrDataUrl, 1280, 0.84);
+        const thumbJpeg = await Scanner.resizeImageToJpeg(fileOrDataUrl, 360, 0.75);
 
-        // Layer 1: Try offline Barcode/QR detection inside the photo first (only for label photos)
-        const codes = isInvoiceMode ? [] : await Scanner.detectBarcodeInImageDataUrl(aiJpeg);
+        // Layer 1: Instant Offline Barcode/QR inside photo
+        const codes = await Scanner.detectBarcodeInImageDataUrl(aiJpeg);
         if (codes.length > 0 && !apiKey) {
-          codes.forEach((rawVal) => {
-            const m = Scanner.matchScannedCode(rawVal);
-            S.enqueuePendingReceipt({
-              code: m.code,
-              barcode: m.barcode,
-              description: m.description,
-              qty: 1,
-              unit: m.unit,
-              unitNetPrice: m.unitNetPrice,
-              source: 'barcode_scan',
-              photoThumb: thumbJpeg,
-              note: 'Εντοπίστηκε QR/Barcode από φωτογραφία'
-            });
+          const m = Scanner.matchScannedCode(codes[0]);
+          photoStatus.textContent = '';
+          openPhotoMaterialConfirmModal({
+            code: m.code,
+            barcode: m.barcode,
+            description: m.matched ? m.description : '',
+            unit: m.unit,
+            unitNetPrice: m.unitNetPrice,
+            photoThumb: thumbJpeg,
+            methodLabel: '📲 QR/Barcode από Φωτογραφία'
           });
-          render();
-          toast(`Εντοπίστηκαν ${codes.length} QR/Barcode από τη φωτογραφία!`);
           return;
         }
 
-        // Layer 2: Gemini AI Vision if key exists and online
+        // Layer 2: Gemini AI Vision if key is configured & online
         if (apiKey && navigator.onLine !== false) {
-          photoStatus.textContent = isInvoiceMode ? '🤖 Ανάγνωση γραμμών τιμολογίου με Gemini AI…' : '🤖 Ανάλυση φωτογραφίας με Gemini AI…';
+          photoStatus.textContent = '🤖 Ανάγνωση υλικού με AI Vision…';
           try {
-            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey, isInvoiceMode ? 'invoice' : 'photo');
-            if (detected.length > 0) {
+            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey, 'photo');
+            if (detected.length === 1) {
+              photoStatus.textContent = '';
+              openPhotoMaterialConfirmModal(Object.assign({}, detected[0], {
+                barcode: codes[0] || '',
+                photoThumb: thumbJpeg,
+                methodLabel: '🤖 AI Vision'
+              }));
+              return;
+            } else if (detected.length > 1) {
               detected.forEach((d) => {
                 S.enqueuePendingReceipt({
                   code: d.code,
                   barcode: codes[0] || '',
                   description: d.description,
+                  category: d.category || '',
                   qty: d.qty,
                   unit: d.unit,
                   unitNetPrice: d.unitNetPrice,
-                  source: srcTag,
+                  source: 'photo_vision',
+                  photoThumb: thumbJpeg,
+                  note: 'AI Vision (πολλαπλά είδη)'
+                });
+              });
+              render();
+              toast(`AI εντόπισε ${detected.length} υλικά → Προς Παραλαβή!`);
+              return;
+            }
+          } catch (aiErr) {
+            photoStatus.textContent = '⏳ Δοκιμή ενσωματωμένου OCR…';
+          }
+        }
+
+        // Layer 3: Built-in FREE OCR (Greek + English, ZERO API key needed!)
+        let ocrHit = null;
+        if (navigator.onLine !== false && Scanner.analyzePhotoWithOcr) {
+          photoStatus.textContent = '🔎 Ανάγνωση κειμένου/κωδικού από φωτογραφία (OCR)…';
+          try {
+            ocrHit = await Scanner.analyzePhotoWithOcr(aiJpeg, (pct) => {
+              photoStatus.textContent = `🔎 Ανάγνωση φωτογραφίας (OCR): ${pct}%`;
+            });
+          } catch (ocrErr) {
+            ocrHit = null;
+          }
+        }
+
+        photoStatus.textContent = '';
+        openPhotoMaterialConfirmModal({
+          code: (ocrHit && ocrHit.code) || codes[0] || '',
+          barcode: codes[0] || '',
+          description: (ocrHit && ocrHit.description) || '',
+          category: (ocrHit && ocrHit.category) || '',
+          unit: (ocrHit && ocrHit.unit) || 'ΤΕΜ',
+          unitNetPrice: (ocrHit && ocrHit.unitNetPrice) || 0,
+          photoThumb: thumbJpeg,
+          methodLabel: ocrHit && (ocrHit.description || ocrHit.code) ? '🔎 OCR Φωτογραφίας' : (sourceLabel || '📸 Φωτογραφία Υλικού')
+        });
+      } catch (err) {
+        photoStatus.textContent = '⚠️ Σφάλμα εικόνας: ' + (err.message || '');
+      }
+    }
+
+    // In-App Live Photo Camera controls
+    const photoCamStart = main.querySelector('#photo-cam-start-btn');
+    const photoCamWrap = main.querySelector('#photo-cam-wrap');
+    const photoCamVideo = main.querySelector('#photo-cam-video');
+    const photoCamSnap = main.querySelector('#photo-cam-snap-btn');
+    const photoCamStop = main.querySelector('#photo-cam-stop-btn');
+
+    if (photoCamStart) {
+      photoCamStart.addEventListener('click', async () => {
+        photoStatus.textContent = '⏳ Άνοιγμα κάμερας…';
+        photoCamWrap.hidden = false;
+        const okCam = await Scanner.startPhotoCamera(photoCamVideo, (errMsg) => {
+          photoCamWrap.hidden = true;
+          photoStatus.textContent = '⚠️ ' + errMsg + ' — άνοιγμα συσκευής κάμερας…';
+          const fallbackInp = main.querySelector('#photo-vision-input');
+          if (fallbackInp) fallbackInp.click();
+        });
+        if (okCam) photoStatus.textContent = '📸 Στρέψτε την κάμερα στο υλικό/ετικέτα και πατήστε «Λήψη Φωτογραφίας»!';
+      });
+    }
+    if (photoCamStop) {
+      photoCamStop.addEventListener('click', () => {
+        Scanner.stopCamera();
+        photoCamWrap.hidden = true;
+        photoStatus.textContent = '';
+      });
+    }
+    if (photoCamSnap) {
+      photoCamSnap.addEventListener('click', async () => {
+        const snapDataUrl = Scanner.capturePhotoFromVideo(photoCamVideo, 1400, 0.86);
+        Scanner.stopCamera();
+        photoCamWrap.hidden = true;
+        if (snapDataUrl) await processMaterialPhotoData(snapDataUrl, '📸 Κάμερα εντός εφαρμογής');
+      });
+    }
+
+    // Shared Invoice Photo Handler (multi-line invoice photo)
+    async function processInvoicePhotoFile(file) {
+      if (!file) return;
+      photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας τιμολογίου (υψηλή ανάλυση)…';
+      try {
+        const aiJpeg = await Scanner.resizeImageToJpeg(file, 1800, 0.88);
+        const thumbJpeg = await Scanner.resizeImageToJpeg(file, 360, 0.72);
+        if (apiKey && navigator.onLine !== false) {
+          photoStatus.textContent = '🤖 Ανάγνωση γραμμών τιμολογίου με Gemini AI…';
+          try {
+            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey, 'invoice');
+            if (detected.length > 0) {
+              detected.forEach((d) => {
+                S.enqueuePendingReceipt({
+                  code: d.code,
+                  barcode: '',
+                  description: d.description,
+                  category: d.category || '',
+                  qty: d.qty,
+                  unit: d.unit,
+                  unitNetPrice: d.unitNetPrice,
+                  source: 'invoice_photo',
                   photoThumb: thumbJpeg,
                   note: d.matchedCatalog ? 'AI Vision + ταίριασμα Βάσης Τιμών' : 'AI Vision (ελέγξτε κωδικό/ποσότητα)'
                 });
@@ -1250,33 +1739,36 @@ window.ApothikiApp = (function () {
             photoStatus.textContent = '⚠️ ' + aiErr.message + ' — η φωτό μπήκε στην ουρά Προς Παραλαβή.';
           }
         }
-
-        // Layer 3: Fallback — queue photo into «Προς Παραλαβή» for quick manual/later AI analysis
         S.enqueuePendingReceipt({
-          code: codes[0] || '',
-          barcode: codes[0] || '',
-          description: isInvoiceMode ? `Τιμολόγιο (${file.name})` : '',
+          code: '',
+          barcode: '',
+          description: `Τιμολόγιο (${file.name})`,
           qty: 1,
           unit: 'ΤΕΜ',
-          source: srcTag,
+          source: 'invoice_photo',
           photoThumb: thumbJpeg,
           note: apiKey ? 'Αναμονή ανάλυσης / χειροκίνητη συμπλήρωση' : 'Βάλτε Gemini API Key για αυτόματη ανάγνωση τιμολογίου ή συμπληρώστε χειροκίνητα'
         });
         render();
-        toast('Η φωτογραφία προστέθηκε στη λίστα «Προς Παραλαβή»!');
+        toast('Η φωτογραφία τιμολογίου προστέθηκε στη λίστα «Προς Παραλαβή»!');
       } catch (err) {
         photoStatus.textContent = '⚠️ Σφάλμα εικόνας: ' + (err.message || '');
       }
     }
 
+    main.querySelector('#photo-gallery-input').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      await processMaterialPhotoData(f, '🖼️ Εισαγωγή Φωτογραφίας');
+      e.target.value = '';
+    });
     main.querySelector('#invoice-photo-input').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0];
-      await processPhotoFile(f, true);
+      await processInvoicePhotoFile(f);
       e.target.value = '';
     });
     main.querySelector('#photo-vision-input').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0];
-      await processPhotoFile(f, false);
+      await processMaterialPhotoData(f, '📸 Κάμερα συσκευής');
       e.target.value = '';
     });
 
@@ -1301,7 +1793,32 @@ window.ApothikiApp = (function () {
           ? (Number(inp.value) || 1)
           : (field === 'unitNetPrice' ? (Number(inp.value) || 0) : inp.value.trim());
         S.persist();
-        if (field === 'unitNetPrice' || field === 'code') render();
+        if (field === 'unitNetPrice' || field === 'code' || field === 'description' || field === 'unit') render();
+      });
+    });
+
+    // Toggle merge-with-similar vs force-new on pending rows with differences
+    main.querySelectorAll('[data-rcp-merge]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-rcp-merge');
+        const targetId = btn.getAttribute('data-target-id');
+        const rec = (st.pendingReceipts || []).find((r) => r.id === id);
+        if (!rec) return;
+        rec.targetItemId = targetId;
+        rec.forceNew = false;
+        S.persist();
+        render();
+      });
+    });
+    main.querySelectorAll('[data-rcp-forcenew]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-rcp-forcenew');
+        const rec = (st.pendingReceipts || []).find((r) => r.id === id);
+        if (!rec) return;
+        rec.targetItemId = '';
+        rec.forceNew = true;
+        S.persist();
+        render();
       });
     });
 
@@ -1335,14 +1852,36 @@ window.ApothikiApp = (function () {
       });
     });
 
-    // Confirm single receipt
+    // Confirm single receipt (asks for confirmation if similar item has a difference & user hasn't chosen yet!)
     main.querySelectorAll('[data-rcp-confirm]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-rcp-confirm');
+        const rec = (st.pendingReceipts || []).find((r) => r.id === id);
+        if (!rec) return;
+        let targetItemId = rec.targetItemId || '';
+        let forceNew = Boolean(rec.forceNew);
+        if (!targetItemId && !forceNew && S.findSimilarWarehouseItems) {
+          const m = S.findSimilarWarehouseItems(rec);
+          if (m.status === 'similar_confirm' && m.similarMatches.length > 0) {
+            const top = m.similarMatches[0];
+            const r = top.row;
+            const okMerge = confirm(
+              `Βρέθηκε παρόμοιο είδος στην Αποθήκη:\n` +
+              `${r.item.code ? '[' + r.item.code + '] ' : ''}${r.item.description} (Υπόλ: ${S.formatQty(r.balance)} ${r.item.unit})\n` +
+              `Διαφορά: ${(top.diffReasons || []).join(', ')}\n\n` +
+              `OK = Συγχώνευση / Συμπλήρωση (+${S.formatQty(rec.qty)}) στο υπάρχον είδος\n` +
+              `Άκυρο = Καταχώρηση ως ΝΕΟ ξεχωριστό είδος`
+            );
+            if (okMerge) targetItemId = r.item.id;
+            else forceNew = true;
+          }
+        }
         const res = S.confirmPendingReceipt(id, {
           destination: receiveDestination,
           projectName: receiveProjectName.trim(),
-          date: S.todayISO()
+          date: S.todayISO(),
+          targetItemId,
+          forceNew
         });
         render();
         if (res && res.needsVariantSplit && res.itemId) {
@@ -1367,27 +1906,44 @@ window.ApothikiApp = (function () {
       });
     });
 
-    // Confirm ALL pending receipts
+    // Confirm ALL pending receipts (auto-merges exact matches; pauses unresolved similar-with-difference rows for user confirmation!)
     const allBtn = main.querySelector('#rcp-confirm-all');
     if (allBtn) {
       allBtn.addEventListener('click', () => {
-        const ids = (st.pendingReceipts || []).map((r) => r.id);
+        const list = (st.pendingReceipts || []).slice();
         const needSplit = [];
-        ids.forEach((id) => {
-          const res = S.confirmPendingReceipt(id, {
+        let confirmedCount = 0;
+        let heldCount = 0;
+        list.forEach((rec) => {
+          const hasExplicitChoice = Boolean(rec.targetItemId || rec.forceNew);
+          if (!hasExplicitChoice && S.findSimilarWarehouseItems) {
+            const m = S.findSimilarWarehouseItems(rec);
+            if (m.status === 'similar_confirm') {
+              heldCount++;
+              return; // Keep for user confirmation because something differs!
+            }
+          }
+          const res = S.confirmPendingReceipt(rec.id, {
             destination: receiveDestination,
             projectName: receiveProjectName.trim(),
-            date: S.todayISO()
+            date: S.todayISO(),
+            targetItemId: rec.targetItemId || '',
+            forceNew: Boolean(rec.forceNew)
           });
-          if (res && res.needsVariantSplit && res.itemId) needSplit.push(res);
+          if (res) {
+            confirmedCount++;
+            if (res.needsVariantSplit && res.itemId) needSplit.push(res);
+          }
         });
         render();
-        if (needSplit.length > 0) {
+        if (heldCount > 0) {
+          toast(`✓ Επιβεβαιώθηκαν ${confirmedCount} παραλαβές • ⚠️ ${heldCount} είδος/η έμειναν για επιβεβαίωση (βρέθηκαν παρόμοια με διαφορά).`);
+        } else if (needSplit.length > 0) {
           const firstRow = S.computeStock().rows.find((r) => r.item.id === needSplit[0].itemId);
-          toast(`Επιβεβαιώθηκαν ${ids.length} παραλαβές! ${needSplit.length} είδος/η χρειάζονται κατανομή σε χρώματα/υποείδη.`);
+          toast(`Επιβεβαιώθηκαν ${confirmedCount} παραλαβές! ${needSplit.length} είδος/η χρειάζονται κατανομή σε χρώματα/υποείδη.`);
           if (firstRow) openVariantsModal(firstRow, { incomingQty: needSplit[0].qty });
         } else {
-          toast(`Επιβεβαιώθηκαν ${ids.length} παραλαβές!`);
+          toast(`Επιβεβαιώθηκαν ${confirmedCount} παραλαβές!`);
         }
       });
     }

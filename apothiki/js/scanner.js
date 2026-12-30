@@ -212,9 +212,15 @@ window.ApothikiScanner = (function () {
         if (fuzzy.length > 0) catHit = fuzzy[0];
       }
       const parsedPrice = Number(String(entry.unitNetPrice || entry.unitPrice || 0).replace(',', '.')) || 0;
+      const finalDesc = (catHit && catHit.description) || rawDesc || rawCode || 'Υλικό Παραλαβής';
+      const finalCode = (catHit && catHit.code) || rawCode;
+      const suggestedCat = String(entry.category || '').trim() ||
+        (catHit && catHit.category) ||
+        (S.suggestCategoryFromText ? S.suggestCategoryFromText(finalDesc, finalCode) : '');
       return {
-        code: (catHit && catHit.code) || rawCode,
-        description: (catHit && catHit.description) || rawDesc || rawCode || 'Υλικό Παραλαβής',
+        code: finalCode,
+        description: finalDesc,
+        category: suggestedCat,
         qty: Number(String(entry.qty || 1).replace(',', '.')) > 0 ? Number(String(entry.qty).replace(',', '.')) : 1,
         unit: (catHit && catHit.unit) || String(entry.unit || 'ΤΕΜ').trim() || 'ΤΕΜ',
         unitNetPrice: parsedPrice > 0 ? parsedPrice : (catHit ? Number(catHit.netPrice || 0) : 0),
@@ -238,7 +244,7 @@ window.ApothikiScanner = (function () {
       'Είσαι βοηθός ηλεκτρολόγου μηχανικού. Δες τη φωτογραφία (ετικέτα υλικού, κουτί, ραγοϋλικό, καλώδιο, τιμολόγιο ή δελτίο αποστολής) ' +
       'και εντόπισε ΟΛΑ τα ηλεκτρολογικά υλικά που φαίνονται.\n' +
       'Επίστρεψε ΜΟΝΟ καθαρό JSON array (χωρίς markdown fences) της μορφής:\n' +
-      '[{"code":"κωδικός κατασκευαστή ή εμπόρου αν φαίνεται αλλιώς κενό","description":"τύπος και περιγραφή υλικού στα ελληνικά/τεχνικά","qty":1,"unit":"ΤΕΜ ή ΜΕΤ","unitNetPrice":0}]\n' +
+      '[{"code":"κωδικός κατασκευαστή ή εμπόρου αν φαίνεται αλλιώς κενό","description":"τύπος και περιγραφή υλικού στα ελληνικά/τεχνικά","category":"προτεινόμενη κατηγορία π.χ. Καλώδια, Σωλήνες & Κανάλια, Κυτία & Πίνακες, Ασφαλειοδιακόπτες & Ραγοϋλικό, Διακοπτικό Υλικό, Φωτισμός & LED, Θυροτηλέφωνα & Ασθενή, Αναλώσιμα & Στερέωση ή κενό","qty":1,"unit":"ΤΕΜ ή Μ","unitNetPrice":0}]\n' +
       'Αν βλέπεις τιμολόγιο ή δελτίο αποστολής με πολλές γραμμές, βάλε κάθε γραμμή ως ξεχωριστό αντικείμενο με την ποσότητα και την καθαρή τιμή μονάδας της.'
     );
   }
@@ -874,6 +880,115 @@ window.ApothikiScanner = (function () {
     return { items: [], method: 'offline_pdf_empty', extractedTextLen: 0 };
   }
 
+  // In-app Live Photo Camera (no external app switching needed!)
+  async function startPhotoCamera(videoEl, onError) {
+    stopCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (onError) onError('Η ενσωματωμένη κάμερα δεν υποστηρίζεται εδώ — χρησιμοποιήστε «Επιλογή Φωτογραφίας».');
+      return false;
+    }
+    try {
+      activeStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 }, height: { ideal: 1200 } },
+        audio: false
+      });
+      videoEl.srcObject = activeStream;
+      await videoEl.play();
+      return true;
+    } catch (err) {
+      stopCamera();
+      if (onError) onError('Δεν δόθηκε πρόσβαση στην κάμερα: ' + (err.message || ''));
+      return false;
+    }
+  }
+
+  function capturePhotoFromVideo(videoEl, maxDim, quality) {
+    if (!videoEl || !videoEl.videoWidth) return null;
+    let w = videoEl.videoWidth;
+    let h = videoEl.videoHeight;
+    const lim = maxDim || 1400;
+    if (w > lim || h > lim) {
+      if (w >= h) { h = Math.round((h * lim) / w); w = lim; }
+      else { w = Math.round((w * lim) / h); h = lim; }
+    }
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').drawImage(videoEl, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', quality || 0.86);
+  }
+
+  // Free built-in Tesseract.js OCR fallback (Greek + English) when no Gemini API Key is configured
+  function loadTesseractScript() {
+    if (typeof window !== 'undefined' && window.Tesseract) return Promise.resolve(window.Tesseract);
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      sc.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract missing')));
+      sc.onerror = () => reject(new Error('Αδυναμία φόρτωσης OCR (εκτός σύνδεσης)'));
+      document.head.appendChild(sc);
+    });
+  }
+
+  function parseOcrTextToMaterial(rawText) {
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/\s+/g, ' ').trim())
+      .filter((l) => l.length >= 2);
+    const fullText = lines.join(' ');
+    if (!fullText) return null;
+
+    // 1. Try to extract an electrical/manufacturer/supplier code (alphanumeric with digits, 4-18 chars)
+    let detectedCode = '';
+    const codeCandidates = fullText.match(/\b(?:[A-Z]{1,4}[-.\s]?\d{2,8}[A-Z0-9-]*|\d{1,3}-\d{2,4}-\d{2,5}|\d{5,13})\b/g) || [];
+    for (let i = 0; i < codeCandidates.length; i++) {
+      const cand = codeCandidates[i].replace(/\s+/g, '');
+      if (/^(?:202\d|19\d\d|230V|400V|50HZ|60HZ|IP\d{2})$/i.test(cand)) continue;
+      detectedCode = cand;
+      break;
+    }
+
+    // 2. Pick meaningful descriptive lines (ignoring pure punctuation/tiny noise)
+    const descLines = lines.filter((l) => l.replace(/[^A-Za-zΑ-Ωα-ωάέήίόύώΆΈΉΊΌΎΏ0-9]/g, '').length >= 3);
+    let rawDesc = descLines.slice(0, 3).join(' • ').slice(0, 120).trim();
+    const isCable = /καλωδ|nya|nym|nyy|h07v|σπιραλ|σωλην|\d\s*[xχ]\s*\d/i.test(Xlsx.normalizeText(rawDesc));
+    const unit = isCable ? 'Μ' : 'ΤΕΜ';
+
+    const enriched = enrichDetectedItems([{
+      code: detectedCode,
+      description: rawDesc || detectedCode,
+      qty: 1,
+      unit,
+      unitNetPrice: 0
+    }]);
+    return enriched[0] || {
+      code: detectedCode,
+      description: rawDesc,
+      category: S.suggestCategoryFromText ? S.suggestCategoryFromText(rawDesc, detectedCode) : '',
+      qty: 1,
+      unit,
+      unitNetPrice: 0,
+      matchedCatalog: false
+    };
+  }
+
+  async function analyzePhotoWithOcr(jpegDataUrl, onProgress) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return null;
+    }
+    const T = await loadTesseractScript();
+    const res = await T.recognize(jpegDataUrl, 'ell+eng', {
+      logger: (m) => {
+        if (onProgress && m && m.status === 'recognizing text' && typeof m.progress === 'number') {
+          onProgress(Math.round(m.progress * 100));
+        }
+      }
+    });
+    const text = (res && res.data && res.data.text) || '';
+    const item = parseOcrTextToMaterial(text);
+    return item ? Object.assign(item, { rawOcrText: text }) : null;
+  }
+
   return {
     stopCamera,
     hasBarcodeDetector,
@@ -881,6 +996,10 @@ window.ApothikiScanner = (function () {
     matchScannedCode,
     detectBarcodeInImageDataUrl,
     startLiveQrScanner,
+    startPhotoCamera,
+    capturePhotoFromVideo,
+    parseOcrTextToMaterial,
+    analyzePhotoWithOcr,
     analyzePhotoWithGemini,
     analyzeInvoicePdf
   };

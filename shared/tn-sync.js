@@ -1828,7 +1828,7 @@ window.TNSync = (function () {
     wrap.innerHTML = `
       <div style="background:#0f172a;color:#f8fafc;border:1px solid rgba(255,255,255,0.14);border-radius:16px;width:100%;max-width:400px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.45);">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-          <strong style="font-size:1rem;">☁️ TN Suite Cloud Sync</strong>
+          <strong style="font-size:1rem;">☁️ ΝΤ Suite Cloud Sync</strong>
           <button type="button" id="tn-cm-close" style="background:rgba(255,255,255,0.1);color:#f8fafc;border:none;border-radius:8px;padding:4px 9px;cursor:pointer;font-weight:700;">✕</button>
         </div>
         <div id="tn-cm-subtitle" style="font-size:0.8rem;color:#94a3b8;margin-bottom:12px;">Firebase cashflowv2026 • 2-Way Merge (Κινητό ↔ PC)</div>

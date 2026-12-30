@@ -638,7 +638,7 @@ window.AppPrint = (function () {
         <div class="print-header">
           <div>
             <h1>Επιμέτρηση Πριζών &amp; Διακοπτών — ${S.escapeHtml(sheet.name)}</h1>
-            <div class="print-meta">Τομπούδης Νεκτάριος • Ηλεκτρολόγος Μηχανικός Τ.Ε. • Τηλ: 6939403195</div>
+            <div class="print-meta">Νεκτάριος Τομπούδης • Ηλεκτρολόγος Μηχανικός Τ.Ε. • Τηλ: 6939403195</div>
           </div>
           <div class="print-badge">${S.formatDateGR(sheet.date || S.todayISO())}</div>
         </div>
@@ -730,7 +730,7 @@ window.AppPrint = (function () {
         <div class="print-header">
           <div>
             <h1>Συνολική Επιμέτρηση Πριζών &amp; Διακοπτών</h1>
-            <div class="print-meta">Τομπούδης Νεκτάριος • Ηλεκτρολόγος Μηχανικός Τ.Ε. • Τηλ: 6939403195</div>
+            <div class="print-meta">Νεκτάριος Τομπούδης • Ηλεκτρολόγος Μηχανικός Τ.Ε. • Τηλ: 6939403195</div>
           </div>
           <div class="print-badge">ΣΥΝΟΛΟ ΕΡΓΟΥ</div>
         </div>

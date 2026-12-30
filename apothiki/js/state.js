@@ -278,6 +278,161 @@ window.ApothikiState = (function () {
     return (state.catalog.items || []).find((x) => Xlsx.normalizeText(x.description) === norm) || null;
   }
 
+  function suggestCategoryFromText(desc, code) {
+    const raw = `${code || ''} ${desc || ''}`.trim();
+    const low = Xlsx.normalizeText(raw);
+    if (!low) return '';
+    // 1. Check catalog exact match first
+    const catHit = (code && lookupCatalogByCode(code)) || (desc && lookupCatalogByDesc(desc)) || null;
+    if (catHit && catHit.category) return catHit.category;
+    // 2. Smart Greek electrical domain keyword rules
+    const rules = [
+      { cat: 'Καλώδια', re: /καλωδ|nya\b|nym\b|nyy\b|j1vv|h07v|h05v|utp|ftp|stp|ομοαξον|rg6|rg59|ευκαμπτ|\b[2345]\s*[xχ]\s*(?:0[.,]75|1[.,]5|2[.,]5|4|6|10|16)\b/ },
+      { cat: 'Σωλήνες & Κανάλια', re: /σωλην|σπιραλ|spiral|κουβιδ|καναλ|μουφα|γωνια\s*φ|στηριγμ|κολαρο|\bφ\s*(?:13|16|20|25|32|40|50)\b/ },
+      { cat: 'Ασφαλειοδιακόπτες & Ραγοϋλικό', re: /μικροαυτομ|ασφαλει|ρελε|διαρρο|rcd|rcbo|mcb|διακοπτ.*ραγ|αντικεραυν|χρονοδιακοπτ|τηλεχειρ.*ραγ|μπαρα\s*γεφυρ|\b[bc]\s*(?:6|10|16|20|25|32|40|50|63)\b/ },
+      { cat: 'Κυτία & Πίνακες', re: /κυτιο|κουτι\s*(?:διακλαδ|διακοπτ|εντοιχ|στεγαν)|πινακ|ραγα\s*din|στεγαν.*κουτ|box\s*ip/ },
+      { cat: 'Διακοπτικό Υλικό', re: /πριζ|σουκο|schuko|διακοπτ|αλε\s*ρετουρ|κομμιτατ|πλαισι|πληκτρ|μπουτον|dimmer|ντιμερ|ροοστατ|tv\s*πριζ|rj45|legrand|schneider|hager|vimar|abb/ },
+      { cat: 'Φωτισμός & LED', re: /λαμπ|σποτ|spot|led|προβολ|ταινια\s*led|driver|τροφοδοτ|πλαφον|απλικ|φωτιστ|gu10|e27|e14|g9|3000k|4000k|6000k/ },
+      { cat: 'Θυροτηλέφωνα & Ασθενή', re: /θυροτηλ|μπουτονιερ|καμερα|cctv|συναγερμ|patch|switch|router|κεραια|ενισχυτ|splitter/ },
+      { cat: 'Αναλώσιμα & Στερέωση', re: /κλεμ|wago|μονωτικ|ταινια|ουπα|βιδα|βιδες|σιλικον|αφρος|δεματικ|tire|ακροδεκτ|θερμοσυστελ|βυσμα|φις/ }
+    ];
+    for (let i = 0; i < rules.length; i++) {
+      if (rules[i].re.test(low)) return rules[i].cat;
+    }
+    return '';
+  }
+
+  function extractElectricalSpecs(text) {
+    const low = Xlsx.normalizeText(text || '');
+    const specs = new Set();
+    const patterns = [
+      /\b\d+\s*[xχ]\s*\d+(?:[.,]\d+)?\b/g,
+      /\b\d+(?:[.,]\d+)?\s*mm2?\b/g,
+      /\bφ\s*\d+\b/g,
+      /\b[bcd]\s*(?:6|10|16|20|25|32|40|50|63)\b/g,
+      /\b(?:6|10|16|20|25|32|40|50|63)\s*a\b/g,
+      /\b[1234]\s*p(?:\+n)?\b/g,
+      /\b(?:30|100|300)\s*ma\b/g,
+      /\bip\s*\d{2}\b/g,
+      /\b(?:2700|3000|4000|6000|6500)\s*k\b/g
+    ];
+    patterns.forEach((re) => {
+      let m;
+      while ((m = re.exec(low)) !== null) {
+        specs.add(m[0].replace(/\s+/g, '').replace(',', '.').replace('χ', 'x'));
+      }
+    });
+    return Array.from(specs);
+  }
+
+  function tokenizeDesc(text) {
+    const stop = new Set(['και', 'του', 'της', 'των', 'για', 'απο', 'με', 'σε', 'το', 'τα', 'οι', 'ενα', 'τεμ', 'μετ', 'υλικο']);
+    return Xlsx.normalizeText(text || '')
+      .replace(/[^a-zα-ω0-9x.,]+/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2 && !stop.has(t));
+  }
+
+  // Finds exact OR similar existing items in warehouse/catalog & explains any differences
+  function findSimilarWarehouseItems({ code, barcode, description, unit }) {
+    const cleanCode = String(code || '').trim();
+    const cleanBarcode = String(barcode || '').trim();
+    const cleanDesc = String(description || '').trim();
+    const cleanUnit = Xlsx.normalizeText(unit || '');
+    const normCode = Xlsx.normalizeText(cleanCode);
+    const normDesc = Xlsx.normalizeText(cleanDesc);
+    const inSpecs = extractElectricalSpecs(`${cleanCode} ${cleanDesc}`);
+    const inTokens = tokenizeDesc(cleanDesc);
+
+    const stock = computeStock();
+    let exactMatch = null;
+    const candidates = [];
+
+    stock.rows.forEach((r) => {
+      const it = r.item;
+      const rCode = Xlsx.normalizeText(it.code || '');
+      const rDesc = Xlsx.normalizeText(it.description || '');
+      const rUnit = Xlsx.normalizeText(it.unit || '');
+      const rSpecs = extractElectricalSpecs(`${it.code || ''} ${it.description || ''}`);
+      const rTokens = tokenizeDesc(it.description || '');
+
+      const specConflict = inSpecs.length > 0 && rSpecs.length > 0 &&
+        (inSpecs.some((s) => !rSpecs.includes(s)) || rSpecs.some((s) => !inSpecs.includes(s)));
+      const unitDiff = cleanUnit && rUnit && cleanUnit !== rUnit &&
+        !(cleanUnit.startsWith('μ') && rUnit.startsWith('μ')) &&
+        !(cleanUnit.startsWith('m') && rUnit.startsWith('μ')) &&
+        !(cleanUnit.startsWith('μ') && rUnit.startsWith('m'));
+      const codeDiff = normCode && rCode && normCode !== rCode;
+
+      // 1. Exact barcode
+      if (cleanBarcode && it.barcode && it.barcode === cleanBarcode) {
+        if (!exactMatch || !r.isCatalogBase) exactMatch = { row: r, score: 1.0, reason: 'Ίδιο Barcode', diffReasons: [] };
+        return;
+      }
+
+      // 2. Exact code match
+      if (normCode && rCode && normCode === rCode) {
+        const diffs = [];
+        if (specConflict) diffs.push('διαφορετικά τεχνικά χαρακτηριστικά');
+        if (unitDiff) diffs.push(`διαφορετική μονάδα (${it.unit} vs ${unit})`);
+        if (diffs.length === 0) {
+          if (!exactMatch || !r.isCatalogBase) exactMatch = { row: r, score: 0.99, reason: 'Ίδιος κωδικός', diffReasons: [] };
+        } else {
+          candidates.push({ row: r, score: 0.9, reason: 'Ίδιος κωδικός αλλά με διαφορά', diffReasons: diffs });
+        }
+        return;
+      }
+
+      // 3. Exact normalized description match
+      if (normDesc && rDesc && normDesc === rDesc) {
+        const diffs = [];
+        if (codeDiff) diffs.push(`διαφορετικός κωδικός (${it.code} vs ${cleanCode})`);
+        if (unitDiff) diffs.push(`διαφορετική μονάδα (${it.unit} vs ${unit})`);
+        if (diffs.length === 0) {
+          if (!exactMatch || !r.isCatalogBase) exactMatch = { row: r, score: 0.98, reason: 'Ίδια περιγραφή', diffReasons: [] };
+        } else {
+          candidates.push({ row: r, score: 0.88, reason: 'Ίδια περιγραφή με διαφορά', diffReasons: diffs });
+        }
+        return;
+      }
+
+      // 4. Token similarity (fuzzy match for similar items)
+      if (inTokens.length > 0 && rTokens.length > 0) {
+        const rSet = new Set(rTokens);
+        let shared = 0;
+        inTokens.forEach((t) => {
+          if (rSet.has(t) || (t.length >= 4 && rTokens.some((rt) => rt.includes(t) || t.includes(rt)))) shared++;
+        });
+        const denom = Math.max(inTokens.length, rTokens.length);
+        const jaccard = shared / denom;
+        const coverage = shared / Math.min(inTokens.length, rTokens.length);
+        const score = (jaccard * 0.65) + (coverage * 0.35);
+
+        if (score >= 0.45 || (shared >= 2 && coverage >= 0.66)) {
+          const diffs = [];
+          if (codeDiff) diffs.push(`διαφορετικός κωδικός (${it.code || '—'} vs ${cleanCode})`);
+          if (specConflict) diffs.push('διαφορετική διατομή/τιμή');
+          if (unitDiff) diffs.push(`διαφορετική μονάδα (${it.unit} vs ${unit})`);
+          if (diffs.length === 0) diffs.push('παρόμοια περιγραφή');
+          // Slightly prefer real warehouse items over 0-balance catalog rows
+          const rankScore = score + (r.isCatalogBase ? 0 : 0.06) - (specConflict ? 0.12 : 0);
+          candidates.push({ row: r, score: Math.round(rankScore * 100) / 100, reason: 'Παρόμοιο είδος', diffReasons: diffs });
+        }
+      }
+    });
+
+    candidates.sort((a, b) => b.score - a.score);
+    const topSimilar = candidates.slice(0, 3);
+
+    if (exactMatch) {
+      return { status: 'exact', exactMatch, similarMatches: topSimilar };
+    }
+    if (topSimilar.length > 0) {
+      return { status: 'similar_confirm', exactMatch: null, similarMatches: topSimilar };
+    }
+    return { status: 'new', exactMatch: null, similarMatches: [] };
+  }
+
   function comparePrice(oldPrice, newPrice) {
     const oldVal = Number(oldPrice) || 0;
     const newVal = Number(newPrice) || 0;
@@ -821,18 +976,23 @@ window.ApothikiState = (function () {
   };
 
   // Queue detected photo/QR/barcode items as "Προς Παραλαβή" before confirming into stock
-  function enqueuePendingReceipt({ code, barcode, description, qty, unit, unitNetPrice, source, photoThumb, note }) {
+  function enqueuePendingReceipt({ code, barcode, description, category, qty, unit, unitNetPrice, source, photoThumb, note }) {
+    const cleanDesc = String(description || '').trim();
+    const cleanCode = String(code || '').trim();
     const rec = {
       id: uid('rcp'),
-      code: String(code || '').trim(),
+      code: cleanCode,
       barcode: String(barcode || '').trim(),
-      description: String(description || '').trim(),
+      description: cleanDesc,
+      category: String(category || '').trim() || suggestCategoryFromText(cleanDesc, cleanCode),
       qty: Number(qty) > 0 ? Number(qty) : 1,
       unit: String(unit || 'ΤΕΜ').trim(),
       unitNetPrice: Number(unitNetPrice) || 0,
-      source: source || 'photo_vision', // 'photo_vision' | 'barcode_scan' | 'manual_draft'
+      source: source || 'photo_vision', // 'photo_vision' | 'barcode_scan' | 'pdf_invoice' | 'invoice_photo' | 'manual_draft'
       photoThumb: photoThumb || '',
       note: String(note || '').trim(),
+      targetItemId: '',
+      forceNew: false,
       status: 'pending_review',
       createdAt: new Date().toISOString()
     };
@@ -864,14 +1024,60 @@ window.ApothikiState = (function () {
     const destination = (opts && opts.destination) || 'warehouse'; // 'warehouse' | 'direct_project' | 'return_from_project'
     const projectName = (opts && opts.projectName) || '';
     const date = (opts && opts.date) || todayISO();
+    const targetItemId = (opts && opts.targetItemId) || rec.targetItemId || '';
+    const forceNew = Boolean((opts && opts.forceNew) || rec.forceNew);
 
-    const item = findOrCreateItem({
-      code: rec.code,
-      barcode: rec.barcode,
-      description: rec.description || rec.code || 'Υλικό Παραλαβής',
-      unit: rec.unit || 'ΤΕΜ',
-      unitNetPrice: rec.unitNetPrice || 0
-    });
+    let item = null;
+    if (targetItemId && !forceNew) {
+      item = state.items.find((i) => i.id === targetItemId) || null;
+      if (!item) {
+        const catRow = computeStock().rows.find((r) => r.item.id === targetItemId);
+        if (catRow) item = ensureRealItemFromRow(catRow);
+      }
+      if (item) {
+        if (!item.code && rec.code) item.code = rec.code;
+        if (!item.barcode && rec.barcode) item.barcode = rec.barcode;
+        if ((!item.category || item.category === 'Γενικά Υλικά') && rec.category) item.category = rec.category;
+        if (Number(rec.unitNetPrice) > 0) {
+          const prevP = Number(item.unitNetPrice) || 0;
+          const cmp = comparePrice(prevP, Number(rec.unitNetPrice));
+          if (cmp.dir === 'up' || cmp.dir === 'down' || cmp.dir === 'same') {
+            item.previousUnitNetPrice = prevP;
+            item.priceTrend = cmp.dir;
+            item.priceChangedAt = todayISO();
+          }
+          item.unitNetPrice = Number(rec.unitNetPrice);
+        }
+        item.updatedAt = new Date().toISOString();
+      }
+    }
+    if (!item && forceNew) {
+      item = {
+        id: uid('itm'),
+        code: String(rec.code || '').trim(),
+        barcode: String(rec.barcode || '').trim(),
+        description: String(rec.description || rec.code || 'Υλικό Παραλαβής').trim(),
+        category: String(rec.category || '').trim() || suggestCategoryFromText(rec.description, rec.code) || 'Γενικά Υλικά',
+        unit: String(rec.unit || 'ΤΕΜ').trim() || 'ΤΕΜ',
+        unitNetPrice: Number(rec.unitNetPrice) || 0,
+        previousUnitNetPrice: 0,
+        priceTrend: Number(rec.unitNetPrice) > 0 ? 'new' : '',
+        priceChangedAt: Number(rec.unitNetPrice) > 0 ? todayISO() : '',
+        minThreshold: 0,
+        updatedAt: new Date().toISOString()
+      };
+      state.items.push(item);
+    }
+    if (!item) {
+      item = findOrCreateItem({
+        code: rec.code,
+        barcode: rec.barcode,
+        description: rec.description || rec.code || 'Υλικό Παραλαβής',
+        category: rec.category || suggestCategoryFromText(rec.description, rec.code),
+        unit: rec.unit || 'ΤΕΜ',
+        unitNetPrice: rec.unitNetPrice || 0
+      });
+    }
 
     let autoMatchedVariant = false;
     const hasVariants = Array.isArray(item.variants) && item.variants.length > 0;
@@ -943,6 +1149,9 @@ window.ApothikiState = (function () {
     computeVariantsSummary,
     adjustItemVariant,
     setItemVariants,
+    suggestCategoryFromText,
+    extractElectricalSpecs,
+    findSimilarWarehouseItems,
     comparePrice,
     getReferencePrice,
     formatPriceTrendBadge,
