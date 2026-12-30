@@ -183,13 +183,124 @@ window.ApothikiState = (function () {
       pendingReceipts: [],// Future-ready queue for Photo/Barcode/AI-Vision -> «Προς Παραλαβή» confirmation
       deletedIds: [],     // tombstones for future 2-way Firestore sync
       catalog: defaultCatalog(),
-      settings: { geminiApiKey: '' },
+      settings: { geminiApiKey: '', autoYearlyReset: true },
       cleanupVersion: 1,
       syncCutoffDate: '2026-12-12',
+      syncCutoffAt: 0,
+      lastAnnualResetYear: new Date().getFullYear(),
+      yearlyArchives: [],
       lastSyncImerologio: '',
       lastSyncMyTimologio: '',
       updatedAt: new Date().toISOString()
     };
+  }
+
+  let pendingAnnualResetNotice = '';
+
+  function consumeAnnualResetNotice() {
+    const msg = pendingAnnualResetNotice;
+    pendingAnnualResetNotice = '';
+    return msg;
+  }
+
+  function resetWarehouseCounters(opts) {
+    if (!state) return null;
+    const mode = (opts && opts.mode) || 'keep_positive'; // 'keep_positive' | 'full_zero'
+    const cutoffDate = (opts && opts.cutoffDate) || todayISO();
+    const cutoffAt = (opts && typeof opts.cutoffAt === 'number') ? opts.cutoffAt : Date.now();
+    const reason = (opts && opts.reason) || (mode === 'full_zero'
+      ? `Πλήρης μηδενισμός αποθήκης (${formatDateGR(cutoffDate)})`
+      : `Μηδενισμός εξαγωγών & αρνητικών (${formatDateGR(cutoffDate)})`);
+
+    const prevStock = computeStock();
+    const prevMovCount = (state.movements || []).length;
+    const negCleared = prevStock.rows.filter((r) => r.balance < 0).length;
+
+    // Archive lightweight period snapshot
+    if (!Array.isArray(state.yearlyArchives)) state.yearlyArchives = [];
+    state.yearlyArchives.unshift({
+      id: uid('arch'),
+      closedAt: new Date().toISOString(),
+      cutoffDate,
+      mode,
+      reason,
+      yearClosed: (opts && opts.yearClosed) || new Date().getFullYear(),
+      movementsCleared: prevMovCount,
+      negativeItemsCleared: negCleared,
+      positiveValueNet: Math.round(prevStock.totalPositiveValueNet * 100) / 100
+    });
+    if (state.yearlyArchives.length > 15) state.yearlyArchives = state.yearlyArchives.slice(0, 15);
+
+    // Tombstone EVERY old movement (& its sourceRef) so Cloud Sync / Ημερολόγιο never resurrect them
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    const delSet = new Set(state.deletedIds);
+    (state.movements || []).forEach((mv) => {
+      if (mv && mv.id) delSet.add(mv.id);
+      if (mv && mv.sourceRef) delSet.add('sourceRef:' + mv.sourceRef);
+    });
+    state.deletedIds = Array.from(delSet);
+    state.movements = [];
+
+    let carriedForward = 0;
+    if (mode === 'keep_positive') {
+      prevStock.rows.forEach((r) => {
+        if (!r.isCatalogBase && r.balance > 0.0001) {
+          addMovement({
+            itemId: r.item.id,
+            type: 'manual_adjust',
+            qtyDelta: r.balance,
+            date: cutoffDate,
+            sourceApp: 'apothiki',
+            note: (opts && opts.isAnnualRollover)
+              ? `Υπόλοιπο έναρξης έτους ${cutoffDate.slice(0, 4)}`
+              : `Μεταφορά θετικού υπολοίπου (${formatDateGR(cutoffDate)})`
+          });
+          carriedForward++;
+        }
+      });
+    }
+
+    state.syncCutoffDate = cutoffDate;
+    state.syncCutoffAt = cutoffAt;
+    if (opts && opts.isAnnualRollover) {
+      state.lastAnnualResetYear = Number(cutoffDate.slice(0, 4)) || new Date().getFullYear();
+    }
+    persist();
+    return {
+      ok: true,
+      mode,
+      cutoffDate,
+      cutoffAt,
+      prevMovCount,
+      negCleared,
+      carriedForward
+    };
+  }
+
+  function checkAutoAnnualReset() {
+    if (!state) return false;
+    const nowYear = new Date().getFullYear();
+    if (!state.settings || typeof state.settings !== 'object') state.settings = { geminiApiKey: '', autoYearlyReset: true };
+    if (typeof state.settings.autoYearlyReset !== 'boolean') state.settings.autoYearlyReset = true;
+    if (!state.lastAnnualResetYear) {
+      state.lastAnnualResetYear = nowYear;
+      persist();
+      return false;
+    }
+    if (state.settings.autoYearlyReset && nowYear > Number(state.lastAnnualResetYear)) {
+      const closedYear = Number(state.lastAnnualResetYear);
+      const res = resetWarehouseCounters({
+        mode: 'keep_positive',
+        cutoffDate: `${nowYear}-01-01`,
+        cutoffAt: 0,
+        reason: `Αυτόματος ετήσιος μηδενισμός 1/1/${nowYear}`,
+        isAnnualRollover: true,
+        yearClosed: closedYear
+      });
+      pendingAnnualResetNotice = `🎉 Καλή Χρονιά ${nowYear}! Μηδενίστηκαν οι περσινές εξαγωγές & αρνητικά (${res.prevMovCount} κινήσεις) και μεταφέρθηκαν ${res.carriedForward} θετικά υπόλοιπα!`;
+      return true;
+    }
+    return false;
   }
 
   function runOneTimePre20261212Cleanup() {
@@ -246,10 +357,14 @@ window.ApothikiState = (function () {
       }
       if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
       if (!Array.isArray(state.pendingReceipts)) state.pendingReceipts = [];
-      if (!state.settings || typeof state.settings !== 'object') state.settings = { geminiApiKey: '' };
+      if (!state.settings || typeof state.settings !== 'object') state.settings = { geminiApiKey: '', autoYearlyReset: true };
+      if (typeof state.settings.autoYearlyReset !== 'boolean') state.settings.autoYearlyReset = true;
       if (!state.activeTab) state.activeTab = 'stock';
       if (!state.syncCutoffDate) state.syncCutoffDate = '2026-12-12';
+      if (typeof state.syncCutoffAt !== 'number') state.syncCutoffAt = 0;
+      if (!Array.isArray(state.yearlyArchives)) state.yearlyArchives = [];
       runOneTimePre20261212Cleanup();
+      checkAutoAnnualReset();
     } else {
       state = createInitialState();
       persist();
@@ -799,6 +914,7 @@ window.ApothikiState = (function () {
     }
     const emporosMode = (opts && opts.emporosMode) || 'in_and_out';
     const cutoffDate = (opts && opts.ignoreCutoff) ? '' : (state.syncCutoffDate || '');
+    const cutoffAt = (opts && opts.ignoreCutoff) ? 0 : (Number(state.syncCutoffAt) || 0);
     let added = 0;
     let skipped = 0;
     let returnsAdded = 0;
@@ -812,6 +928,13 @@ window.ApothikiState = (function () {
         if (cutoffDate && mDate && mDate < cutoffDate) {
           skipped++;
           return;
+        }
+        if (cutoffAt > 0) {
+          const mTs = Date.parse(m.updatedAt || m.createdAt || '') || 0;
+          if ((mTs > 0 && mTs < cutoffAt) || (!mTs && cutoffDate && mDate && mDate <= cutoffDate)) {
+            skipped++;
+            return;
+          }
         }
 
         const item = findOrCreateItem({
@@ -923,7 +1046,13 @@ window.ApothikiState = (function () {
 
     let added = 0;
     let skipped = 0;
+    const cutoffDate = state.syncCutoffDate || '';
     entries.forEach((ent) => {
+      const eDate = String(ent.date || '').slice(0, 10);
+      if (cutoffDate && eDate && eDate < cutoffDate) {
+        skipped += (ent.materials || []).length;
+        return;
+      }
       (ent.materials || []).forEach((m, idx) => {
         const desc = (m.name || m.description || m.label || '').trim();
         const qty = Number(m.qty != null ? m.qty : m.quantity) || 0;
@@ -1145,6 +1274,9 @@ window.ApothikiState = (function () {
     init,
     get,
     persist,
+    resetWarehouseCounters,
+    checkAutoAnnualReset,
+    consumeAnnualResetNotice,
     detectVariantFromText,
     computeVariantsSummary,
     adjustItemVariant,

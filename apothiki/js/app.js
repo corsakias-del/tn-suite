@@ -1084,7 +1084,7 @@ window.ApothikiApp = (function () {
         <div class="kpi-card">
           <div class="kpi-label">Καταγεγραμμένες Κινήσεις</div>
           <div class="kpi-value">${stock.totalMovements}</div>
-          <div class="kpi-sub">Τιμολόγια, Έργα (από 12/12/26), Διορθ.</div>
+          <div class="kpi-sub">Μετράει από <strong>${S.formatDateGR(S.get().syncCutoffDate || '2026-12-12')}</strong>${S.get().settings && S.get().settings.autoYearlyReset !== false ? ' • 1/1 αυτόμ.' : ''}</div>
         </div>
       </div>
 
@@ -1098,6 +1098,7 @@ window.ApothikiApp = (function () {
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" id="st-photo-add" class="btn btn-amber btn-xs" title="Εισαγωγή υλικού από κάμερα ή φωτογραφία">📸 Φωτό Υλικού</button>
             <button type="button" id="st-add-new" class="btn btn-primary btn-xs">+ Νέο Υλικό / Κίνηση</button>
+            <button type="button" id="st-reset-period" class="btn btn-outline btn-xs" title="Μηδενισμός παλιών εξαγωγών/αρνητικών &amp; ρύθμιση ετήσιου μηδενισμού 1 Ιανουαρίου">🔄 Μηδενισμός</button>
             <button type="button" id="st-export-csv" class="btn btn-outline btn-xs">📊 Excel CSV</button>
           </div>
         </div>
@@ -1206,6 +1207,7 @@ window.ApothikiApp = (function () {
       }, 60);
     });
     main.querySelector('#st-add-new').addEventListener('click', () => openAddMovementModal(null));
+    main.querySelector('#st-reset-period').addEventListener('click', () => openResetPeriodModal());
     main.querySelector('#st-export-csv').addEventListener('click', exportStockCsv);
 
     const searchEl = main.querySelector('#st-search');
@@ -2551,8 +2553,97 @@ window.ApothikiApp = (function () {
     else if (st.activeTab === 'sync') renderSyncTab(main);
   }
 
+  /* ---------------- Reset Counters / Annual 1st January Rollover Modal ---------------- */
+  function openResetPeriodModal() {
+    const st = S.get();
+    const stock = S.computeStock();
+    const negCount = stock.rows.filter((r) => r.balance < 0).length;
+    const posCount = stock.rows.filter((r) => r.balance > 0).length;
+    const autoYearly = !st.settings || st.settings.autoYearlyReset !== false;
+    const archives = Array.isArray(st.yearlyArchives) ? st.yearlyArchives.slice(0, 4) : [];
+
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h2>🔄 Μηδενισμός Μετρητών &amp; Νέα Περίοδος</h2>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">Καθαρή εκκίνηση από την επόμενη εγγραφή — χωρίς να επανέρχονται παλιές εξαγωγές Ημερολογίου</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+      </div>
+
+      <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:12px; font-size:0.82rem;">
+        <div>Τρέχουσα ημερομηνία εκκίνησης: <strong>${S.formatDateGR(st.syncCutoffDate || '2026-12-12')}</strong></div>
+        <div style="margin-top:4px; color:var(--ink-secondary);">
+          Κινήσεις: <strong>${stock.totalMovements}</strong> • Θετικά είδη (&gt;0): <strong style="color:#047857;">${posCount}</strong> • Αρνητικά είδη (&lt;0): <strong style="color:#be123c;">${negCount}</strong>
+        </div>
+      </div>
+
+      <div style="display:grid; gap:10px; margin-bottom:14px;">
+        <div style="border:1px solid var(--border); border-radius:10px; padding:11px 12px; background:var(--surface-alt);">
+          <div style="font-weight:800; font-size:0.88rem; margin-bottom:4px;">🧹 1. Μηδενισμός Εξαγωγών &amp; Αρνητικών (Συνιστάται)</div>
+          <p style="margin:0 0 8px; font-size:0.78rem; color:var(--ink-muted); line-height:1.45;">
+            Μηδενίζει όλα τα <strong>Έργα / myTim. (−)</strong> και τα <strong>αρνητικά υπόλοιπα (&lt; 0)</strong>, <strong>κρατάει όμως ανέπαφα τα θετικά σου υπόλοιπα (&gt; 0)</strong>. Από αυτή τη στιγμή και μετά μετράει μόνο ό,τι νέο καταχωρηθεί!
+          </p>
+          <button type="button" id="rst-keep-pos" class="btn btn-emerald btn-sm" style="width:100%;">🧹 Μηδενισμός Εξαγωγών &amp; Αρνητικών (Κρατάει Θετικά)</button>
+        </div>
+
+        <div style="border:1px solid rgba(244,63,94,0.3); border-radius:10px; padding:11px 12px; background:#fff1f2;">
+          <div style="font-weight:800; font-size:0.88rem; color:#9f1239; margin-bottom:4px;">🗑️ 2. Πλήρης Μηδενισμός Όλων στο 0</div>
+          <p style="margin:0 0 8px; font-size:0.78rem; color:#881337; line-height:1.45;">
+            Μηδενίζει <strong>όλες</strong> τις κινήσεις (και τα θετικά &amp; τα αρνητικά) ώστε όλα τα είδη να ξεκινήσουν από το <strong>0</strong> από την επόμενη εγγραφή. Κωδικοί, τιμές, κατηγορίες &amp; υποείδη μένουν ανέπαφα.
+          </p>
+          <button type="button" id="rst-full-zero" class="btn btn-danger-soft btn-sm" style="width:100%;">🗑️ Πλήρης Μηδενισμός Όλων στο 0 (Από Σήμερα)</button>
+        </div>
+      </div>
+
+      <label style="display:flex; align-items:flex-start; gap:8px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-alt); font-size:0.8rem; cursor:pointer; margin-bottom:10px;">
+        <input type="checkbox" id="rst-auto-yearly" ${autoYearly ? 'checked' : ''} style="margin-top:2px;" />
+        <span>
+          <strong>📅 Αυτόματος ετήσιος μηδενισμός κάθε 1 Ιανουαρίου</strong><br/>
+          <span style="color:var(--ink-muted); font-size:0.75rem;">Την 1η ημέρα κάθε νέου έτους μηδενίζει αυτόματα τις περσινές εξαγωγές &amp; τα αρνητικά και μεταφέρει καθαρά τα θετικά υπόλοιπα στο νέο έτος.</span>
+        </span>
+      </label>
+
+      ${archives.length > 0 ? `
+        <div style="font-size:0.74rem; color:var(--ink-muted); margin-bottom:10px;">
+          <strong>Ιστορικό μηδενισμών:</strong>
+          ${archives.map((a) => `<div style="margin-top:2px;">• ${S.formatDateGR(a.cutoffDate)}: ${S.escapeHtml(a.reason)} (${a.movementsCleared} κιν., ${a.negativeItemsCleared} αρνητικά)</div>`).join('')}
+        </div>
+      ` : ''}
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal>Κλείσιμο</button>
+      </div>
+    `, (dialog) => {
+      dialog.querySelector('#rst-auto-yearly').addEventListener('change', (e) => {
+        if (!st.settings) st.settings = {};
+        st.settings.autoYearlyReset = Boolean(e.target.checked);
+        S.persist();
+        toast(st.settings.autoYearlyReset ? '✓ Ενεργοποιήθηκε ο αυτόματος μηδενισμός κάθε 1 Ιανουαρίου' : 'Απενεργοποιήθηκε ο αυτόματος ετήσιος μηδενισμός');
+      });
+
+      dialog.querySelector('#rst-keep-pos').addEventListener('click', () => {
+        if (!confirm('Να μηδενιστούν όλες οι παλιές εξαγωγές (Έργα/myTim.) & τα αρνητικά υπόλοιπα, κρατώντας τα θετικά αποθέματα, ώστε να μετράει καθαρά από την επόμενη εγγραφή;')) return;
+        const res = S.resetWarehouseCounters({ mode: 'keep_positive', cutoffDate: S.todayISO(), cutoffAt: Date.now() });
+        closeModal();
+        render();
+        toast(`✓ Έγινε μηδενισμός! Καθαρίστηκαν ${res.negCleared} αρνητικά, διατηρήθηκαν ${res.carriedForward} θετικά — μετράει από τώρα!`);
+      });
+
+      dialog.querySelector('#rst-full-zero').addEventListener('click', () => {
+        if (!confirm('ΠΡΟΣΟΧΗ: Να μηδενιστούν ΟΛΕΣ οι κινήσεις (θετικά & αρνητικά) στο 0 από σήμερα; (Κωδικοί, τιμές & κατηγορίες διατηρούνται.)')) return;
+        const res = S.resetWarehouseCounters({ mode: 'full_zero', cutoffDate: S.todayISO(), cutoffAt: Date.now() });
+        closeModal();
+        render();
+        toast(`✓ Πλήρης μηδενισμός (${res.prevMovCount} κινήσεις καθαρίστηκαν) — όλα στο 0 από την επόμενη εγγραφή!`);
+      });
+    });
+  }
+
   function boot() {
     S.init();
+    const annualNotice = S.consumeAnnualResetNotice && S.consumeAnnualResetNotice();
+    if (annualNotice) setTimeout(() => toast(annualNotice), 400);
 
     document.getElementById('btn-quick-add').addEventListener('click', () => openAddMovementModal(null));
     document.getElementById('btn-print-stock').addEventListener('click', printStockReport);

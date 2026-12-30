@@ -391,11 +391,26 @@ window.TNSync = (function () {
     if (!localSt) return remoteSt;
     if (!remoteSt) return localSt;
     const delSet = new Set([...(localSt.deletedIds || []), ...(remoteSt.deletedIds || [])]);
+    const lCutDate = String(localSt.syncCutoffDate || '');
+    const rCutDate = String(remoteSt.syncCutoffDate || '');
+    const mergedCutoffDate = lCutDate >= rCutDate ? lCutDate : rCutDate;
+    const mergedCutoffAt = Math.max(Number(localSt.syncCutoffAt) || 0, Number(remoteSt.syncCutoffAt) || 0);
+    const mergedAnnualYear = Math.max(Number(localSt.lastAnnualResetYear) || 0, Number(remoteSt.lastAnnualResetYear) || 0) || new Date().getFullYear();
+    const lAuto = localSt.settings && typeof localSt.settings.autoYearlyReset === 'boolean' ? localSt.settings.autoYearlyReset : undefined;
+    const rAuto = remoteSt.settings && typeof remoteSt.settings.autoYearlyReset === 'boolean' ? remoteSt.settings.autoYearlyReset : undefined;
+    const mergedSettings = Object.assign({}, remoteSt.settings || {}, localSt.settings || {}, {
+      autoYearlyReset: lAuto !== undefined ? lAuto : (rAuto !== undefined ? rAuto : true)
+    });
     return Object.assign({}, remoteSt, localSt, {
       items: mergeArrayById(localSt.items, remoteSt.items, delSet),
       movements: mergeArrayById(localSt.movements, remoteSt.movements, delSet)
         .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
       pendingReceipts: mergeArrayById(localSt.pendingReceipts, remoteSt.pendingReceipts, delSet),
+      yearlyArchives: mergeArrayById(localSt.yearlyArchives, remoteSt.yearlyArchives, delSet).slice(0, 15),
+      syncCutoffDate: mergedCutoffDate || '2026-12-12',
+      syncCutoffAt: mergedCutoffAt,
+      lastAnnualResetYear: mergedAnnualYear,
+      settings: mergedSettings,
       deletedIds: Array.from(delSet),
       updatedAt: new Date().toISOString()
     });
@@ -1224,12 +1239,17 @@ window.TNSync = (function () {
     }
 
     const syncCutoff = (opts && opts.ignoreCutoff) ? '' : (apState.syncCutoffDate || '2026-12-12');
+    const syncCutoffAt = (opts && opts.ignoreCutoff) ? 0 : (Number(apState.syncCutoffAt) || 0);
     imer.projects.forEach((p) => {
       (p.materials || []).forEach((m) => {
         const q = Number(m.qty) || 0;
         if (q === 0) return;
         const mDate = String(m.date || '').slice(0, 10);
         if (syncCutoff && mDate && mDate < syncCutoff) return;
+        if (syncCutoffAt > 0) {
+          const mTs = toTs(m.updatedAt || m.createdAt);
+          if ((mTs > 0 && mTs < syncCutoffAt) || (!mTs && syncCutoff && mDate && mDate <= syncCutoff)) return;
+        }
         const item = ensureItem(m.catalogCode, m.description || m.catalogDesc, m.unit, m.unitNetPrice, m.category);
         if (m.origin === 'return_to_edra') {
           if (upsertMov(item, 'project_return_in', Math.abs(q), m.date, `imerologio_ret:${p.id}:${m.id}`, `Επιστροφή από έργο: ${p.name}`)) added++;
@@ -1644,7 +1664,7 @@ window.TNSync = (function () {
           writeJson(storageKey, merged);
           const slim = Object.assign({}, merged);
           if (slim.catalog) slim.catalog = { sourceFile: slim.catalog.sourceFile || '', updatedAt: slim.catalog.updatedAt || '' };
-          if (slim.settings) slim.settings = { hasGeminiKey: Boolean(slim.settings.geminiApiKey) }; // Never upload API key to cloud!
+          if (slim.settings) slim.settings = { hasGeminiKey: Boolean(slim.settings.geminiApiKey), autoYearlyReset: slim.settings.autoYearlyReset !== false }; // Never upload API key to cloud!
           await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
         }
       } else if (appKey === 'mytimologio') {
