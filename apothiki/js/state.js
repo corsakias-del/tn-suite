@@ -12,6 +12,112 @@ window.ApothikiState = (function () {
   const SStore = window.ApothikiStorage;
   const Xlsx = window.ApothikiXlsx;
 
+  const VARIANT_PRESETS = {
+    wires: [
+      { label: 'Καφέ', color: '#92400e' },
+      { label: 'Μπλε', color: '#2563eb' },
+      { label: 'Κιτρινοπράσινο', color: '#84cc16' },
+      { label: 'Μαύρο', color: '#1f2937' },
+      { label: 'Γκρι', color: '#64748b' },
+      { label: 'Λευκό', color: '#e2e8f0' },
+      { label: 'Κόκκινο', color: '#dc2626' }
+    ],
+    switches: [
+      { label: 'Λευκό', color: '#e2e8f0' },
+      { label: 'Ανθρακί', color: '#334155' },
+      { label: 'Σαμπανί', color: '#d4af37' },
+      { label: 'Ασημί', color: '#94a3b8' },
+      { label: 'Μαύρο', color: '#111827' }
+    ],
+    lighting: [
+      { label: '3000K Θερμό', color: '#f59e0b' },
+      { label: '4000K Φυσικό', color: '#fde68a' },
+      { label: '6000K Ψυχρό', color: '#38bdf8' }
+    ]
+  };
+
+  function detectVariantFromText(text) {
+    const low = Xlsx.normalizeText(text || '');
+    if (!low) return null;
+    const rules = [
+      { re: /κιτρινοπρασ|κιτρ\.?\/?πρασ|γειωσ|y\/g|yellow.?green/, label: 'Κιτρινοπράσινο', color: '#84cc16' },
+      { re: /\bκαφε\b|\bbrown\b/, label: 'Καφέ', color: '#92400e' },
+      { re: /\bμπλε\b|\bblue\b/, label: 'Μπλε', color: '#2563eb' },
+      { re: /\bμαυρ[οη]?\b|\bblack\b/, label: 'Μαύρο', color: '#1f2937' },
+      { re: /\bγκρι\b|\bgrey\b|\bgray\b/, label: 'Γκρι', color: '#64748b' },
+      { re: /\bανθρακ[ιη]?\b|\banthracite\b/, label: 'Ανθρακί', color: '#334155' },
+      { re: /\bσαμπαν[ιη]?\b|\bchampagne\b/, label: 'Σαμπανί', color: '#d4af37' },
+      { re: /\bασημ[ιη]?\b|\bsilver\b/, label: 'Ασημί', color: '#94a3b8' },
+      { re: /\bκοκκιν[οη]?\b|\bred\b/, label: 'Κόκκινο', color: '#dc2626' },
+      { re: /\bλευκ[οη]?\b|\bασπρ[οη]?\b|\bwhite\b/, label: 'Λευκό', color: '#e2e8f0' },
+      { re: /\b3000\s*k\b/, label: '3000K Θερμό', color: '#f59e0b' },
+      { re: /\b4000\s*k\b/, label: '4000K Φυσικό', color: '#fde68a' },
+      { re: /\b6000\s*k\b|\b6500\s*k\b/, label: '6000K Ψυχρό', color: '#38bdf8' }
+    ];
+    for (let i = 0; i < rules.length; i++) {
+      if (rules[i].re.test(low)) return { label: rules[i].label, color: rules[i].color };
+    }
+    return null;
+  }
+
+  function computeVariantsSummary(item, totalBalance) {
+    const list = (item && Array.isArray(item.variants))
+      ? item.variants.filter((v) => v && String(v.label || '').trim())
+      : [];
+    const assignedSum = Math.round(list.reduce((s, v) => s + (Number(v.qty) || 0), 0) * 1000) / 1000;
+    const bal = Math.round((Number(totalBalance) || 0) * 1000) / 1000;
+    const unassigned = Math.round((bal - assignedSum) * 1000) / 1000;
+    return {
+      hasVariants: list.length > 0,
+      variants: list,
+      assignedSum,
+      unassigned
+    };
+  }
+
+  function adjustItemVariant(item, label, qtyDelta, color) {
+    if (!item || !label) return false;
+    const cleanLabel = String(label).trim();
+    const delta = Number(qtyDelta) || 0;
+    if (!cleanLabel || delta === 0) return false;
+    if (!Array.isArray(item.variants)) item.variants = [];
+    const norm = Xlsx.normalizeText(cleanLabel);
+    let found = item.variants.find((v) => Xlsx.normalizeText(v.label) === norm);
+    if (found) {
+      found.qty = Math.max(0, Math.round(((Number(found.qty) || 0) + delta) * 1000) / 1000);
+      if (color && !found.color) found.color = color;
+    } else if (delta > 0) {
+      item.variants.push({
+        label: cleanLabel,
+        qty: Math.round(delta * 1000) / 1000,
+        color: color || '#64748b'
+      });
+    }
+    item.updatedAt = new Date().toISOString();
+    return true;
+  }
+
+  function setItemVariants(itemId, variantsArray, syncTotalBalance) {
+    const item = state.items.find((i) => i.id === itemId);
+    if (!item) return null;
+    const cleaned = (Array.isArray(variantsArray) ? variantsArray : [])
+      .map((v) => ({
+        label: String((v && v.label) || '').trim(),
+        qty: Math.max(0, Math.round((Number(v && v.qty) || 0) * 1000) / 1000),
+        color: String((v && v.color) || '#64748b')
+      }))
+      .filter((v) => v.label);
+    item.variants = cleaned;
+    item.updatedAt = new Date().toISOString();
+    if (syncTotalBalance) {
+      const sum = Math.round(cleaned.reduce((s, v) => s + v.qty, 0) * 1000) / 1000;
+      setDirectBalance(item.id, sum, 'Ενημέρωση υπολοίπου από υποείδη/παραλλαγές');
+    } else {
+      persist();
+    }
+    return item;
+  }
+
   const MOVEMENT_META = {
     invoice_in: { label: '📥 Τιμολόγιο Αγοράς', pill: 'pill-green', sign: '+' },
     manual_in: { label: '➕ Χειροκίνητη Εισαγωγή', pill: 'pill-blue', sign: '+' },
@@ -783,6 +889,10 @@ window.ApothikiState = (function () {
         sourceApp: rec.source || 'receipt',
         note: (projectName ? `Επιστροφή από ${projectName}` : 'Επιστροφή από Έργο') + (rec.note ? ` (${rec.note})` : '')
       });
+      if (Array.isArray(item.variants) && item.variants.length > 0) {
+        const hit = (opts && opts.variantLabel) ? { label: opts.variantLabel, color: '' } : detectVariantFromText(`${rec.description || ''} ${rec.note || ''}`);
+        if (hit) adjustItemVariant(item, hit.label, Math.abs(rec.qty), hit.color);
+      }
     } else {
       addMovement({
         itemId: item.id,
@@ -792,6 +902,12 @@ window.ApothikiState = (function () {
         sourceApp: rec.source || 'receipt',
         note: rec.note || (rec.source === 'barcode_scan' ? 'Παραλαβή QR/Barcode' : 'Παραλαβή από Φωτογραφία')
       });
+      // If item already uses Variants AND receipt explicitly names a color/variant, auto-route to that variant;
+      // otherwise leave as unassigned ("Αταξινόμητο") without breaking or duplicating the parent item!
+      if (Array.isArray(item.variants) && item.variants.length > 0) {
+        const hit = (opts && opts.variantLabel) ? { label: opts.variantLabel, color: '' } : detectVariantFromText(`${rec.description || ''} ${rec.note || ''}`);
+        if (hit) adjustItemVariant(item, hit.label, Math.abs(rec.qty), hit.color);
+      }
     }
 
     state.pendingReceipts = state.pendingReceipts.filter((r) => r.id !== rcpId);
@@ -802,6 +918,7 @@ window.ApothikiState = (function () {
   }
 
   return {
+    VARIANT_PRESETS,
     MOVEMENT_META,
     uid,
     todayISO,
@@ -812,6 +929,10 @@ window.ApothikiState = (function () {
     init,
     get,
     persist,
+    detectVariantFromText,
+    computeVariantsSummary,
+    adjustItemVariant,
+    setItemVariants,
     comparePrice,
     getReferencePrice,
     formatPriceTrendBadge,

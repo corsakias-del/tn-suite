@@ -550,44 +550,63 @@ window.TNSync = (function () {
         existingRefs.add(ref);
       });
 
-      // 2. Paid Helper Attendance (computedCost > 0) -> Vision Board Γρήγορη (category: 'helper')
+      // 2. Daily Helper Attendance (rateType !== 'monthly' & computedCost > 0) -> DIRECTLY into Vision Board Βοηθός (state.helper)!
+      // Monthly helpers (rateType === 'monthly', e.g., Θανάσης) are NOT auto-sent; entered manually in VB on payroll.
+      const helperDefs = Array.isArray(imer.helpers) ? imer.helpers : [];
+      if (!Array.isArray(vbState.helper)) vbState.helper = [];
       Object.keys(p.diaryDays || {}).forEach((dKey) => {
         const day = p.diaryDays[dKey];
         (day && day.helpers || []).forEach((h) => {
+          const hDef = helperDefs.find((hd) => hd.id === h.helperId) || null;
+          const rType = h.rateType || (hDef && hDef.rateType) || 'daily';
+          if (rType === 'monthly') { skipped++; return; }
           const cost = Number(h && h.computedCost) || 0;
           if (!(cost > 0)) return;
           if (h.source === 'vision_board') { skipped++; return; }
           const ref = `imer_hlp:${p.id}:${dKey}:${h.helperId || normGr(h.helperName)}`;
-          if (existingRefs.has(ref) || vbDeleted.has(ref)) {
+          if (vbDeleted.has(ref)) {
             skipped++;
+            return;
+          }
+          const existingHlp = vbState.helper.find((x) => String(x.id) === ref || x.tnSyncRef === ref);
+          const noteText = `[Ημερολόγιο: ${projKey}] Βοηθός ${h.helperName || ''}${h.factor === 0.5 ? ' (½ μέρα)' : ''}`.trim();
+          if (existingHlp) {
+            if (Math.abs((Number(existingHlp.amount) || 0) - cost) >= 0.01 || existingHlp.notes !== noteText) {
+              existingHlp.amount = cost;
+              existingHlp.notes = noteText;
+              existingHlp.updatedAt = Date.now();
+              addedHelpers++;
+            } else {
+              skipped++;
+            }
             return;
           }
           if (alreadyFinalizedSame('helper', dKey, cost)) {
             skipped++;
             return;
           }
-          const noteText = `[Ημερολόγιο: ${projKey}] Βοηθός ${h.helperName || ''}${h.factor === 0.5 ? ' (½ μέρα)' : ''}`.trim();
-          vbState.quickItems.unshift({
+          vbState.helper.unshift({
             id: ref,
             tnSyncRef: ref,
             sourceApp: 'imerologio_ergou',
             date: dKey,
-            category: 'helper',
+            kind: 'Ημερομίσθιο βοηθού (ημερήσιο)',
             amount: cost,
-            note: noteText,
-            helperName: h.helperName || '',
             project: p.name,
-            dedupKey: ['quick', dKey, 'helper', cost.toFixed(2), noteText.toLowerCase()].join('|'),
+            helperName: h.helperName || '',
+            notes: noteText,
+            dedupKey: ['helper', dKey, 'ημερομισθιο βοηθου (ημερησιο)', cost.toFixed(2), noteText.toLowerCase()].join('|'),
             updatedAt: Date.now()
           });
+          // Clean up any older quickItems draft with same ref if present
+          vbState.quickItems = (vbState.quickItems || []).filter((q) => String(q.id) !== ref && q.tnSyncRef !== ref);
           addedHelpers++;
-          addedQuick++;
           existingRefs.add(ref);
         });
       });
     });
 
-    if (addedQuick > 0) {
+    if (addedQuick > 0 || addedHelpers > 0) {
       vbState.pendingSync = true;
       vbState.updatedAt = Date.now();
       writeJson(STORAGE_KEYS.visionBoard, vbState);
@@ -603,8 +622,78 @@ window.TNSync = (function () {
       addedHelpers,
       addedQuick,
       skipped,
-      totalAdded: addedQuick
+      totalAdded: addedQuick + addedHelpers
     };
+  }
+
+  // Real-time direct sync for a single daily helper attendance entry: Ημερολόγιο -> Vision Board Βοηθός (state.helper)
+  // Monthly helpers (rateType === 'monthly') are intentionally ignored (entered manually on payroll in Vision Board).
+  function syncDailyHelperToVisionBoard(project, dateKey, helperEntry, isRemoved) {
+    if (!project || !dateKey || !helperEntry) return { ok: false, skipped: true };
+    const imer = readJson(STORAGE_KEYS.imerologio, null);
+    const helperDefs = (imer && Array.isArray(imer.helpers)) ? imer.helpers : [];
+    const hDef = helperDefs.find((hd) => hd.id === helperEntry.helperId) || null;
+    const rType = helperEntry.rateType || (hDef && hDef.rateType) || 'daily';
+    if (rType === 'monthly') return { ok: true, skipped: true, reason: 'monthly' };
+
+    const vbState = readJson(STORAGE_KEYS.visionBoard, null);
+    if (!vbState || typeof vbState !== 'object') return { ok: false, skipped: true };
+    if (!Array.isArray(vbState.helper)) vbState.helper = [];
+    if (!Array.isArray(vbState.quickItems)) vbState.quickItems = [];
+    if (!Array.isArray(vbState.deletedIds)) vbState.deletedIds = [];
+
+    const ref = `imer_hlp:${project.id}:${dateKey}:${helperEntry.helperId || normGr(helperEntry.helperName)}`;
+    const cost = Number(helperEntry.computedCost) || 0;
+    const projKey = project.name || 'Έργο';
+
+    if (isRemoved || !(cost > 0)) {
+      const before = vbState.helper.length;
+      vbState.helper = vbState.helper.filter((x) => String(x.id) !== ref && x.tnSyncRef !== ref);
+      vbState.quickItems = vbState.quickItems.filter((q) => String(q.id) !== ref && q.tnSyncRef !== ref);
+      if (vbState.helper.length !== before) {
+        if (!vbState.deletedIds.includes(ref)) vbState.deletedIds.push(ref);
+        vbState.pendingSync = true;
+        vbState.updatedAt = Date.now();
+        writeJson(STORAGE_KEYS.visionBoard, vbState);
+        pushVisionBoardQuickItemsToCloud();
+        return { ok: true, action: 'removed', ref };
+      }
+      return { ok: true, action: 'none' };
+    }
+
+    // Revive if previously tombstoned
+    vbState.deletedIds = vbState.deletedIds.filter((d) => String(d) !== ref);
+    vbState.quickItems = vbState.quickItems.filter((q) => String(q.id) !== ref && q.tnSyncRef !== ref);
+    const noteText = `[Ημερολόγιο: ${projKey}] Βοηθός ${helperEntry.helperName || ''}${helperEntry.factor === 0.5 ? ' (½ μέρα)' : ''}`.trim();
+    const existing = vbState.helper.find((x) => String(x.id) === ref || x.tnSyncRef === ref);
+    if (existing) {
+      existing.date = dateKey;
+      existing.kind = 'Ημερομίσθιο βοηθού (ημερήσιο)';
+      existing.amount = cost;
+      existing.project = projKey;
+      existing.helperName = helperEntry.helperName || '';
+      existing.notes = noteText;
+      existing.updatedAt = Date.now();
+    } else {
+      vbState.helper.unshift({
+        id: ref,
+        tnSyncRef: ref,
+        sourceApp: 'imerologio_ergou',
+        date: dateKey,
+        kind: 'Ημερομίσθιο βοηθού (ημερήσιο)',
+        amount: cost,
+        project: projKey,
+        helperName: helperEntry.helperName || '',
+        notes: noteText,
+        dedupKey: ['helper', dateKey, 'ημερομισθιο βοηθου (ημερησιο)', cost.toFixed(2), noteText.toLowerCase()].join('|'),
+        updatedAt: Date.now()
+      });
+    }
+    vbState.pendingSync = true;
+    vbState.updatedAt = Date.now();
+    writeJson(STORAGE_KEYS.visionBoard, vbState);
+    pushVisionBoardQuickItemsToCloud();
+    return { ok: true, action: existing ? 'updated' : 'added', ref, amount: cost };
   }
 
   // Bridge 1B (Reverse): Vision Board 2027 -> Ημερολόγιο Έργου
@@ -1596,10 +1685,11 @@ window.TNSync = (function () {
       const local = readJson(STORAGE_KEYS.visionBoard, null) || {};
       const delSet = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])].map(String));
       const mergedQuick = mergeArrayById(local.quickItems || [], remote.quickItems || [], delSet);
+      const mergedHelper = mergeArrayById(local.helper || [], remote.helper || [], delSet);
       const mergedVb = Object.assign({}, remote, local, {
         payments: mergeArrayById(local.payments || [], remote.payments || [], delSet),
         expenses: mergeArrayById(local.expenses || [], remote.expenses || [], delSet),
-        helper: mergeArrayById(local.helper || [], remote.helper || [], delSet),
+        helper: mergedHelper,
         materials: mergeArrayById(local.materials || [], remote.materials || [], delSet),
         projectExtras: mergeArrayById(local.projectExtras || [], remote.projectExtras || [], delSet),
         quickItems: mergedQuick,
@@ -1609,10 +1699,11 @@ window.TNSync = (function () {
       writeJson(STORAGE_KEYS.visionBoard, mergedVb);
       await fbFns.setDoc(ref, cleanForFirestore({
         quickItems: mergedQuick,
+        helper: mergedHelper,
         deletedIds: Array.from(delSet),
         updatedAt: Date.now()
       }), { merge: true });
-      return { ok: true, quickCount: mergedQuick.length };
+      return { ok: true, quickCount: mergedQuick.length, helperCount: mergedHelper.length };
     } catch (err) {
       return { ok: false, message: 'Σφάλμα push Γρήγορης Vision Board: ' + (err.message || err) };
     }
@@ -1887,6 +1978,7 @@ window.TNSync = (function () {
     mergeImerologioStates,
     mergeApothikiStates,
     syncImerologioToVisionBoard,
+    syncDailyHelperToVisionBoard,
     syncVisionBoardToImerologio,
     sendMyTimologioQuote,
     syncSuiteToApothiki,

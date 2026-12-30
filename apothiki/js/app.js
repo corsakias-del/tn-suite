@@ -307,8 +307,11 @@ window.ApothikiApp = (function () {
           <input id="ed-min" type="number" step="1" min="0" class="form-input" value="${it.minThreshold || 0}" />
         </div>
 
-        <div class="modal-footer" style="justify-content:space-between;">
-          <button type="button" id="ed-delete-item" class="btn btn-danger-soft btn-sm">🗑️ Διαγραφή Είδους</button>
+        <div class="modal-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="ed-delete-item" class="btn btn-danger-soft btn-sm">🗑️ Διαγραφή</button>
+            <button type="button" id="ed-open-variants" class="btn btn-outline btn-sm">🎨 Υποείδη${(it.variants && it.variants.length) ? ` (${it.variants.length})` : ''}</button>
+          </div>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
             <button type="submit" class="btn btn-primary">Αποθήκευση</button>
@@ -316,6 +319,11 @@ window.ApothikiApp = (function () {
         </div>
       </form>
     `, (dialog) => {
+      dialog.querySelector('#ed-open-variants').addEventListener('click', () => {
+        closeModal();
+        const latestRow = S.computeStock().rows.find((r) => r.item.id === it.id) || row;
+        openVariantsModal(latestRow);
+      });
       dialog.querySelector('#ed-delete-item').addEventListener('click', () => {
         if (!confirm(`Να διαγραφεί το είδος «${it.description}» και όλες οι κινήσεις του;`)) return;
         S.deleteItem(it.id);
@@ -369,6 +377,153 @@ window.ApothikiApp = (function () {
         toast('Οι αλλαγές αποθηκεύτηκαν!');
       });
     });
+  }
+
+  /* ---------------- Generic Variants / Sub-items Modal (Colors, Finishes, Types) ---------------- */
+  function openVariantsModal(row) {
+    const it = S.ensureRealItemFromRow(row) || row.item;
+    const totalBal = Math.round((Number(row.balance) || 0) * 1000) / 1000;
+    let draft = Array.isArray(it.variants)
+      ? it.variants.map((v) => ({ label: String(v.label || ''), qty: Number(v.qty) || 0, color: v.color || '#64748b' }))
+      : [];
+
+    function drawModal() {
+      const assigned = Math.round(draft.reduce((s, v) => s + (Number(v.qty) || 0), 0) * 1000) / 1000;
+      const unassigned = Math.round((totalBal - assigned) * 1000) / 1000;
+      const unColor = unassigned > 0.001 ? '#b45309' : (unassigned < -0.001 ? '#be123c' : '#047857');
+
+      openModal(`
+        <div class="modal-header">
+          <div>
+            <h2>🎨 Υποείδη / Παραλλαγές</h2>
+            <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(it.code ? '[' + it.code + '] ' : '')}${S.escapeHtml(it.description)}</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+        </div>
+
+        <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; font-size:0.82rem;">
+          <div>Συνολικό Υπόλοιπο Είδους: <strong>${S.formatQty(totalBal)} ${S.escapeHtml(it.unit)}</strong></div>
+          <div>Κατανεμημένα: <strong>${S.formatQty(assigned)}</strong> • <span style="color:${unColor}; font-weight:800;">⚪ Αταξινόμητο: ${S.formatQty(unassigned)} ${S.escapeHtml(it.unit)}</span></div>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <div style="font-size:0.74rem; color:var(--ink-muted); margin-bottom:5px;">Γρήγορα Πρότυπα (1 κλικ — μπορείτε να προσθέσετε όποιο υποείδος θέλετε):</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-xs" data-var-preset="wires">🔌 Χρώματα Καλωδίων</button>
+            <button type="button" class="btn btn-outline btn-xs" data-var-preset="switches">🎛️ Χρώματα Διακοπτικού</button>
+            <button type="button" class="btn btn-outline btn-xs" data-var-preset="lighting">💡 Θερμοκρασίες LED</button>
+          </div>
+        </div>
+
+        <div id="var-rows" style="display:grid; gap:7px; max-height:290px; overflow-y:auto; margin-bottom:10px;">
+          ${draft.length === 0
+            ? '<div style="padding:14px; text-align:center; color:var(--ink-muted); font-size:0.82rem; border:1px dashed var(--border); border-radius:10px;">Δεν έχουν οριστεί υποείδη ακόμα. Επιλέξτε πρότυπο παραπάνω ή προσθέστε ελεύθερα παρακάτω.</div>'
+            : draft.map((v, idx) => `
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:6px 8px; border:1px solid var(--border); border-radius:9px; background:var(--bg-subtle, #f8fafc);" data-var-idx="${idx}">
+                <input type="color" data-var-color="${idx}" value="${S.escapeHtml(v.color || '#64748b')}" style="width:28px; height:28px; border:none; background:none; padding:0; cursor:pointer; flex-shrink:0;" title="Χρώμα ετικέτας" />
+                <input type="text" data-var-label="${idx}" class="form-input" style="flex:1; min-width:110px; padding:5px 8px; font-size:0.84rem;" value="${S.escapeHtml(v.label)}" placeholder="Όνομα υποείδους..." />
+                <input type="number" step="0.01" min="0" data-var-qty="${idx}" class="form-input" style="width:86px; padding:5px 8px; font-weight:700; text-align:right; font-size:0.85rem;" value="${v.qty}" />
+                <span style="font-size:0.74rem; color:var(--ink-muted);">${S.escapeHtml(it.unit)}</span>
+                ${unassigned > 0.001 ? `<button type="button" class="btn btn-outline btn-xs" data-var-dump="${idx}" title="Μεταφορά όλου του αταξινόμητου (+${S.formatQty(unassigned)}) εδώ">+${S.formatQty(unassigned)}</button>` : ''}
+                <button type="button" class="btn btn-danger-soft btn-xs" data-var-del="${idx}" title="Αφαίρεση υποείδους">✕</button>
+              </div>
+            `).join('')}
+        </div>
+
+        <form id="var-add-form" style="display:flex; gap:6px; margin-bottom:12px;">
+          <input id="var-new-color" type="color" value="#3b82f6" style="width:36px; height:36px; border:1px solid var(--border); border-radius:8px; padding:2px; background:#fff; cursor:pointer;" title="Χρώμα" />
+          <input id="var-new-label" class="form-input" style="flex:1;" placeholder="+ Νέο υποείδος (π.χ. Καφέ, Ανθρακί, 16A, IP65...)" />
+          <input id="var-new-qty" type="number" step="0.01" min="0" class="form-input" style="width:85px;" placeholder="Ποσ." />
+          <button type="submit" class="btn btn-outline btn-sm">+ Προσθήκη</button>
+        </form>
+
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--ink-secondary); margin-bottom:12px; cursor:pointer;">
+          <input type="checkbox" id="var-sync-total" ${assigned > 0 && Math.abs(assigned - totalBal) > 0.001 && totalBal === 0 ? 'checked' : ''} />
+          <span>Ενημέρωση και του συνολικού υπολοίπου του είδους στο άθροισμα των υποειδών (<strong>${S.formatQty(assigned)} ${S.escapeHtml(it.unit)}</strong>)</span>
+        </label>
+
+        <div class="modal-footer" style="justify-content:space-between;">
+          <span style="font-size:0.74rem; color:var(--ink-muted);">Οι αυτόματες εισαγωγές PDF μένουν στο 1 γονικό είδος χωρίς διπλοεγγραφές.</span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
+            <button type="button" id="var-save-btn" class="btn btn-primary">✓ Αποθήκευση Υποειδών</button>
+          </div>
+        </div>
+      `, (dialog) => {
+        function syncInputsIntoDraft() {
+          dialog.querySelectorAll('[data-var-idx]').forEach((rowEl) => {
+            const i = Number(rowEl.getAttribute('data-var-idx'));
+            if (!draft[i]) return;
+            const cEl = rowEl.querySelector(`[data-var-color="${i}"]`);
+            const lEl = rowEl.querySelector(`[data-var-label="${i}"]`);
+            const qEl = rowEl.querySelector(`[data-var-qty="${i}"]`);
+            if (cEl) draft[i].color = cEl.value;
+            if (lEl) draft[i].label = lEl.value;
+            if (qEl) draft[i].qty = Math.max(0, Number(qEl.value) || 0);
+          });
+        }
+
+        dialog.querySelectorAll('[data-var-preset]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            syncInputsIntoDraft();
+            const key = btn.getAttribute('data-var-preset');
+            const preset = (S.VARIANT_PRESETS && S.VARIANT_PRESETS[key]) || [];
+            const existing = new Set(draft.map((v) => Xlsx.normalizeText(v.label)));
+            preset.forEach((p) => {
+              if (!existing.has(Xlsx.normalizeText(p.label))) {
+                draft.push({ label: p.label, qty: 0, color: p.color });
+                existing.add(Xlsx.normalizeText(p.label));
+              }
+            });
+            drawModal();
+          });
+        });
+
+        dialog.querySelectorAll('[data-var-dump]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            syncInputsIntoDraft();
+            const idx = Number(btn.getAttribute('data-var-dump'));
+            const curAssigned = draft.reduce((s, v) => s + (Number(v.qty) || 0), 0);
+            const rem = Math.max(0, Math.round((totalBal - curAssigned) * 1000) / 1000);
+            if (draft[idx] && rem > 0) {
+              draft[idx].qty = Math.round(((Number(draft[idx].qty) || 0) + rem) * 1000) / 1000;
+              drawModal();
+            }
+          });
+        });
+
+        dialog.querySelectorAll('[data-var-del]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            syncInputsIntoDraft();
+            const idx = Number(btn.getAttribute('data-var-del'));
+            draft.splice(idx, 1);
+            drawModal();
+          });
+        });
+
+        dialog.querySelector('#var-add-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          syncInputsIntoDraft();
+          const lbl = dialog.querySelector('#var-new-label').value.trim();
+          if (!lbl) return;
+          const col = dialog.querySelector('#var-new-color').value || '#64748b';
+          const q = Math.max(0, Number(dialog.querySelector('#var-new-qty').value) || 0);
+          draft.push({ label: lbl, qty: q, color: col });
+          drawModal();
+        });
+
+        dialog.querySelector('#var-save-btn').addEventListener('click', () => {
+          syncInputsIntoDraft();
+          const syncTot = Boolean(dialog.querySelector('#var-sync-total') && dialog.querySelector('#var-sync-total').checked);
+          S.setItemVariants(it.id, draft, syncTot);
+          closeModal();
+          render();
+          toast(`Αποθηκεύτηκαν ${draft.filter((v) => v.label.trim()).length} υποείδη για «${it.description}»!`);
+        });
+      });
+    }
+
+    drawModal();
   }
 
   /* ---------------- Print & CSV Export ---------------- */
@@ -556,6 +711,22 @@ window.ApothikiApp = (function () {
                 ${filtered.map((r) => {
                   const totalOut = r.projectOutQty + r.timologioOutQty + r.manualOutQty;
                   const balPill = r.balance < 0 ? 'pill-rose' : (r.isLow ? 'pill-amber' : (r.balance > 0 ? 'pill-green' : 'pill-slate'));
+                  const vSum = S.computeVariantsSummary(r.item, r.balance);
+                  const variantsChipsHtml = vSum.hasVariants ? `
+                    <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:5px;">
+                      ${vSum.variants.filter((v) => v.qty > 0 || vSum.variants.length <= 6).map((v) => `
+                        <button type="button" data-variants-item="${r.item.id}" style="display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; border:1px solid rgba(100,116,139,0.28); background:#fff; font-size:0.7rem; font-weight:700; color:#334155; cursor:pointer;" title="Κλικ για επεξεργασία υποειδών">
+                          <span style="width:8px; height:8px; border-radius:50%; background:${S.escapeHtml(v.color || '#64748b')}; border:1px solid rgba(0,0,0,0.2); display:inline-block;"></span>
+                          ${S.escapeHtml(v.label)}: ${S.formatQty(v.qty)}
+                        </button>
+                      `).join('')}
+                      ${Math.abs(vSum.unassigned) > 0.001 ? `
+                        <button type="button" data-variants-item="${r.item.id}" style="display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; border:1px dashed ${vSum.unassigned > 0 ? '#f59e0b' : '#f43f5e'}; background:${vSum.unassigned > 0 ? '#fffbeb' : '#fff1f2'}; font-size:0.7rem; font-weight:700; color:${vSum.unassigned > 0 ? '#92400e' : '#be123c'}; cursor:pointer;" title="Ποσότητα χωρίς επιλεγμένο υποείδος — κλικ για κατανομή">
+                          ⚪ Αταξινόμητο: ${S.formatQty(vSum.unassigned)}
+                        </button>
+                      ` : ''}
+                    </div>
+                  ` : '';
                   return `
                     <tr>
                       <td>
@@ -569,6 +740,7 @@ window.ApothikiApp = (function () {
                             ? S.formatPriceTrendBadge(r.item.previousUnitNetPrice, r.item.unitNetPrice, { compact: true })
                             : ''}
                         </div>
+                        ${variantsChipsHtml}
                       </td>
                       <td class="num text-emerald">+${S.formatQty(r.inQty)}</td>
                       <td class="num text-amber">−${S.formatQty(totalOut)}</td>
@@ -582,6 +754,7 @@ window.ApothikiApp = (function () {
                         <div class="qty-controls">
                           <button type="button" class="btn btn-outline btn-xs" data-step-item="${r.item.id}" data-step-delta="-1" title="Αφαίρεση 1">−1</button>
                           <button type="button" class="btn btn-outline btn-xs" data-step-item="${r.item.id}" data-step-delta="1" title="Προσθήκη 1">+1</button>
+                          <button type="button" class="btn ${vSum.hasVariants ? 'btn-amber' : 'btn-outline'} btn-xs" data-variants-item="${r.item.id}" title="Υποείδη / Παραλλαγές (χρώματα, τύποι)">🎨${vSum.hasVariants ? ' ' + vSum.variants.length : ''}</button>
                           <button type="button" class="btn btn-outline btn-xs" data-edit-item="${r.item.id}" title="Ορισμός ποσότητας / Επεξεργασία">✎ Ορισμός</button>
                         </div>
                       </td>
@@ -643,6 +816,14 @@ window.ApothikiApp = (function () {
         const id = b.getAttribute('data-edit-item');
         const row = stock.rows.find((r) => r.item.id === id);
         if (row) openEditItemModal(row);
+      });
+    });
+
+    main.querySelectorAll('[data-variants-item]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.getAttribute('data-variants-item');
+        const row = stock.rows.find((r) => r.item.id === id);
+        if (row) openVariantsModal(row);
       });
     });
   }

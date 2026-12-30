@@ -2,7 +2,7 @@
    Service Worker — Offline-First App Shell Cache
    ========================================================= */
 
-const CACHE_NAME = 'imerologio-ergou-v21';
+const CACHE_NAME = 'imerologio-ergou-v22';
 const ASSETS = [
   './',
   './index.html',

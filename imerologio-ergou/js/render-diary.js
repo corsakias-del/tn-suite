@@ -76,6 +76,10 @@ window.RenderDiary = (function () {
 
   function deleteDiaryDay(project, dateKey) {
     if (project.diaryDays && project.diaryDays[dateKey]) {
+      const prevHelpers = Array.isArray(project.diaryDays[dateKey].helpers) ? project.diaryDays[dateKey].helpers.slice() : [];
+      if (window.TNSync && typeof window.TNSync.syncDailyHelperToVisionBoard === 'function') {
+        prevHelpers.forEach((h) => window.TNSync.syncDailyHelperToVisionBoard(project, dateKey, h, true));
+      }
       delete project.diaryDays[dateKey];
     }
     markDiaryDeleted(project, dateKey);
@@ -375,9 +379,13 @@ window.RenderDiary = (function () {
         const day = ensureDay(project, activeDate);
         const idx = day.helpers.findIndex((h) => h.helperId === helperId);
         if (idx >= 0) {
+          const removedH = day.helpers[idx];
           day.helpers.splice(idx, 1);
           recordHelperOp(day, helperId, 'off', null);
           cleanupEmptyDay(project, activeDate);
+          if (window.TNSync && typeof window.TNSync.syncDailyHelperToVisionBoard === 'function') {
+            window.TNSync.syncDailyHelperToVisionBoard(project, activeDate, removedH, true);
+          }
         } else {
           const entry = {
             helperId: helperObj.id,
@@ -389,7 +397,14 @@ window.RenderDiary = (function () {
           };
           day.helpers.push(entry);
           recordHelperOp(day, helperId, 'on', entry);
-          window.App.toast(`Καταχωρήθηκε ο βοηθός ${helperObj.name}`);
+          if (window.TNSync && typeof window.TNSync.syncDailyHelperToVisionBoard === 'function') {
+            window.TNSync.syncDailyHelperToVisionBoard(project, activeDate, entry, false);
+          }
+          window.App.toast(
+            entry.rateType !== 'monthly' && entry.computedCost > 0
+              ? `Καταχωρήθηκε ο βοηθός ${helperObj.name} (+ ενημερώθηκε το Vision Board ✓)`
+              : `Καταχωρήθηκε ο βοηθός ${helperObj.name}`
+          );
         }
         S.persist();
         window.App.render();
@@ -414,6 +429,9 @@ window.RenderDiary = (function () {
         recordHelperOp(day, helperId, 'on', entry);
         touchDay(project, activeDate);
         S.persist();
+        if (window.TNSync && typeof window.TNSync.syncDailyHelperToVisionBoard === 'function') {
+          window.TNSync.syncDailyHelperToVisionBoard(project, activeDate, entry, false);
+        }
         window.App.render();
       });
     });
@@ -459,11 +477,15 @@ window.RenderDiary = (function () {
         const hId = btn.getAttribute('data-rm-helper-id');
         const d = project.diaryDays && project.diaryDays[dKey];
         if (!d) return;
+        const removedH = (d.helpers || []).find((h) => h.helperId === hId);
         d.helpers = d.helpers.filter((h) => h.helperId !== hId);
         recordHelperOp(d, hId, 'off', null);
         touchDay(project, dKey);
         cleanupEmptyDay(project, dKey);
         S.persist();
+        if (removedH && window.TNSync && typeof window.TNSync.syncDailyHelperToVisionBoard === 'function') {
+          window.TNSync.syncDailyHelperToVisionBoard(project, dKey, removedH, true);
+        }
         window.App.render();
       });
     });

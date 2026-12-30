@@ -151,6 +151,111 @@
     .footer {
       margin-top: 24px; text-align: center; font-size: 0.76rem; color: var(--muted);
     }
+
+    /* Ultra-compact Payment Reminders Strip (no login required, auto-checks Vision Board) */
+    .rem-strip {
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px 11px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rem-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    .rem-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .rem-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: pointer;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.35);
+      font-family: inherit;
+    }
+    .rem-pill.urgent {
+      background: rgba(244, 63, 94, 0.18);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.42);
+    }
+    .rem-pill.ok {
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.32);
+      cursor: default;
+    }
+    .rem-toggle {
+      padding: 3px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .rem-toggle:hover { color: var(--ink); border-color: rgba(255,255,255,0.22); }
+    .rem-drawer {
+      border-top: 1px dashed var(--border);
+      padding-top: 9px;
+      display: grid;
+      gap: 8px;
+    }
+    .rem-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 6px;
+    }
+    .rem-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255,255,255,0.07);
+      font-size: 0.76rem;
+    }
+    .rem-item.done { opacity: 0.72; border-color: rgba(16, 185, 129, 0.25); }
+    .rem-add-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      padding-top: 4px;
+    }
+    .rem-add-row input, .rem-add-row select {
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #fff;
+      font-size: 0.76rem;
+      font-family: inherit;
+    }
   </style>
 </head>
 <body>
@@ -162,7 +267,7 @@
         <div>
           <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             TN Web Suite
-            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.2 • 30/12/2026</span>
+            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.3 • 30/12/2026</span>
           </h1>
           <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
         </div>
@@ -173,13 +278,38 @@
       </div>
     </header>
 
+    <!-- Ultra-compact Payment Reminders Strip (no login required, auto-checks Vision Board) -->
+    <section id="hub-reminders-strip" class="rem-strip" aria-label="Υπενθυμίσεις πληρωμών">
+      <div class="rem-bar">
+        <div class="rem-pills" id="rem-pills"></div>
+        <button type="button" id="rem-toggle-btn" class="rem-toggle">🔔 Υποχρεώσεις ▾</button>
+      </div>
+      <div id="rem-drawer" class="rem-drawer" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:0.75rem;color:var(--muted);">
+          <span id="rem-period-label">Αυτόματος έλεγχος από Vision Board (χωρίς επιπλέον είσοδο)</span>
+          <a href="./vision%20board%202027%20cash%20code/index.html" style="color:#6ee7b7;text-decoration:none;font-weight:700;">Άνοιγμα Vision Board →</a>
+        </div>
+        <div class="rem-list" id="rem-list"></div>
+        <form id="rem-add-form" class="rem-add-row">
+          <input id="rem-new-title" type="text" placeholder="+ Νέα υπενθύμιση (π.χ. Ασφάλεια βαν)" style="flex:1;min-width:150px;" required />
+          <select id="rem-new-freq" title="Συχνότητα">
+            <option value="monthly">Μηνιαία</option>
+            <option value="quarterly">Τριμηνιαία (ΦΠΑ)</option>
+            <option value="yearly">Ετήσια</option>
+          </select>
+          <input id="rem-new-day" type="number" min="1" max="31" value="28" style="width:68px;" title="Ημέρα μήνα (1-31)" />
+          <button type="submit" class="btn btn-primary" style="padding:5px 10px;font-size:0.75rem;">+ Προσθήκη</button>
+        </form>
+      </div>
+    </section>
+
     <!-- 6 App Cards -->
     <section class="apps-grid">
       <a class="app-card" href="./imerologio-ergou/index.html">
         <div>
           <div class="app-head">
             <div class="app-ico">📒</div>
-            <span class="app-tag amber">Οικοδομή • v3.4</span>
+            <span class="app-tag amber">Οικοδομή • v3.5</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Ημερολόγιο Έργου</h3>
           <p class="app-desc">Εργασίες, βοηθοί, υλικά, παραγγελίες, πρίζες-διακόπτες, σχέδια, ΥΔΕ Portfolio &amp; Geek Info.</p>
@@ -191,7 +321,7 @@
         <div>
           <div class="app-head">
             <div class="app-ico">📊</div>
-            <span class="app-tag emerald">Οικονομικά v15.7</span>
+            <span class="app-tag emerald">Οικονομικά v15.8</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Vision Board 2027</h3>
           <p class="app-desc">Κεντρικός έλεγχος ταμείου, εισπράξεις, ΦΠΑ, πάγια, αποθεματικό, βοηθός &amp; ετήσια σύνοψη.</p>
@@ -203,10 +333,10 @@
         <div>
           <div class="app-head">
             <div class="app-ico">📦</div>
-            <span class="app-tag">Έδρα • v1.9</span>
+            <span class="app-tag">Έδρα • v2.0</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Αποθήκη Έδρας</h3>
-          <p class="app-desc">Ενδεικτικό υπόλοιπο υλικών, επιστροφές από έργα, παραλαβή με Φωτό AI &amp; QR/Barcode.</p>
+          <p class="app-desc">Ενδεικτικό υπόλοιπο υλικών, υποείδη/χρώματα, επιστροφές από έργα, παραλαβή με PDF/AI &amp; QR.</p>
         </div>
         <div class="app-kpi" id="kpi-apothiki"><span>Φόρτωση...</span><span>→</span></div>
       </a>
@@ -215,7 +345,7 @@
         <div>
           <div class="app-head">
             <div class="app-ico">🔧</div>
-            <span class="app-tag violet">Βλάβες • v2.2</span>
+            <span class="app-tag violet">Βλάβες • v2.2.1</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">myTimologio</h3>
           <p class="app-desc">Γρήγορη κοστολόγηση βλαβών, επισκευών, ωρομισθίου, μετακίνησης &amp; offline A4 PDF.</p>
@@ -305,7 +435,7 @@
     </section>
 
       <footer class="footer">
-      TN Web Suite <strong>v1.10</strong> (29/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+      TN Web Suite <strong>v2.3</strong> (30/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
     </footer>
   </div>
 
@@ -386,7 +516,188 @@
             };
           } catch (e) {}
         }
+        renderRemindersStrip();
       }
+
+      /* ---------------- Ultra-Compact Payment Reminders (Zero Login, Auto-Checks Vision Board) ---------------- */
+      const REM_KEY = 'tn_suite_reminders_v1';
+      const DEFAULT_REMINDERS = [
+        { id: 'rem_payroll', title: 'Μισθοδοσία βοηθού', icon: '👷', freq: 'monthly', day: 28, matchType: 'helper_monthly', builtin: true },
+        { id: 'rem_efka', title: 'ΕΦΚΑ', icon: '🧾', freq: 'monthly', day: 28, matchType: 'expense', matchRe: 'εφκα|efka', builtin: true },
+        { id: 'rem_hlp_ins', title: 'Εισφορές βοηθού', icon: '🛡️', freq: 'monthly', day: 28, matchType: 'helper_ins', matchRe: 'εισφορ.*βοηθ', builtin: true },
+        { id: 'rem_pos_mob', title: 'POS & Κινητό', icon: '📱', freq: 'monthly', day: 25, matchType: 'expense', matchRe: '\\bpos\\b|κινητ|τηλεφ', builtin: true },
+        { id: 'rem_accountant', title: 'Λογιστής', icon: '👨‍💼', freq: 'monthly', day: 28, matchType: 'expense', matchRe: 'λογιστ', builtin: true },
+        { id: 'rem_fpa', title: 'ΦΠΑ τριμήνου', icon: '🏛️', freq: 'quarterly', day: 26, matchType: 'expense', matchRe: 'φπα', builtin: true },
+        { id: 'rem_tax', title: 'Εφορία / Δόση', icon: '📄', freq: 'monthly', day: 28, matchType: 'expense', matchRe: 'εφορι|φορος', builtin: true }
+      ];
+
+      function normGrRem(s) {
+        return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ');
+      }
+
+      function loadRemCfg() {
+        try {
+          const raw = localStorage.getItem(REM_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && Array.isArray(p.items)) return p;
+          }
+        } catch (e) {}
+        return { items: DEFAULT_REMINDERS.slice(), manualDone: {} };
+      }
+
+      function saveRemCfg(cfg) {
+        try { localStorage.setItem(REM_KEY, JSON.stringify(cfg)); } catch (e) {}
+      }
+
+      function currentPeriodKey(freq, now) {
+        const y = now.getFullYear();
+        const m = now.getMonth() + 1;
+        if (freq === 'quarterly') {
+          const q = Math.ceil(m / 3);
+          return `${y}-Q${q}`;
+        }
+        if (freq === 'yearly') return String(y);
+        return `${y}-${String(m).padStart(2, '0')}`;
+      }
+
+      function isReminderDueNow(r, now) {
+        const m = now.getMonth() + 1;
+        if (r.freq === 'quarterly') {
+          // Greek VAT quarterly filing months: Jan (1), Apr (4), Jul (7), Oct (10)
+          return [1, 4, 7, 10].includes(m);
+        }
+        return true;
+      }
+
+      function checkAutoDoneInVB(r, vb, now) {
+        if (!vb || typeof vb !== 'object') return false;
+        const y = String(now.getFullYear());
+        const ym = `${y}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const inPeriod = (dateStr) => {
+          const d = String(dateStr || '').slice(0, 10);
+          if (!d) return false;
+          if (r.freq === 'yearly') return d.startsWith(y);
+          if (r.freq === 'quarterly') {
+            if (!d.startsWith(y)) return false;
+            const dm = Number(d.slice(5, 7));
+            return Math.ceil(dm / 3) === Math.ceil((now.getMonth() + 1) / 3);
+          }
+          return d.startsWith(ym);
+        };
+        if (r.matchType === 'helper_monthly') {
+          return (vb.helper || []).some((h) => inPeriod(h.date) && /μηνιαι|μισθ/i.test(normGrRem((h.kind || '') + ' ' + (h.notes || ''))));
+        }
+        if (r.matchType === 'helper_ins') {
+          const inHlp = (vb.helper || []).some((h) => inPeriod(h.date) && /εισφορ|ασφαλ|εφκα/i.test(normGrRem((h.kind || '') + ' ' + (h.notes || ''))));
+          if (inHlp) return true;
+        }
+        const re = r.matchRe ? new RegExp(r.matchRe, 'i') : new RegExp(normGrRem(r.title).split(/\s+/).filter((w) => w.length >= 3)[0] || '^$', 'i');
+        return (vb.expenses || []).some((e) => inPeriod(e.date) && re.test(normGrRem((e.category || '') + ' ' + (e.notes || ''))));
+      }
+
+      function renderRemindersStrip() {
+        const pillsEl = document.getElementById('rem-pills');
+        const listEl = document.getElementById('rem-list');
+        const periodEl = document.getElementById('rem-period-label');
+        if (!pillsEl || !listEl) return;
+        const cfg = loadRemCfg();
+        const vb = readKey(TS.STORAGE_KEYS.visionBoard);
+        const now = new Date();
+        const todayDay = now.getDate();
+        const monthsGr = ['Ιαν', 'Φεβ', 'Μαρ', 'Απρ', 'Μαΐ', 'Ιουν', 'Ιουλ', 'Αυγ', 'Σεπ', 'Οκτ', 'Νοε', 'Δεκ'];
+        if (periodEl) periodEl.textContent = `Υποχρεώσεις ${monthsGr[now.getMonth()]} ${now.getFullYear()} • Αυτόματος έλεγχος από Vision Board`;
+
+        const evaluated = (cfg.items || []).map((r) => {
+          const pKey = currentPeriodKey(r.freq || 'monthly', now);
+          const doneKey = `${r.id}@${pKey}`;
+          const dueNow = isReminderDueNow(r, now);
+          const autoDone = dueNow && checkAutoDoneInVB(r, vb, now);
+          const manualDone = Boolean(cfg.manualDone && cfg.manualDone[doneKey]);
+          const isDone = autoDone || manualDone;
+          const isUrgent = dueNow && !isDone && todayDay >= Math.max(1, (Number(r.day) || 28) - 3);
+          return { r, pKey, doneKey, dueNow, autoDone, manualDone, isDone, isUrgent };
+        });
+
+        const pending = evaluated.filter((x) => x.dueNow && !x.isDone);
+        if (pending.length === 0) {
+          pillsEl.innerHTML = `<span class="rem-pill ok">✅ Όλες οι υποχρεώσεις (${monthsGr[now.getMonth()]}) καταχωρημένες</span>`;
+        } else {
+          pillsEl.innerHTML = pending.map((x) => {
+            const cls = x.isUrgent ? 'rem-pill urgent' : 'rem-pill';
+            return `<button type="button" class="${cls}" data-rem-toggle="${x.doneKey}" title="Κλικ για ✓ ολοκλήρωση (${x.pKey}) ή καταχώρηση στο Vision Board">${x.r.icon || '🔔'} ${x.r.title} <span style="opacity:.75;font-weight:500;">(έως ${x.r.day || 28}/${now.getMonth() + 1})</span></button>`;
+          }).join('');
+        }
+
+        const toggleBtn = document.getElementById('rem-toggle-btn');
+        if (toggleBtn) {
+          const isOpen = !document.getElementById('rem-drawer').hidden;
+          toggleBtn.textContent = (pending.length > 0 ? `🔔 ${pending.length} εκκρεμή` : '🔔 Υποχρεώσεις') + (isOpen ? ' ▴' : ' ▾');
+        }
+
+        listEl.innerHTML = evaluated.map((x) => {
+          const freqTxt = x.r.freq === 'quarterly' ? 'Τρίμηνο' : (x.r.freq === 'yearly' ? 'Ετήσιο' : 'Μηνιαίο');
+          const statusTxt = !x.dueNow
+            ? '<span style="color:var(--muted);">Εκτός μήνα</span>'
+            : (x.autoDone ? '<span style="color:#6ee7b7;font-weight:700;">✓ Βρέθηκε στο VB</span>'
+              : (x.manualDone ? '<span style="color:#6ee7b7;font-weight:700;">✓ Ολοκληρώθηκε</span>'
+                : `<span style="color:${x.isUrgent ? '#fda4af' : '#fcd34d'};font-weight:700;">Εκκρεμεί (έως ${x.r.day || 28})</span>`));
+          return `
+            <div class="rem-item ${x.isDone ? 'done' : ''}">
+              <div style="min-width:0;">
+                <div style="font-weight:700;">${x.r.icon || '🔔'} ${x.r.title}</div>
+                <div style="font-size:0.7rem;color:var(--muted);">${freqTxt} • ${statusTxt}</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0;">
+                ${x.dueNow && !x.autoDone ? `<button type="button" class="rem-toggle" data-rem-toggle="${x.doneKey}" title="Σήμανση ως πληρωμένο για ${x.pKey}">${x.manualDone ? '↩' : '✓'}</button>` : ''}
+                ${!x.r.builtin ? `<button type="button" class="rem-toggle" data-rem-del="${x.r.id}" title="Διαγραφή υπενθύμισης">✕</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('rem-toggle-btn').addEventListener('click', () => {
+        const dr = document.getElementById('rem-drawer');
+        dr.hidden = !dr.hidden;
+        renderRemindersStrip();
+      });
+
+      document.getElementById('hub-reminders-strip').addEventListener('click', (ev) => {
+        const tog = ev.target.closest('[data-rem-toggle]');
+        if (tog) {
+          const dk = tog.getAttribute('data-rem-toggle');
+          const cfg = loadRemCfg();
+          if (!cfg.manualDone) cfg.manualDone = {};
+          if (cfg.manualDone[dk]) delete cfg.manualDone[dk];
+          else cfg.manualDone[dk] = Date.now();
+          saveRemCfg(cfg);
+          renderRemindersStrip();
+          return;
+        }
+        const del = ev.target.closest('[data-rem-del]');
+        if (del) {
+          const rid = del.getAttribute('data-rem-del');
+          const cfg = loadRemCfg();
+          cfg.items = (cfg.items || []).filter((x) => x.id !== rid);
+          saveRemCfg(cfg);
+          renderRemindersStrip();
+        }
+      });
+
+      document.getElementById('rem-add-form').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const tInp = document.getElementById('rem-new-title');
+        const title = tInp.value.trim();
+        if (!title) return;
+        const freq = document.getElementById('rem-new-freq').value || 'monthly';
+        const day = Math.max(1, Math.min(31, Number(document.getElementById('rem-new-day').value) || 28));
+        const cfg = loadRemCfg();
+        cfg.items.push({ id: 'rem_' + Date.now().toString(36), title, icon: '📌', freq, day, matchType: 'expense', builtin: false });
+        saveRemCfg(cfg);
+        tInp.value = '';
+        renderRemindersStrip();
+      });
 
       // Cross-App Bridges
       function formatVbToImerResult(res) {
