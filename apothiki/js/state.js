@@ -1102,7 +1102,7 @@ window.ApothikiState = (function () {
   };
 
   // Queue detected photo/QR/barcode items as "Προς Παραλαβή" before confirming into stock
-  function enqueuePendingReceipt({ code, barcode, description, category, qty, unit, unitNetPrice, source, photoThumb, note }) {
+  function enqueuePendingReceipt({ code, barcode, description, category, qty, unit, unitNetPrice, source, photoThumb, note, targetItemId, forceNew }) {
     const cleanDesc = String(description || '').trim();
     const cleanCode = String(code || '').trim();
     const rec = {
@@ -1117,8 +1117,8 @@ window.ApothikiState = (function () {
       source: source || 'photo_vision', // 'photo_vision' | 'barcode_scan' | 'pdf_invoice' | 'invoice_photo' | 'manual_draft'
       photoThumb: photoThumb || '',
       note: String(note || '').trim(),
-      targetItemId: '',
-      forceNew: false,
+      targetItemId: String(targetItemId || ''),
+      forceNew: Boolean(forceNew),
       status: 'pending_review',
       createdAt: new Date().toISOString()
     };

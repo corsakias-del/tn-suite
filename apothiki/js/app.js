@@ -342,13 +342,15 @@ window.ApothikiApp = (function () {
     openModal(`
       <div class="modal-header">
         <div>
-          <h2>📸 Καταχώρηση Υλικού από Φωτογραφία</h2>
-          <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(methodBadge)} • Συμπληρώστε την ποσότητα &amp; επιβεβαιώστε</div>
+          <h2>📸 Γρήγορη Παραλαβή με Φωτογραφία</h2>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(methodBadge)} • Έλεγχος βασικών στοιχείων &amp; ποσότητα (πάει Προς Έλεγχο, ΟΧΙ αμέσως στην Αποθήκη)</div>
         </div>
         <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
       </div>
 
       <form id="ph-confirm-form">
+        <div id="ph-basic-check" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:7px 10px; margin-bottom:10px; border-radius:9px; background:var(--surface-alt); border:1px solid var(--border); font-size:0.76rem;"></div>
+
         <div style="display:flex; gap:12px; align-items:flex-start; margin-bottom:10px; flex-wrap:wrap;">
           ${thumb ? `<img src="${thumb}" alt="Φωτό υλικού" style="width:92px; height:92px; object-fit:cover; border-radius:10px; border:1px solid var(--border-strong); flex-shrink:0;" />` : ''}
           <div style="flex:1; min-width:210px;">
@@ -380,7 +382,7 @@ window.ApothikiApp = (function () {
           <div class="form-grid-2">
             <div class="form-row" style="margin-bottom:0;">
               <label class="form-label" for="ph-qty">Ποσότητα (χειροκίνητα) *</label>
-              <input id="ph-qty" type="number" step="0.01" min="0.01" required class="form-input" style="font-size:1.15rem; font-weight:800; text-align:center;" placeholder="π.χ. 10" />
+              <input id="ph-qty" type="number" step="0.01" min="0.01" required class="form-input" style="font-size:1.2rem; font-weight:800; text-align:center;" placeholder="π.χ. 10" />
             </div>
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
               <div class="form-row" style="margin-bottom:0;">
@@ -393,22 +395,14 @@ window.ApothikiApp = (function () {
               </div>
             </div>
           </div>
-          <div style="margin-top:8px; display:flex; gap:12px; flex-wrap:wrap; font-size:0.8rem;">
-            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700;">
-              <input type="radio" name="ph-qty-mode" value="add" checked /> ➕ Προσθήκη στο υπόλοιπο (+ποσότητα)
-            </label>
-            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700;">
-              <input type="radio" name="ph-qty-mode" value="set_balance" /> ⚖️ Διόρθωση υπολοίπου (=ποσότητα)
-            </label>
+          <div style="margin-top:7px; font-size:0.76rem; color:#92400e;">
+            ⏳ <strong>Δεν μπαίνει αμέσως στο υπόλοιπο Αποθήκης</strong> — αποθηκεύεται στη λίστα <strong>«Προς Παραλαβή»</strong> για τελικό έλεγχο &amp; επιβεβαίωση σε επόμενο χρόνο.
           </div>
         </div>
 
         <div class="modal-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
-          <button type="button" id="ph-to-queue" class="btn btn-outline btn-sm">📥 Στη λίστα Παραλαβής</button>
-          <div style="display:flex; gap:8px;">
-            <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
-            <button type="submit" class="btn btn-emerald">✓ Καταχώρηση στην Αποθήκη</button>
-          </div>
+          <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
+          <button type="submit" class="btn btn-emerald" style="font-weight:800; padding:9px 16px;">📥 1-Κλικ Καταχώρηση Προς Έλεγχο</button>
         </div>
       </form>
     `, (dialog) => {
@@ -420,14 +414,32 @@ window.ApothikiApp = (function () {
       const unitEl = dialog.querySelector('#ph-unit');
       const priceEl = dialog.querySelector('#ph-price');
       const matchBox = dialog.querySelector('#ph-match-box');
+      const basicCheckEl = dialog.querySelector('#ph-basic-check');
 
       let selectedTargetId = '';
       let createAsNew = false;
 
+      function refreshBasicCheck() {
+        if (!basicCheckEl) return;
+        const hasDesc = descEl.value.trim().length >= 2;
+        const hasCode = codeEl.value.trim().length >= 1;
+        const hasCat = Boolean((catEl.value === '__new__' ? catCustomEl.value.trim() : catEl.value.trim()));
+        const hasQty = Number(qtyEl.value) > 0;
+        basicCheckEl.innerHTML = `
+          <strong style="color:var(--ink-secondary);">Βασικά στοιχεία:</strong>
+          <span class="pill ${hasDesc ? 'pill-green' : 'pill-rose'}">${hasDesc ? '✅ Περιγραφή' : '⚠️ Περιγραφή'}</span>
+          <span class="pill ${hasCode ? 'pill-green' : 'pill-slate'}">${hasCode ? '✅ Κωδικός' : '⚪ Χωρίς κωδικό'}</span>
+          <span class="pill ${hasCat ? 'pill-green' : 'pill-slate'}">${hasCat ? '✅ Κατηγορία' : '⚪ Χωρίς κατηγορία'}</span>
+          <span class="pill ${hasQty ? 'pill-green' : 'pill-amber'}">${hasQty ? '✅ Ποσότητα: ' + S.formatQty(Number(qtyEl.value)) : '✏️ Δώστε ποσότητα'}</span>
+        `;
+      }
+
       catEl.addEventListener('change', () => {
         catCustomEl.style.display = catEl.value === '__new__' ? 'block' : 'none';
         if (catEl.value === '__new__') catCustomEl.focus();
+        refreshBasicCheck();
       });
+      catCustomEl.addEventListener('input', refreshBasicCheck);
 
       function refreshMatchUI() {
         const d = descEl.value.trim();
@@ -437,79 +449,36 @@ window.ApothikiApp = (function () {
           const autoCat = S.suggestCategoryFromText(d, c);
           if (autoCat && Array.from(catEl.options).some((o) => o.value === autoCat)) catEl.value = autoCat;
         }
+        refreshBasicCheck();
         const m = S.findSimilarWarehouseItems({ code: c, barcode: initBarcode, description: d, unit: u });
         if (m.status === 'exact' && m.exactMatch) {
           const r = m.exactMatch.row;
           if (!createAsNew) selectedTargetId = r.item.id;
           matchBox.innerHTML = `
-            <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:10px; padding:9px 11px; font-size:0.8rem; color:#065f46;">
-              <div style="font-weight:800; margin-bottom:4px;">✅ Βρέθηκε ίδιο είδος στην Αποθήκη (${S.escapeHtml(m.exactMatch.reason)}):</div>
-              <div><strong>${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)}</strong> — Τρέχον υπόλοιπο: <strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong></div>
-              <div style="margin-top:6px; display:flex; gap:10px; flex-wrap:wrap;">
-                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; font-weight:700;">
-                  <input type="radio" name="ph-merge-choice" value="merge" ${!createAsNew ? 'checked' : ''} /> 🔗 Ενημέρωση αυτού του είδους
-                </label>
-                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-                  <input type="radio" name="ph-merge-choice" value="new" ${createAsNew ? 'checked' : ''} /> 🆕 Ως νέο ξεχωριστό είδος
-                </label>
-              </div>
+            <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:10px; padding:8px 10px; font-size:0.78rem; color:#065f46;">
+              ✅ <strong>Υπάρχει ήδη στην Αποθήκη (${S.escapeHtml(m.exactMatch.reason)}):</strong> ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: <strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong>) — θα γίνει συμψηφισμός μόλις επιβεβαιώσετε την παραλαβή.
             </div>`;
         } else if (m.status === 'similar_confirm' && m.similarMatches.length > 0) {
-          if (!selectedTargetId && !createAsNew) selectedTargetId = m.similarMatches[0].row.item.id;
+          const top = m.similarMatches[0];
+          const r = top.row;
           matchBox.innerHTML = `
-            <div style="background:#fffbeb; border:1px solid #fcd34d; border-radius:10px; padding:9px 11px; font-size:0.8rem; color:#92400e;">
-              <div style="font-weight:800; margin-bottom:5px;">🔍 Βρέθηκε παρόμοιο είδος στην Αποθήκη — επιβεβαιώστε:</div>
-              ${m.similarMatches.map((cand) => {
-                const r = cand.row;
-                const isSel = !createAsNew && selectedTargetId === r.item.id;
-                return `
-                  <label style="display:flex; align-items:center; gap:7px; padding:4px 6px; border-radius:7px; background:${isSel ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.65)'}; margin-bottom:4px; cursor:pointer;">
-                    <input type="radio" name="ph-merge-choice" value="target:${S.escapeHtml(r.item.id)}" ${isSel ? 'checked' : ''} />
-                    <span style="flex:1;"><strong>${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)}</strong> • Υπόλ: <strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}</strong> <span style="opacity:.85;">(${S.escapeHtml((cand.diffReasons || []).join(', '))})</span></span>
-                  </label>`;
-              }).join('')}
-              <label style="display:flex; align-items:center; gap:7px; padding:4px 6px; border-radius:7px; background:${createAsNew ? 'rgba(59,130,246,0.12)' : 'transparent'}; cursor:pointer; font-weight:700; color:#1e40af;">
-                <input type="radio" name="ph-merge-choice" value="new" ${createAsNew ? 'checked' : ''} /> 🆕 Καταχώρηση ως νέο ξεχωριστό είδος
-              </label>
+            <div style="background:#fffbeb; border:1px solid #fcd34d; border-radius:10px; padding:8px 10px; font-size:0.78rem; color:#92400e;">
+              🔍 <strong>Βρέθηκε παρόμοιο στην Αποθήκη:</strong> ${r.item.code ? '[' + S.escapeHtml(r.item.code) + '] ' : ''}${S.escapeHtml(r.item.description)} (Υπόλ: ${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)} • ${S.escapeHtml((top.diffReasons || []).join(', '))}) — θα σας ζητήσει επιβεβαίωση στον τελικό έλεγχο.
             </div>`;
         } else {
           selectedTargetId = '';
-          matchBox.innerHTML = `<div style="font-size:0.76rem; color:var(--ink-muted); padding:2px 2px;">🆕 Νέο είδος — δεν βρέθηκε παρόμοιο στην Αποθήκη.</div>`;
+          matchBox.innerHTML = `<div style="font-size:0.76rem; color:var(--ink-muted); padding:2px 2px;">🆕 Νέο είδος — θα προστεθεί στην Αποθήκη μόνο μετά τον τελικό έλεγχο.</div>`;
         }
-        matchBox.querySelectorAll('input[name="ph-merge-choice"]').forEach((rad) => {
-          rad.addEventListener('change', () => {
-            if (rad.value === 'new') { createAsNew = true; selectedTargetId = ''; }
-            else if (rad.value === 'merge' && m.exactMatch) { createAsNew = false; selectedTargetId = m.exactMatch.row.item.id; }
-            else if (rad.value.startsWith('target:')) { createAsNew = false; selectedTargetId = rad.value.slice(7); }
-          });
-        });
       }
 
       descEl.addEventListener('input', refreshMatchUI);
       codeEl.addEventListener('input', refreshMatchUI);
       unitEl.addEventListener('input', refreshMatchUI);
+      qtyEl.addEventListener('input', refreshBasicCheck);
       refreshMatchUI();
       setTimeout(() => { if (qtyEl) qtyEl.focus(); }, 60);
 
-      dialog.querySelector('#ph-to-queue').addEventListener('click', () => {
-        const catVal = catEl.value === '__new__' ? catCustomEl.value.trim() : catEl.value.trim();
-        S.enqueuePendingReceipt({
-          code: codeEl.value.trim(),
-          barcode: initBarcode,
-          description: descEl.value.trim() || codeEl.value.trim() || 'Υλικό από Φωτογραφία',
-          category: catVal,
-          qty: Number(qtyEl.value) > 0 ? Number(qtyEl.value) : 1,
-          unit: unitEl.value.trim() || 'ΤΕΜ',
-          unitNetPrice: Number(priceEl.value) || 0,
-          source: 'photo_vision',
-          photoThumb: thumb,
-          note: methodBadge
-        });
-        closeModal();
-        render();
-        toast('Προστέθηκε στη λίστα «Προς Παραλαβή»!');
-      });
-
+      // Primary 1-Click Submit -> ALWAYS queues into «Προς Παραλαβή / Έλεγχο» (NEVER updates warehouse stock directly!)
       dialog.querySelector('#ph-confirm-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const desc = descEl.value.trim();
@@ -518,68 +487,25 @@ window.ApothikiApp = (function () {
         const qty = Number(qtyEl.value);
         const unit = unitEl.value.trim() || 'ΤΕΜ';
         const price = Number(priceEl.value) || 0;
-        const qtyMode = (dialog.querySelector('input[name="ph-qty-mode"]:checked') || {}).value || 'add';
         if (!desc || !(qty > 0)) return;
 
-        let item = null;
-        if (!createAsNew && selectedTargetId) {
-          item = S.get().items.find((x) => x.id === selectedTargetId) || null;
-          if (!item) {
-            const cRow = S.computeStock().rows.find((r) => r.item.id === selectedTargetId);
-            if (cRow) item = S.ensureRealItemFromRow(cRow);
-          }
-          if (item) {
-            if (!item.code && code) item.code = code;
-            if (!item.barcode && initBarcode) item.barcode = initBarcode;
-            if (catVal && (!item.category || item.category === 'Γενικά Υλικά')) item.category = catVal;
-            if (price > 0) item.unitNetPrice = price;
-            item.updatedAt = new Date().toISOString();
-          }
-        }
-        if (!item && createAsNew) {
-          item = {
-            id: S.uid('itm'),
-            code,
-            barcode: initBarcode,
-            description: desc,
-            category: catVal || (S.suggestCategoryFromText ? S.suggestCategoryFromText(desc, code) : '') || 'Γενικά Υλικά',
-            unit,
-            unitNetPrice: price,
-            previousUnitNetPrice: 0,
-            priceTrend: price > 0 ? 'new' : '',
-            priceChangedAt: price > 0 ? S.todayISO() : '',
-            minThreshold: 0,
-            updatedAt: new Date().toISOString()
-          };
-          S.get().items.push(item);
-        }
-        if (!item) {
-          item = S.findOrCreateItem({
-            code,
-            barcode: initBarcode,
-            description: desc,
-            category: catVal || (S.suggestCategoryFromText ? S.suggestCategoryFromText(desc, code) : ''),
-            unit,
-            unitNetPrice: price
-          });
-        }
-
-        if (qtyMode === 'set_balance') {
-          S.setDirectBalance(item.id, qty, `Διόρθωση υπολοίπου από Φωτογραφία (${S.formatQty(qty)} ${unit})`);
-        } else {
-          S.addMovement({
-            itemId: item.id,
-            type: 'manual_in',
-            qtyDelta: Math.abs(qty),
-            date: S.todayISO(),
-            sourceApp: 'apothiki',
-            note: `Εισαγωγή από Φωτογραφία (${methodBadge})`
-          });
-          S.persist();
-        }
+        S.enqueuePendingReceipt({
+          code,
+          barcode: initBarcode,
+          description: desc,
+          category: catVal || (S.suggestCategoryFromText ? S.suggestCategoryFromText(desc, code) : ''),
+          qty,
+          unit,
+          unitNetPrice: price,
+          source: 'photo_vision',
+          photoThumb: thumb,
+          targetItemId: (!createAsNew && selectedTargetId) ? selectedTargetId : '',
+          forceNew: createAsNew,
+          note: `${methodBadge} • Προς έλεγχο & επιβεβαίωση`
+        });
         closeModal();
         render();
-        toast(`✓ Καταχωρήθηκε: ${item.description} (${qtyMode === 'set_balance' ? '=' : '+'}${S.formatQty(qty)} ${item.unit})`);
+        toast(`📥 Μπήκε «Προς Έλεγχο» (${desc} × ${S.formatQty(qty)} ${unit}) — δεν προστέθηκε ακόμα στην Αποθήκη!`);
       });
     });
   }
