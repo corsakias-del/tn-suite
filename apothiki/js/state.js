@@ -826,10 +826,7 @@ window.ApothikiState = (function () {
     });
 
     list.sort((a, b) => {
-      // Show items with non-zero balance or movements first, then alphabetical by category & description
-      const aAct = (a.balance !== 0 || a.movementCount > 0) ? 0 : 1;
-      const bAct = (b.balance !== 0 || b.movementCount > 0) ? 0 : 1;
-      if (aAct !== bAct) return aAct - bAct;
+      // Stable order by Category -> Description so editing quantities NEVER teleports rows out of view!
       const cCmp = String(a.item.category || '').localeCompare(String(b.item.category || ''), 'el');
       if (cCmp !== 0) return cCmp;
       return String(a.item.description || '').localeCompare(String(b.item.description || ''), 'el');

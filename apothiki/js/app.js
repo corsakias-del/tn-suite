@@ -10,7 +10,8 @@ window.ApothikiApp = (function () {
 
   let stockSearch = '';
   let stockCatFilter = 'all';
-  let stockStatusFilter = 'all'; // 'all' | 'low' | 'pos'
+  let stockStatusFilter = 'all'; // 'all' | 'active' | 'low' | 'pos' | 'price_changed'
+  let stockSortMode = 'category'; // 'category' (stable, never jumps!) | 'active_first'
   let ledgerTypeFilter = 'all';
   let ledgerSearch = '';
   let receiveDestination = 'warehouse'; // 'warehouse' | 'direct_project' | 'return_from_project'
@@ -702,6 +703,7 @@ window.ApothikiApp = (function () {
         it.minThreshold = Number(dialog.querySelector('#ed-min').value) || 0;
         it.updatedAt = new Date().toISOString();
 
+        const prevY = window.scrollY;
         const targetBal = Number(dialog.querySelector('#ed-bal').value);
         const balNote = dialog.querySelector('#ed-bal-note').value.trim();
         if (!isNaN(targetBal) && Math.abs(targetBal - row.balance) >= 0.0001) {
@@ -711,6 +713,7 @@ window.ApothikiApp = (function () {
         }
         closeModal();
         render();
+        window.scrollTo(0, prevY);
         toast('Οι αλλαγές αποθηκεύτηκαν!');
       });
     });
@@ -1062,6 +1065,16 @@ window.ApothikiApp = (function () {
       }
       return true;
     });
+    if (stockSortMode === 'active_first') {
+      filtered.sort((a, b) => {
+        const aAct = (a.balance !== 0 || a.movementCount > 0) ? 0 : 1;
+        const bAct = (b.balance !== 0 || b.movementCount > 0) ? 0 : 1;
+        if (aAct !== bAct) return aAct - bAct;
+        const cCmp = String(a.item.category || '').localeCompare(String(b.item.category || ''), 'el');
+        if (cCmp !== 0) return cCmp;
+        return String(a.item.description || '').localeCompare(String(b.item.description || ''), 'el');
+      });
+    }
 
     main.innerHTML = `
       <!-- KPIs -->
@@ -1108,6 +1121,10 @@ window.ApothikiApp = (function () {
           <select id="st-cat" class="form-select" style="width:auto; min-width:170px;">
             <option value="all">Όλες οι κατηγορίες</option>
             ${categories.map((c) => `<option value="${S.escapeHtml(c)}" ${stockCatFilter === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
+          </select>
+          <select id="st-sort" class="form-select" style="width:auto; min-width:155px;" title="Σειρά εμφάνισης">
+            <option value="category" ${stockSortMode === 'category' ? 'selected' : ''}>📌 Σταθερή (Α–Ω)</option>
+            <option value="active_first" ${stockSortMode === 'active_first' ? 'selected' : ''}>⬆️ Ενεργά πρώτα</option>
           </select>
           <div style="display:flex; gap:4px; flex-wrap:wrap;">
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'all' ? 'btn-primary' : 'btn-outline'}" data-st-status="all">Όλα (${stock.totalItems})</button>
@@ -1223,6 +1240,14 @@ window.ApothikiApp = (function () {
       render();
     });
 
+    const sortEl = main.querySelector('#st-sort');
+    if (sortEl) {
+      sortEl.addEventListener('change', (e) => {
+        stockSortMode = e.target.value;
+        render();
+      });
+    }
+
     main.querySelectorAll('[data-st-status]').forEach((b) => {
       b.addEventListener('click', () => {
         stockStatusFilter = b.getAttribute('data-st-status');
@@ -1232,6 +1257,7 @@ window.ApothikiApp = (function () {
 
     main.querySelectorAll('[data-step-item]').forEach((b) => {
       b.addEventListener('click', () => {
+        const prevY = window.scrollY;
         const id = b.getAttribute('data-step-item');
         const delta = Number(b.getAttribute('data-step-delta'));
         const row = stock.rows.find((r) => r.item.id === id);
@@ -1247,6 +1273,7 @@ window.ApothikiApp = (function () {
         });
         S.persist();
         render();
+        window.scrollTo(0, prevY);
       });
     });
 
@@ -2313,8 +2340,50 @@ window.ApothikiApp = (function () {
     });
   }
 
-  /* ---------------- Tab: ⚠️ Χαμηλό Απόθεμα (Custom Thresholds & Alerts) ---------------- */
+  /* ---------------- Tab: ⚠️ Χαμηλό Απόθεμα (Custom Thresholds, Desired Order Qty & B&W Print) ---------------- */
   let lowStockSearch = '';
+
+  function printLowStockOrderList(itemsToPrint) {
+    const sheet = document.getElementById('print-sheet');
+    if (!sheet) return;
+    const valid = (itemsToPrint || []).filter((x) => Number(x.orderQty) > 0);
+    if (valid.length === 0) {
+      toast('Δεν υπάρχουν υλικά με ποσότητα παραγγελίας > 0 για εκτύπωση.');
+      return;
+    }
+
+    sheet.innerHTML = `
+      <div class="print-bw-order">
+        <div class="bw-header">
+          <h1>ΛΙΣΤΑ ΠΑΡΑΓΓΕΛΙΑΣ ΥΛΙΚΩΝ</h1>
+          <div class="bw-date">Ημερομηνία: <strong>${S.formatDateGR(S.todayISO())}</strong></div>
+        </div>
+        <table class="bw-table">
+          <thead>
+            <tr>
+              <th style="width:42px; text-align:center;">Check</th>
+              <th>Υλικό</th>
+              <th style="width:120px; text-align:right;">Ποσότητα</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${valid.map((x) => `
+              <tr>
+                <td style="text-align:center; font-size:13pt; line-height:1;">&#9744;</td>
+                <td>${x.code ? `[${S.escapeHtml(x.code)}] ` : ''}${S.escapeHtml(x.description)}</td>
+                <td style="text-align:right; font-weight:700; white-space:nowrap;">${S.formatQty(x.orderQty)} ${S.escapeHtml(x.unit || 'ΤΕΜ')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    sheet.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      window.print();
+      sheet.setAttribute('aria-hidden', 'true');
+    }, 80);
+  }
 
   function renderLowStockTab(container) {
     const st = S.get();
@@ -2337,8 +2406,11 @@ window.ApothikiApp = (function () {
         <div class="card-header" style="margin-bottom:8px;">
           <div>
             <h2 class="card-title">${activeAlerts.length > 0 ? `🚨 Ενεργές Ειδοποιήσεις Χαμηλού Αποθέματος (${activeAlerts.length})` : '✅ Όλα τα παρακολουθούμενα υλικά είναι πάνω από το όριο!'}</h2>
-            <p class="card-subtitle">Εμφανίζονται αυτόματα όσα υλικά έπεσαν κάτω ή ίσα με το ελάχιστο όριο που έχετε ορίσει εσείς (${monitored.length} υλικά με ενεργό όριο).</p>
+            <p class="card-subtitle">Εμφανίζονται αυτόματα όσα υλικά έπεσαν κάτω ή ίσα με το ελάχιστο όριο (${monitored.length} υλικά με ενεργό όριο). Ορίστε επιθυμητή ποσότητα παραγγελίας &amp; εκτυπώστε ασπρόμαυρη λίστα check.</p>
           </div>
+          ${activeAlerts.length > 0 ? `
+            <button type="button" id="btn-print-lowstock-order" class="btn btn-primary btn-sm" title="Εκτύπωση ασπρόμαυρης λίστας παραγγελίας με κουτάκια check">🖨️ Print Λίστας (Α/Μ)</button>
+          ` : ''}
         </div>
 
         ${activeAlerts.length === 0 ? '' : `
@@ -2346,10 +2418,11 @@ window.ApothikiApp = (function () {
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:32px; text-align:center;" title="Συμπερίληψη στην εκτύπωση">✓</th>
                   <th>Υλικό / Κωδικός</th>
-                  <th class="num">Τρέχον Υπόλοιπο</th>
-                  <th class="num">Το Όριό σας</th>
-                  <th class="num">Έλλειμμα</th>
+                  <th class="num">Υπόλοιπο</th>
+                  <th class="num">Όριο</th>
+                  <th class="num" style="width:140px;">Ποσ. Παραγγελίας</th>
                   <th></th>
                 </tr>
               </thead>
@@ -2357,15 +2430,23 @@ window.ApothikiApp = (function () {
                 ${activeAlerts.map((r) => {
                   const thr = Number(r.item.minThreshold) || 0;
                   const deficit = Math.max(0, thr - r.balance);
+                  const savedOrd = Number(r.item.desiredOrderQty);
+                  const ordQty = (savedOrd > 0) ? savedOrd : (deficit > 0 ? deficit : Math.max(1, thr));
                   return `
                     <tr>
+                      <td style="text-align:center;">
+                        <input type="checkbox" data-low-print-chk="${r.item.id}" checked style="width:16px; height:16px; cursor:pointer;" />
+                      </td>
                       <td>
                         <strong>${S.escapeHtml(r.item.description)}</strong>
                         ${r.item.code ? `<span class="pill pill-slate" style="margin-left:4px; font-size:0.7rem;">${S.escapeHtml(r.item.code)}</span>` : ''}
                       </td>
                       <td class="num text-rose"><strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
                       <td class="num"><strong>${S.formatQty(thr)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
-                      <td class="num text-amber"><strong>−${S.formatQty(deficit)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
+                      <td class="num" style="white-space:nowrap;">
+                        <input type="number" step="1" min="0" class="form-input" data-low-ordqty="${r.item.id}" value="${ordQty}" style="width:82px; display:inline-block; padding:4px 7px; text-align:right; font-weight:800;" title="Επιθυμητή ποσότητα παραγγελίας" />
+                        <span style="font-size:0.74rem; color:var(--ink-muted); margin-left:3px;">${S.escapeHtml(r.item.unit || '')}</span>
+                      </td>
                       <td class="num" style="white-space:nowrap;">
                         <button type="button" class="btn btn-emerald btn-xs" data-low-receive="${r.item.id}">+ Παραλαβή</button>
                       </td>
@@ -2460,6 +2541,39 @@ window.ApothikiApp = (function () {
         renderLowStockTab(container);
         const nextInp = container.querySelector('#lowstock-search');
         if (nextInp) { nextInp.focus(); nextInp.selectionStart = nextInp.selectionEnd = nextInp.value.length; }
+      });
+    }
+
+    container.querySelectorAll('[data-low-ordqty]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const id = inp.getAttribute('data-low-ordqty');
+        const it = S.get().items.find((x) => x.id === id);
+        if (!it) return;
+        it.desiredOrderQty = Math.max(0, Number(inp.value) || 0);
+        it.updatedAt = new Date().toISOString();
+        S.persist();
+      });
+    });
+
+    const printOrderBtn = container.querySelector('#btn-print-lowstock-order');
+    if (printOrderBtn) {
+      printOrderBtn.addEventListener('click', () => {
+        const listToPrint = [];
+        activeAlerts.forEach((r) => {
+          const chk = container.querySelector(`[data-low-print-chk="${r.item.id}"]`);
+          if (chk && !chk.checked) return;
+          const inp = container.querySelector(`[data-low-ordqty="${r.item.id}"]`);
+          const qVal = inp ? (Number(inp.value) || 0) : (Number(r.item.desiredOrderQty) || Math.max(1, (Number(r.item.minThreshold) || 0) - r.balance));
+          if (qVal > 0) {
+            listToPrint.push({
+              code: r.item.code || '',
+              description: r.item.description || '',
+              unit: r.item.unit || 'ΤΕΜ',
+              orderQty: qVal
+            });
+          }
+        });
+        printLowStockOrderList(listToPrint);
       });
     }
 

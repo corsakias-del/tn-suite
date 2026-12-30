@@ -53,3 +53,44 @@ html, body {
   display: flex;
   justify-content: space-between;
 }
+
+/* Pure Monochrome (Zero Color) Low-Stock Order Checklist */
+.print-bw-order,
+.print-bw-order * {
+  background: #ffffff !important;
+  color: #000000 !important;
+  box-shadow: none !important;
+}
+.print-bw-order .bw-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1.8px solid #000000;
+  padding-bottom: 6px;
+  margin-bottom: 12px;
+}
+.print-bw-order .bw-header h1 {
+  margin: 0;
+  font-size: 13pt;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.print-bw-order .bw-date {
+  font-size: 10pt;
+}
+.print-bw-order .bw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10pt;
+}
+.print-bw-order .bw-table th,
+.print-bw-order .bw-table td {
+  border: 1px solid #000000;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+.print-bw-order .bw-table th {
+  font-weight: 800;
+  border-bottom: 1.8px solid #000000;
+}
