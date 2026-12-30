@@ -1,4 +1,4 @@
-const CACHE_NAME = "tn-prosfores-2026-v2.2";
+const CACHE_NAME = "tn-prosfores-2026-v2.3";
 const APP_ASSETS = [
   "./",
   "./index.html",
