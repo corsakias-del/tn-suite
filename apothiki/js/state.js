@@ -106,7 +106,9 @@ window.ApothikiState = (function () {
       .map((v) => ({
         label: String((v && v.label) || '').trim(),
         qty: Math.max(0, Math.round((Number(v && v.qty) || 0) * 1000) / 1000),
-        color: String((v && v.color) || '#64748b')
+        color: String((v && v.color) || '#64748b'),
+        minThreshold: Math.max(0, Number(v && v.minThreshold) || 0),
+        desiredOrderQty: Math.max(0, Number(v && v.desiredOrderQty) || 0)
       }))
       .filter((v) => v.label);
     item.variants = cleaned;
@@ -118,6 +120,129 @@ window.ApothikiState = (function () {
       persist();
     }
     return item;
+  }
+
+  function setVariantThreshold(itemId, variantIndex, minThreshold) {
+    const item = state.items.find((i) => i.id === itemId);
+    if (!item || !Array.isArray(item.variants) || !item.variants[variantIndex]) return null;
+    item.variants[variantIndex].minThreshold = Math.max(0, Number(minThreshold) || 0);
+    item.updatedAt = new Date().toISOString();
+    persist();
+    return item.variants[variantIndex];
+  }
+
+  function setVariantDesiredOrderQty(itemId, variantIndex, orderQty) {
+    const item = state.items.find((i) => i.id === itemId);
+    if (!item || !Array.isArray(item.variants) || !item.variants[variantIndex]) return null;
+    item.variants[variantIndex].desiredOrderQty = Math.max(0, Number(orderQty) || 0);
+    item.updatedAt = new Date().toISOString();
+    persist();
+    return item.variants[variantIndex];
+  }
+
+  function applyThresholdToAllVariants(itemId, minThreshold) {
+    const item = state.items.find((i) => i.id === itemId);
+    if (!item || !Array.isArray(item.variants) || item.variants.length === 0) return false;
+    const thr = Math.max(0, Number(minThreshold) || 0);
+    item.variants.forEach((v) => {
+      if (v && String(v.label || '').trim()) v.minThreshold = thr;
+    });
+    item.updatedAt = new Date().toISOString();
+    persist();
+    return true;
+  }
+
+  function computeLowStockAlerts(stockObj) {
+    const stock = stockObj || computeStock();
+    const alerts = [];
+    let monitoredCount = 0;
+
+    (stock.rows || []).forEach((row) => {
+      const it = row.item;
+      const pThr = Number(it.minThreshold) || 0;
+      const variants = Array.isArray(it.variants)
+        ? it.variants.filter((v) => v && String(v.label || '').trim())
+        : [];
+      const hasVarThresholds = variants.some((v) => (Number(v.minThreshold) || 0) > 0);
+
+      if (variants.length > 0) {
+        // Per-variant thresholds (if any variant has its own minThreshold, check each;
+        // if parent minThreshold > 0 and NO variant has an explicit threshold yet, ALSO check each variant against parent threshold so users never miss a depleted color!)
+        variants.forEach((v, vIdx) => {
+          const ownThr = Number(v.minThreshold) || 0;
+          const effThr = ownThr > 0 ? ownThr : (!hasVarThresholds && pThr > 0 ? pThr : 0);
+          if (effThr > 0) {
+            monitoredCount++;
+            const vQty = Math.round((Number(v.qty) || 0) * 1000) / 1000;
+            if (vQty <= effThr) {
+              alerts.push({
+                alertKey: `${it.id}::v::${vIdx}`,
+                kind: 'variant',
+                itemId: it.id,
+                variantIndex: vIdx,
+                variantLabel: v.label,
+                variantColor: v.color || '#64748b',
+                inheritedParentThr: ownThr <= 0 && pThr > 0,
+                code: it.code || '',
+                description: `${it.description} — ${v.label}`,
+                parentDescription: it.description,
+                unit: it.unit || 'ΤΕΜ',
+                balance: vQty,
+                minThreshold: effThr,
+                desiredOrderQty: Number(v.desiredOrderQty) || 0,
+                row
+              });
+            }
+          }
+        });
+
+        // Also alert parent if parent threshold is explicitly set AND total balance <= parent threshold (when variants have their own thresholds)
+        if (pThr > 0 && hasVarThresholds) {
+          monitoredCount++;
+          if (row.balance <= pThr) {
+            alerts.push({
+              alertKey: it.id,
+              kind: 'item',
+              itemId: it.id,
+              variantIndex: -1,
+              variantLabel: '',
+              variantColor: '',
+              code: it.code || '',
+              description: `${it.description} (Σύνολο)`,
+              parentDescription: it.description,
+              unit: it.unit || 'ΤΕΜ',
+              balance: row.balance,
+              minThreshold: pThr,
+              desiredOrderQty: Number(it.desiredOrderQty) || 0,
+              row
+            });
+          }
+        }
+      } else if (pThr > 0) {
+        monitoredCount++;
+        if (row.balance <= pThr) {
+          alerts.push({
+            alertKey: it.id,
+            kind: 'item',
+            itemId: it.id,
+            variantIndex: -1,
+            variantLabel: '',
+            variantColor: '',
+            code: it.code || '',
+            description: it.description,
+            parentDescription: it.description,
+            unit: it.unit || 'ΤΕΜ',
+            balance: row.balance,
+            minThreshold: pThr,
+            desiredOrderQty: Number(it.desiredOrderQty) || 0,
+            row
+          });
+        }
+      }
+    });
+
+    alerts.sort((a, b) => (a.balance - a.minThreshold) - (b.balance - b.minThreshold));
+    return { alerts, monitoredCount };
   }
 
   const MOVEMENT_META = {
@@ -828,7 +953,15 @@ window.ApothikiState = (function () {
       row.indicativeValueNet = row.balance > 0 ? row.balance * unitP : 0;
       totalPositiveValueNet += row.indicativeValueNet;
       const thr = Number(row.item.minThreshold) || 0;
-      row.isLow = thr > 0 ? row.balance <= thr : row.balance < 0;
+      const variants = Array.isArray(row.item.variants)
+        ? row.item.variants.filter((v) => v && String(v.label || '').trim())
+        : [];
+      const hasVarThr = variants.some((v) => (Number(v.minThreshold) || 0) > 0);
+      row.lowVariants = variants.filter((v) => {
+        const vThr = Number(v.minThreshold) || (!hasVarThr && thr > 0 ? thr : 0);
+        return vThr > 0 && (Number(v.qty) || 0) <= vThr;
+      });
+      row.isLow = (thr > 0 ? row.balance <= thr : row.balance < 0) || row.lowVariants.length > 0;
       if (row.isLow) lowOrNegCount++;
       if (row.balance !== 0 || row.movementCount > 0) activeCount++;
       return row;
@@ -1341,6 +1474,10 @@ window.ApothikiState = (function () {
     computeVariantsSummary,
     adjustItemVariant,
     setItemVariants,
+    setVariantThreshold,
+    setVariantDesiredOrderQty,
+    applyThresholdToAllVariants,
+    computeLowStockAlerts,
     suggestCategoryFromText,
     extractElectricalSpecs,
     findSimilarWarehouseItems,

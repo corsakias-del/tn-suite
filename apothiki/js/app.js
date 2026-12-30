@@ -681,7 +681,13 @@ window.ApothikiApp = (function () {
     const isMeterUnit = /^μ$|^m$|^μετρ|^met/i.test(String(it.unit || '').trim());
     const stepButtons = isMeterUnit ? [100, 50, 10] : [10, 5, 1];
     let draft = Array.isArray(it.variants)
-      ? it.variants.map((v) => ({ label: String(v.label || ''), qty: Number(v.qty) || 0, color: v.color || '#64748b' }))
+      ? it.variants.map((v) => ({
+          label: String(v.label || ''),
+          qty: Number(v.qty) || 0,
+          color: v.color || '#64748b',
+          minThreshold: Math.max(0, Number(v.minThreshold) || 0),
+          desiredOrderQty: Math.max(0, Number(v.desiredOrderQty) || 0)
+        }))
       : [];
 
     function drawModal() {
@@ -731,9 +737,16 @@ window.ApothikiApp = (function () {
               <div style="display:flex; flex-direction:column; gap:5px; padding:7px 9px; border:1px solid var(--border); border-radius:9px; background:var(--bg-subtle, #f8fafc);" data-var-idx="${idx}">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <input type="color" data-var-color="${idx}" value="${S.escapeHtml(v.color || '#64748b')}" style="width:26px; height:26px; border:none; background:none; padding:0; cursor:pointer; flex-shrink:0;" title="Χρώμα ετικέτας" />
-                  <input type="text" data-var-label="${idx}" class="form-input" style="flex:1; min-width:105px; padding:5px 8px; font-size:0.84rem;" value="${S.escapeHtml(v.label)}" placeholder="Όνομα υποείδους..." />
-                  <input type="number" step="0.01" min="0" data-var-qty="${idx}" class="form-input" style="width:84px; padding:5px 8px; font-weight:800; text-align:right; font-size:0.86rem;" value="${v.qty}" />
-                  <span style="font-size:0.74rem; color:var(--ink-muted);">${S.escapeHtml(it.unit)}</span>
+                  <input type="text" data-var-label="${idx}" class="form-input" style="flex:1; min-width:95px; padding:5px 8px; font-size:0.84rem;" value="${S.escapeHtml(v.label)}" placeholder="Όνομα υποείδους..." />
+                  <div style="display:inline-flex; align-items:center; gap:3px;" title="Υπόλοιπο υποείδους">
+                    <span style="font-size:0.7rem; color:var(--ink-muted);">Ποσ:</span>
+                    <input type="number" step="0.01" min="0" data-var-qty="${idx}" class="form-input" style="width:74px; padding:5px 7px; font-weight:800; text-align:right; font-size:0.84rem;" value="${v.qty}" />
+                  </div>
+                  <div style="display:inline-flex; align-items:center; gap:3px;" title="Ελάχιστο όριο χαμηλού αποθέματος για αυτό το υποείδος (0 = ανενεργό)">
+                    <span style="font-size:0.7rem; color:#be123c; font-weight:700;">Όριο:</span>
+                    <input type="number" step="1" min="0" data-var-min="${idx}" class="form-input" style="width:66px; padding:5px 6px; font-weight:700; text-align:right; font-size:0.82rem; border-color:${(Number(v.minThreshold) || 0) > 0 && v.qty <= (Number(v.minThreshold) || 0) ? '#f43f5e' : 'var(--border-strong)'};" value="${Number(v.minThreshold) || 0}" placeholder="0" />
+                  </div>
+                  <span style="font-size:0.72rem; color:var(--ink-muted);">${S.escapeHtml(it.unit)}</span>
                   <button type="button" class="btn btn-danger-soft btn-xs" data-var-del="${idx}" title="Αφαίρεση υποείδους">✕</button>
                 </div>
                 <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; padding-left:32px;">
@@ -744,10 +757,11 @@ window.ApothikiApp = (function () {
             `).join('')}
         </div>
 
-        <form id="var-add-form" style="display:flex; gap:6px; margin-bottom:12px;">
+        <form id="var-add-form" style="display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap;">
           <input id="var-new-color" type="color" value="#3b82f6" style="width:36px; height:36px; border:1px solid var(--border); border-radius:8px; padding:2px; background:#fff; cursor:pointer;" title="Χρώμα" />
-          <input id="var-new-label" class="form-input" style="flex:1;" placeholder="+ Νέο υποείδος (π.χ. Καφέ, Ανθρακί, 16A, IP65...)" />
-          <input id="var-new-qty" type="number" step="0.01" min="0" class="form-input" style="width:85px;" placeholder="Ποσ." />
+          <input id="var-new-label" class="form-input" style="flex:1; min-width:120px;" placeholder="+ Νέο υποείδος (π.χ. Καφέ, Ανθρακί, 16A...)" />
+          <input id="var-new-qty" type="number" step="0.01" min="0" class="form-input" style="width:74px;" placeholder="Ποσ." />
+          <input id="var-new-min" type="number" step="1" min="0" class="form-input" style="width:70px;" placeholder="Όριο" title="Ελάχιστο όριο υποείδους" />
           <button type="submit" class="btn btn-outline btn-sm">+ Προσθήκη</button>
         </form>
 
@@ -771,9 +785,11 @@ window.ApothikiApp = (function () {
             const cEl = rowEl.querySelector(`[data-var-color="${i}"]`);
             const lEl = rowEl.querySelector(`[data-var-label="${i}"]`);
             const qEl = rowEl.querySelector(`[data-var-qty="${i}"]`);
+            const mEl = rowEl.querySelector(`[data-var-min="${i}"]`);
             if (cEl) draft[i].color = cEl.value;
             if (lEl) draft[i].label = lEl.value;
             if (qEl) draft[i].qty = Math.max(0, Number(qEl.value) || 0);
+            if (mEl) draft[i].minThreshold = Math.max(0, Number(mEl.value) || 0);
           });
         }
 
@@ -854,7 +870,7 @@ window.ApothikiApp = (function () {
             const existing = new Set(draft.map((v) => Xlsx.normalizeText(v.label)));
             preset.forEach((p) => {
               if (!existing.has(Xlsx.normalizeText(p.label))) {
-                draft.push({ label: p.label, qty: 0, color: p.color });
+                draft.push({ label: p.label, qty: 0, color: p.color, minThreshold: 0, desiredOrderQty: 0 });
                 existing.add(Xlsx.normalizeText(p.label));
               }
             });
@@ -893,7 +909,8 @@ window.ApothikiApp = (function () {
           if (!lbl) return;
           const col = dialog.querySelector('#var-new-color').value || '#64748b';
           const q = Math.max(0, Number(dialog.querySelector('#var-new-qty').value) || 0);
-          draft.push({ label: lbl, qty: q, color: col });
+          const minT = Math.max(0, Number(dialog.querySelector('#var-new-min') && dialog.querySelector('#var-new-min').value) || 0);
+          draft.push({ label: lbl, qty: q, color: col, minThreshold: minT, desiredOrderQty: 0 });
           drawModal();
         });
 
@@ -1064,7 +1081,7 @@ window.ApothikiApp = (function () {
             <p class="card-subtitle">Όλα τα υλικά της Βάσης Τιμών με αρχική ποσότητα <strong>0</strong> — ενημερώνονται με <strong>+1/−1/✎</strong>, PDF τιμολόγιο ή νέα κίνηση</p>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" id="st-photo-add" class="btn btn-amber btn-xs" title="Εισαγωγή υλικού από κάμερα ή φωτογραφία">📸 Φωτό Υλικού</button>
+            <button type="button" id="st-photo-add" class="btn btn-amber btn-xs" title="Εισαγωγή υλικού από κάμερα ή φωτογραφία με Gemini AI / OCR">📸 Φωτό Υλικού${(S.get().settings && S.get().settings.geminiApiKey) ? ' (AI ✓)' : ''}</button>
             <button type="button" id="st-add-new" class="btn btn-primary btn-xs">+ Νέο Υλικό / Κίνηση</button>
             <button type="button" id="st-reset-period" class="btn btn-outline btn-xs" title="Μηδενισμός παλιών εξαγωγών/αρνητικών &amp; ρύθμιση ετήσιου μηδενισμού 1 Ιανουαρίου">🔄 Μηδενισμός</button>
             <button type="button" id="st-export-csv" class="btn btn-outline btn-xs">📊 Excel CSV</button>
@@ -1115,14 +1132,20 @@ window.ApothikiApp = (function () {
                   const totalOut = r.projectOutQty + r.timologioOutQty + r.manualOutQty;
                   const balPill = r.balance < 0 ? 'pill-rose' : (r.isLow ? 'pill-amber' : (r.balance > 0 ? 'pill-green' : 'pill-slate'));
                   const vSum = S.computeVariantsSummary(r.item, r.balance);
+                  const pThrRow = Number(r.item.minThreshold) || 0;
+                  const anyVarThr = vSum.variants.some((v) => (Number(v.minThreshold) || 0) > 0);
                   const variantsChipsHtml = vSum.hasVariants ? `
                     <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:5px;">
-                      ${vSum.variants.filter((v) => v.qty > 0 || vSum.variants.length <= 6).map((v) => `
-                        <button type="button" data-variants-item="${r.item.id}" style="display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; border:1px solid rgba(100,116,139,0.28); background:#fff; font-size:0.7rem; font-weight:700; color:#334155; cursor:pointer;" title="Κλικ για επεξεργασία υποειδών">
+                      ${vSum.variants.filter((v) => v.qty > 0 || (Number(v.minThreshold) || 0) > 0 || vSum.variants.length <= 6).map((v) => {
+                        const vThr = (Number(v.minThreshold) || 0) > 0 ? Number(v.minThreshold) : (!anyVarThr && pThrRow > 0 ? pThrRow : 0);
+                        const vIsLow = vThr > 0 && (Number(v.qty) || 0) <= vThr;
+                        return `
+                        <button type="button" data-variants-item="${r.item.id}" style="display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; border:1px solid ${vIsLow ? '#f43f5e' : 'rgba(100,116,139,0.28)'}; background:${vIsLow ? '#fff1f2' : '#fff'}; font-size:0.7rem; font-weight:700; color:${vIsLow ? '#be123c' : '#334155'}; cursor:pointer;" title="${vIsLow ? '🚨 Χαμηλό απόθεμα υποείδους! Όριο: ' + S.formatQty(vThr) + ' — κλικ για επεξεργασία' : (vThr > 0 ? 'Όριο: ' + S.formatQty(vThr) + ' — κλικ για επεξεργασία υποειδών' : 'Κλικ για επεξεργασία υποειδών')}">
                           <span style="width:8px; height:8px; border-radius:50%; background:${S.escapeHtml(v.color || '#64748b')}; border:1px solid rgba(0,0,0,0.2); display:inline-block;"></span>
-                          ${S.escapeHtml(v.label)}: ${S.formatQty(v.qty)}
+                          ${S.escapeHtml(v.label)}: ${S.formatQty(v.qty)}${vIsLow ? ' ⚠️' : ''}
                         </button>
-                      `).join('')}
+                      `;
+                      }).join('')}
                       ${Math.abs(vSum.unassigned) > 0.001 ? `
                         <button type="button" data-variants-item="${r.item.id}" style="display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; border:1px dashed ${vSum.unassigned > 0 ? '#f59e0b' : '#f43f5e'}; background:${vSum.unassigned > 0 ? '#fffbeb' : '#fff1f2'}; font-size:0.7rem; font-weight:700; color:${vSum.unassigned > 0 ? '#92400e' : '#be123c'}; cursor:pointer;" title="Ποσότητα χωρίς επιλεγμένο υποείδος — κλικ για κατανομή">
                           ⚪ Αταξινόμητο: ${S.formatQty(vSum.unassigned)}
@@ -1316,15 +1339,15 @@ window.ApothikiApp = (function () {
 
           <details style="font-size:0.8rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:8px 10px;">
             <summary style="cursor:pointer; font-weight:700; color:var(--ink-secondary);">
-              🔑 Προαιρετικό Gemini Flash API Key (AI Όραση) ${apiKey ? `<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό${st.settings && st.settings.geminiModel ? ' (' + S.escapeHtml(st.settings.geminiModel) + ')' : ' (Auto Flash)'}</span>` : '<span class="pill pill-green" style="margin-left:6px;">PDF &amp; OCR Ενσωματωμένο ✓</span>'}
+              🔑 Gemini Flash API Key (AI Όραση) ${apiKey ? `<span class="pill pill-green" style="margin-left:6px;">✓ Ενεργό${st.settings && st.settings.geminiModel ? ' (' + S.escapeHtml(st.settings.geminiModel) + ')' : ' (Auto Flash)'} • ☁️ Sync</span>` : '<span class="pill pill-amber" style="margin-left:6px;">Μόνο OCR (χωρίς AI Key)</span>'}
             </summary>
             <div style="margin-top:8px;">
               <p style="margin:0 0 6px; font-size:0.75rem; color:var(--ink-muted);">
-                Επιλέγει <strong>αυτόματα το νεότερο διαθέσιμο Gemini Flash</strong> (π.χ. <code>gemini-3.8-flash</code> / <code>gemini-3-flash</code> / <code>flash-latest</code>) με αυτόματη εναλλαγή αν αλλάξει έκδοση. Το κλειδί μένει μόνο τοπικά στη συσκευή σας.
+                Επιλέγει <strong>αυτόματα το νεότερο διαθέσιμο Gemini Flash</strong> (<code>gemini-3.8-flash</code> / <code>gemini-3-flash</code> / <code>flash-latest</code>) για Φωτό Υλικού &amp; Τιμολόγια. <strong>☁️ Συγχρονίζεται αυτόματα &amp; ιδιωτικά</strong> με το Cloud Sync μεταξύ υπολογιστή και κινητού!
               </p>
               <div style="display:flex; gap:6px;">
                 <input id="gemini-key-input" type="password" class="form-input" value="${S.escapeHtml(apiKey)}" placeholder="AIza..." />
-                <button type="button" id="gemini-key-save" class="btn btn-primary btn-xs">Αποθήκευση &amp; Έλεγχος</button>
+                <button type="button" id="gemini-key-save" class="btn btn-primary btn-xs">Αποθήκευση &amp; Sync</button>
               </div>
             </div>
           </details>
@@ -1469,27 +1492,29 @@ window.ApothikiApp = (function () {
     main.querySelector('#rcp-dest').addEventListener('change', (e) => { receiveDestination = e.target.value; });
     main.querySelector('#rcp-prj-name').addEventListener('input', (e) => { receiveProjectName = e.target.value; });
 
-    // Save & auto-detect newest active Gemini Flash model for this API key
+    // Save & auto-detect newest active Gemini Flash model for this API key (and sync privately via Cloud Sync!)
     main.querySelector('#gemini-key-save').addEventListener('click', async () => {
       const btn = main.querySelector('#gemini-key-save');
       const val = main.querySelector('#gemini-key-input').value.trim();
-      if (!st.settings) st.settings = {};
-      st.settings.geminiApiKey = val;
-      st.settings.geminiModel = '';
+      const curSt = S.get();
+      if (!curSt.settings) curSt.settings = {};
+      curSt.settings.geminiApiKey = val;
+      curSt.settings.geminiModel = '';
+      curSt.settings.geminiApiKeyUpdatedAt = new Date().toISOString();
       if (val && navigator.onLine !== false && Scanner.discoverGeminiFlashModels) {
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Έλεγχος…'; }
         const models = await Scanner.discoverGeminiFlashModels(val);
         if (models && models.length > 0) {
-          st.settings.geminiModel = models[0];
+          curSt.settings.geminiModel = models[0];
           S.persist();
           render();
-          toast(`✓ Gemini API Key ΟΚ! Ενεργό μοντέλο: ${models[0]}`);
+          toast(`✓ Gemini API Key ΟΚ (${models[0]}) & συγχρονίζεται με κινητό!`);
           return;
         }
       }
       S.persist();
       render();
-      toast(val ? 'Το Gemini API Key αποθηκεύτηκε τοπικά (Auto Flash)!' : 'Το Gemini API Key αφαιρέθηκε');
+      toast(val ? 'Το Gemini API Key αποθηκεύτηκε & συγχρονίζεται (Auto Flash)!' : 'Το Gemini API Key αφαιρέθηκε');
     });
 
     // Live QR/Barcode Camera Scanner
@@ -1550,12 +1575,14 @@ window.ApothikiApp = (function () {
 
     // PDF Invoice Import (Gemini AI PDF Vision OR 100% Offline PDF text extractor)
     const photoStatus = main.querySelector('#photo-vision-status');
+    const getLiveApiKey = () => String((S.get().settings && S.get().settings.geminiApiKey) || '').trim();
     main.querySelector('#invoice-pdf-input').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      const liveKey = getLiveApiKey();
       photoStatus.textContent = `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (100% Offline)…`;
       try {
-        const res = await Scanner.analyzeInvoicePdf(file, apiKey);
+        const res = await Scanner.analyzeInvoicePdf(file, liveKey);
         if (res.items && res.items.length > 0) {
           res.items.forEach((d) => {
             S.enqueuePendingReceipt({
@@ -1573,7 +1600,7 @@ window.ApothikiApp = (function () {
           toast(`✓ Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!`);
         } else {
           // NEVER insert the PDF filename itself as a material item!
-          photoStatus.textContent = apiKey
+          photoStatus.textContent = liveKey
             ? `⚠️ Δεν εντοπίστηκαν γραμμές υλικών στο «${file.name}» — ελέγξτε αν το PDF είναι καθαρό.`
             : `⚠️ Το «${file.name}» δεν περιείχε αναγνώσιμο πίνακα κειμένου (πιθανώς σκαναρισμένη εικόνα). Για σκαναρισμένα PDF βάλτε προαιρετικά Gemini API Key ή ανεβάστε το ως φωτογραφία.`;
           toast('Δεν εντοπίστηκαν υλικά στο PDF (δεν προστέθηκε το αρχείο ως είδος).');
@@ -1585,17 +1612,18 @@ window.ApothikiApp = (function () {
       }
     });
 
-    // Shared Single-Material Photo Processor (In-app Camera OR Gallery Upload -> Barcode / Gemini / Free OCR -> Confirmation Modal!)
+    // Shared Single-Material Photo Processor (In-app Camera OR Gallery Upload -> Gemini AI Vision / Barcode / Free OCR -> Confirmation Modal!)
     async function processMaterialPhotoData(fileOrDataUrl, sourceLabel) {
       if (!fileOrDataUrl) return;
+      const liveKey = getLiveApiKey();
       photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας υλικού…';
       try {
         const aiJpeg = await Scanner.resizeImageToJpeg(fileOrDataUrl, 1280, 0.84);
         const thumbJpeg = await Scanner.resizeImageToJpeg(fileOrDataUrl, 360, 0.75);
 
-        // Layer 1: Instant Offline Barcode/QR inside photo
+        // Layer 1: Instant Offline Barcode/QR inside photo (used directly if no Gemini API key, or attached as barcode hint when Gemini is active)
         const codes = await Scanner.detectBarcodeInImageDataUrl(aiJpeg);
-        if (codes.length > 0 && !apiKey) {
+        if (codes.length > 0 && !liveKey) {
           const m = Scanner.matchScannedCode(codes[0]);
           photoStatus.textContent = '';
           openPhotoMaterialConfirmModal({
@@ -1610,17 +1638,20 @@ window.ApothikiApp = (function () {
           return;
         }
 
-        // Layer 2: Gemini AI Vision if key is configured & online
-        if (apiKey && navigator.onLine !== false) {
-          photoStatus.textContent = '🤖 Ανάγνωση υλικού με AI Vision…';
+        // Layer 2: Gemini AI Vision ALWAYS runs first when API key is configured & online
+        let aiFallbackNote = '';
+        if (liveKey && navigator.onLine !== false) {
+          const activeMod = (S.get().settings && S.get().settings.geminiModel) || 'Gemini Flash';
+          photoStatus.textContent = `🤖 Ανάγνωση υλικού με ${activeMod}…`;
           try {
-            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey, 'photo');
+            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, liveKey, 'photo');
+            const usedModel = (S.get().settings && S.get().settings.geminiModel) || 'Gemini Flash';
             if (detected.length === 1) {
               photoStatus.textContent = '';
               openPhotoMaterialConfirmModal(Object.assign({}, detected[0], {
                 barcode: codes[0] || '',
                 photoThumb: thumbJpeg,
-                methodLabel: '🤖 AI Vision'
+                methodLabel: `🤖 Gemini AI (${usedModel})`
               }));
               return;
             } else if (detected.length > 1) {
@@ -1635,15 +1666,16 @@ window.ApothikiApp = (function () {
                   unitNetPrice: d.unitNetPrice,
                   source: 'photo_vision',
                   photoThumb: thumbJpeg,
-                  note: 'AI Vision (πολλαπλά είδη)'
+                  note: `Gemini AI (${usedModel} • πολλαπλά είδη)`
                 });
               });
               render();
-              toast(`AI εντόπισε ${detected.length} υλικά → Προς Παραλαβή!`);
+              toast(`🤖 Gemini AI εντόπισε ${detected.length} υλικά → Προς Παραλαβή!`);
               return;
             }
           } catch (aiErr) {
-            photoStatus.textContent = '⏳ Δοκιμή ενσωματωμένου OCR…';
+            aiFallbackNote = (aiErr && aiErr.message) ? aiErr.message : 'Αποτυχία AI';
+            photoStatus.textContent = `⚠️ ${aiFallbackNote} — δοκιμή ενσωματωμένου OCR…`;
           }
         }
 
@@ -1660,7 +1692,7 @@ window.ApothikiApp = (function () {
           }
         }
 
-        photoStatus.textContent = '';
+        photoStatus.textContent = aiFallbackNote ? `ℹ️ Gemini: ${aiFallbackNote}` : '';
         openPhotoMaterialConfirmModal({
           code: (ocrHit && ocrHit.code) || codes[0] || '',
           barcode: codes[0] || '',
@@ -1715,14 +1747,15 @@ window.ApothikiApp = (function () {
     // Shared Invoice Photo Handler (multi-line invoice photo)
     async function processInvoicePhotoFile(file) {
       if (!file) return;
+      const liveKey = getLiveApiKey();
       photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας τιμολογίου (υψηλή ανάλυση)…';
       try {
         const aiJpeg = await Scanner.resizeImageToJpeg(file, 1800, 0.88);
         const thumbJpeg = await Scanner.resizeImageToJpeg(file, 360, 0.72);
-        if (apiKey && navigator.onLine !== false) {
+        if (liveKey && navigator.onLine !== false) {
           photoStatus.textContent = '🤖 Ανάγνωση γραμμών τιμολογίου με Gemini AI…';
           try {
-            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, apiKey, 'invoice');
+            const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, liveKey, 'invoice');
             if (detected.length > 0) {
               detected.forEach((d) => {
                 S.enqueuePendingReceipt({
@@ -1754,7 +1787,7 @@ window.ApothikiApp = (function () {
           unit: 'ΤΕΜ',
           source: 'invoice_photo',
           photoThumb: thumbJpeg,
-          note: apiKey ? 'Αναμονή ανάλυσης / χειροκίνητη συμπλήρωση' : 'Βάλτε Gemini API Key για αυτόματη ανάγνωση τιμολογίου ή συμπληρώστε χειροκίνητα'
+          note: liveKey ? 'Αναμονή ανάλυσης / χειροκίνητη συμπλήρωση' : 'Βάλτε Gemini API Key για αυτόματη ανάγνωση τιμολογίου ή συμπληρώστε χειροκίνητα'
         });
         render();
         toast('Η φωτογραφία τιμολογίου προστέθηκε στη λίστα «Προς Παραλαβή»!');
@@ -1845,12 +1878,13 @@ window.ApothikiApp = (function () {
     main.querySelectorAll('[data-rcp-ai]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-rcp-ai');
+        const liveKey = getLiveApiKey();
         const rec = (st.pendingReceipts || []).find((r) => r.id === id);
-        if (!rec || !rec.photoThumb || !apiKey) return;
+        if (!rec || !rec.photoThumb || !liveKey) return;
         btn.disabled = true;
         btn.textContent = '⏳';
         try {
-          const detected = await Scanner.analyzePhotoWithGemini(rec.photoThumb, apiKey);
+          const detected = await Scanner.analyzePhotoWithGemini(rec.photoThumb, liveKey);
           if (detected.length > 0) {
             rec.code = detected[0].code || rec.code;
             rec.description = detected[0].description || rec.description;
@@ -2376,22 +2410,27 @@ window.ApothikiApp = (function () {
   }
 
   function openLowStockOrderSelectModal(activeAlerts, initialCheckedMap, initialQtyMap) {
-    const items = activeAlerts.map((r) => {
-      const thr = Number(r.item.minThreshold) || 0;
-      const deficit = Math.max(0, thr - r.balance);
-      const savedOrd = Number(r.item.desiredOrderQty);
-      const qInit = (initialQtyMap && initialQtyMap[r.item.id] != null)
-        ? initialQtyMap[r.item.id]
+    const items = activeAlerts.map((a) => {
+      const thr = Number(a.minThreshold) || 0;
+      const deficit = Math.max(0, thr - a.balance);
+      const savedOrd = Number(a.desiredOrderQty) || 0;
+      const qInit = (initialQtyMap && initialQtyMap[a.alertKey] != null)
+        ? initialQtyMap[a.alertKey]
         : (savedOrd > 0 ? savedOrd : (deficit > 0 ? deficit : Math.max(1, thr)));
-      const checkedInit = initialCheckedMap && typeof initialCheckedMap[r.item.id] === 'boolean'
-        ? initialCheckedMap[r.item.id]
+      const checkedInit = initialCheckedMap && typeof initialCheckedMap[a.alertKey] === 'boolean'
+        ? initialCheckedMap[a.alertKey]
         : true;
       return {
-        id: r.item.id,
-        code: r.item.code || '',
-        description: r.item.description || '',
-        unit: r.item.unit || 'ΤΕΜ',
-        balance: r.balance,
+        alertKey: a.alertKey,
+        kind: a.kind,
+        itemId: a.itemId,
+        variantIndex: a.variantIndex,
+        variantLabel: a.variantLabel || '',
+        variantColor: a.variantColor || '',
+        code: a.code || '',
+        description: a.description || '',
+        unit: a.unit || 'ΤΕΜ',
+        balance: a.balance,
         minThreshold: thr,
         orderQty: qInit,
         checked: checkedInit
@@ -2420,7 +2459,10 @@ window.ApothikiApp = (function () {
           <div data-lso-row="${idx}" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface-alt); transition:opacity .15s; opacity:${x.checked ? '1' : '0.45'};">
             <input type="checkbox" data-lso-chk="${idx}" ${x.checked ? 'checked' : ''} style="width:18px; height:18px; cursor:pointer; flex-shrink:0;" />
             <label style="flex:1; min-width:170px; cursor:pointer;" data-lso-toggle="${idx}">
-              <div style="font-weight:700; font-size:0.84rem;">${x.code ? `[${S.escapeHtml(x.code)}] ` : ''}${S.escapeHtml(x.description)}</div>
+              <div style="font-weight:700; font-size:0.84rem; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                ${x.kind === 'variant' ? `<span style="width:10px; height:10px; border-radius:50%; background:${S.escapeHtml(x.variantColor || '#64748b')}; border:1px solid rgba(0,0,0,0.22); display:inline-block;"></span>` : ''}
+                <span>${x.code ? `[${S.escapeHtml(x.code)}] ` : ''}${S.escapeHtml(x.description)}</span>
+              </div>
               <div style="font-size:0.72rem; color:var(--ink-muted);">Υπόλοιπο: <strong>${S.formatQty(x.balance)}</strong> • Όριο: ${S.formatQty(x.minThreshold)} ${S.escapeHtml(x.unit)}</div>
             </label>
             <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
@@ -2477,11 +2519,18 @@ window.ApothikiApp = (function () {
 
       dialog.querySelector('#lso-do-print').addEventListener('click', () => {
         refreshCounts();
-        // Persist updated desiredOrderQty values cleanly
+        // Persist updated desiredOrderQty values cleanly (both item & variant!)
         let changed = false;
         items.forEach((x) => {
-          const it = S.get().items.find((i) => i.id === x.id);
-          if (it && Number(it.desiredOrderQty) !== x.orderQty) {
+          const it = S.get().items.find((i) => i.id === x.itemId);
+          if (!it) return;
+          if (x.kind === 'variant' && Array.isArray(it.variants) && it.variants[x.variantIndex]) {
+            if (Number(it.variants[x.variantIndex].desiredOrderQty) !== x.orderQty) {
+              it.variants[x.variantIndex].desiredOrderQty = Math.max(0, x.orderQty);
+              it.updatedAt = new Date().toISOString();
+              changed = true;
+            }
+          } else if (Number(it.desiredOrderQty) !== x.orderQty) {
             it.desiredOrderQty = Math.max(0, x.orderQty);
             it.updatedAt = new Date().toISOString();
             changed = true;
@@ -2500,15 +2549,15 @@ window.ApothikiApp = (function () {
   function renderLowStockTab(container) {
     const st = S.get();
     const stock = S.computeStock();
-    const monitored = stock.rows.filter((r) => (Number(r.item.minThreshold) || 0) > 0);
-    const activeAlerts = monitored
-      .filter((r) => r.balance <= (Number(r.item.minThreshold) || 0))
-      .sort((a, b) => (a.balance - (Number(a.item.minThreshold) || 0)) - (b.balance - (Number(b.item.minThreshold) || 0)));
+    const lowRes = S.computeLowStockAlerts(stock);
+    const activeAlerts = lowRes.alerts;
+    const monitoredCount = lowRes.monitoredCount;
 
     const q = lowStockSearch.trim().toLowerCase();
     const filteredAll = stock.rows.filter((r) => {
       if (!q) return true;
-      return `${r.item.code || ''} ${r.item.description || ''} ${r.item.category || ''}`.toLowerCase().includes(q);
+      const varTxt = Array.isArray(r.item.variants) ? r.item.variants.map((v) => v.label || '').join(' ') : '';
+      return `${r.item.code || ''} ${r.item.description || ''} ${r.item.category || ''} ${varTxt}`.toLowerCase().includes(q);
     });
 
     const catItems = (st.catalog && st.catalog.items) || [];
@@ -2517,8 +2566,8 @@ window.ApothikiApp = (function () {
       <section class="card" style="border-color:${activeAlerts.length > 0 ? '#f43f5e' : '#10b981'}; background:${activeAlerts.length > 0 ? '#fff1f2' : '#ecfdf5'}; margin-bottom:14px;">
         <div class="card-header" style="margin-bottom:8px;">
           <div>
-            <h2 class="card-title">${activeAlerts.length > 0 ? `🚨 Ενεργές Ειδοποιήσεις Χαμηλού Αποθέματος (${activeAlerts.length})` : '✅ Όλα τα παρακολουθούμενα υλικά είναι πάνω από το όριο!'}</h2>
-            <p class="card-subtitle">Εμφανίζονται αυτόματα όσα υλικά έπεσαν κάτω ή ίσα με το ελάχιστο όριο (${monitored.length} υλικά με ενεργό όριο). Ορίστε επιθυμητή ποσότητα παραγγελίας &amp; εκτυπώστε ασπρόμαυρη λίστα check.</p>
+            <h2 class="card-title">${activeAlerts.length > 0 ? `🚨 Ενεργές Ειδοποιήσεις Χαμηλού Αποθέματος (${activeAlerts.length})` : '✅ Όλα τα παρακολουθούμενα υλικά & υποείδη είναι πάνω από το όριο!'}</h2>
+            <p class="card-subtitle">Περιλαμβάνει τόσο ολόκληρα υλικά όσο και <strong>ξεχωριστά υποείδη / χρώματα</strong> (${monitoredCount} ενεργά όρια). Ορίστε ποσότητα παραγγελίας &amp; εκτυπώστε ασπρόμαυρη λίστα check.</p>
           </div>
           ${activeAlerts.length > 0 ? `
             <button type="button" id="btn-print-lowstock-order" class="btn btn-primary btn-sm" title="Επιλογή υλικών &amp; εκτύπωση ασπρόμαυρης λίστας παραγγελίας">🖨️ Επιλογή &amp; Print (${activeAlerts.length}/${activeAlerts.length})</button>
@@ -2533,7 +2582,7 @@ window.ApothikiApp = (function () {
                   <th style="width:36px; text-align:center;" title="Επιλογή όλων / κανένα">
                     <input type="checkbox" id="low-print-chk-all" checked style="width:16px; height:16px; cursor:pointer;" />
                   </th>
-                  <th>Υλικό / Κωδικός</th>
+                  <th>Υλικό / Υποείδος</th>
                   <th class="num">Υπόλοιπο</th>
                   <th class="num">Όριο</th>
                   <th class="num" style="width:140px;">Ποσ. Παραγγελίας</th>
@@ -2541,28 +2590,38 @@ window.ApothikiApp = (function () {
                 </tr>
               </thead>
               <tbody>
-                ${activeAlerts.map((r) => {
-                  const thr = Number(r.item.minThreshold) || 0;
-                  const deficit = Math.max(0, thr - r.balance);
-                  const savedOrd = Number(r.item.desiredOrderQty);
+                ${activeAlerts.map((a) => {
+                  const thr = Number(a.minThreshold) || 0;
+                  const deficit = Math.max(0, thr - a.balance);
+                  const savedOrd = Number(a.desiredOrderQty) || 0;
                   const ordQty = (savedOrd > 0) ? savedOrd : (deficit > 0 ? deficit : Math.max(1, thr));
                   return `
                     <tr>
                       <td style="text-align:center;">
-                        <input type="checkbox" data-low-print-chk="${r.item.id}" checked style="width:16px; height:16px; cursor:pointer;" />
+                        <input type="checkbox" data-low-print-chk="${S.escapeHtml(a.alertKey)}" checked style="width:16px; height:16px; cursor:pointer;" />
                       </td>
                       <td>
-                        <strong>${S.escapeHtml(r.item.description)}</strong>
-                        ${r.item.code ? `<span class="pill pill-slate" style="margin-left:4px; font-size:0.7rem;">${S.escapeHtml(r.item.code)}</span>` : ''}
+                        <strong>${S.escapeHtml(a.parentDescription)}</strong>
+                        ${a.kind === 'variant' ? `
+                          <span style="display:inline-flex; align-items:center; gap:4px; margin-left:5px; padding:1px 8px; border-radius:999px; background:#fff; border:1px solid #fda4af; font-size:0.74rem; font-weight:800; color:#9f1239;">
+                            <span style="width:9px; height:9px; border-radius:50%; background:${S.escapeHtml(a.variantColor || '#64748b')}; border:1px solid rgba(0,0,0,0.2); display:inline-block;"></span>
+                            ${S.escapeHtml(a.variantLabel)}
+                          </span>
+                        ` : ''}
+                        ${a.code ? `<span class="pill pill-slate" style="margin-left:4px; font-size:0.7rem;">${S.escapeHtml(a.code)}</span>` : ''}
+                        ${a.inheritedParentThr ? `<div style="font-size:0.68rem; color:var(--ink-muted);">Όριο από γονικό είδος — μπορείτε να ορίσετε ξεχωριστό παρακάτω</div>` : ''}
                       </td>
-                      <td class="num text-rose"><strong>${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
-                      <td class="num"><strong>${S.formatQty(thr)} ${S.escapeHtml(r.item.unit || '')}</strong></td>
+                      <td class="num text-rose"><strong>${S.formatQty(a.balance)} ${S.escapeHtml(a.unit || '')}</strong></td>
+                      <td class="num"><strong>${S.formatQty(thr)} ${S.escapeHtml(a.unit || '')}</strong></td>
                       <td class="num" style="white-space:nowrap;">
-                        <input type="number" step="1" min="0" class="form-input" data-low-ordqty="${r.item.id}" value="${ordQty}" style="width:82px; display:inline-block; padding:4px 7px; text-align:right; font-weight:800;" title="Επιθυμητή ποσότητα παραγγελίας" />
-                        <span style="font-size:0.74rem; color:var(--ink-muted); margin-left:3px;">${S.escapeHtml(r.item.unit || '')}</span>
+                        <input type="number" step="1" min="0" class="form-input" data-low-ordqty="${S.escapeHtml(a.alertKey)}" data-ord-kind="${a.kind}" data-ord-item="${S.escapeHtml(a.itemId)}" data-ord-vidx="${a.variantIndex}" value="${ordQty}" style="width:82px; display:inline-block; padding:4px 7px; text-align:right; font-weight:800;" title="Επιθυμητή ποσότητα παραγγελίας" />
+                        <span style="font-size:0.74rem; color:var(--ink-muted); margin-left:3px;">${S.escapeHtml(a.unit || '')}</span>
                       </td>
                       <td class="num" style="white-space:nowrap;">
-                        <button type="button" class="btn btn-emerald btn-xs" data-low-receive="${r.item.id}">+ Παραλαβή</button>
+                        ${a.kind === 'variant'
+                          ? `<button type="button" class="btn btn-amber btn-xs" data-low-var-edit="${S.escapeHtml(a.itemId)}" title="Επεξεργασία υποειδών">🎨</button>`
+                          : ''}
+                        <button type="button" class="btn btn-emerald btn-xs" data-low-receive="${S.escapeHtml(a.itemId)}">+ Παραλαβή</button>
                       </td>
                     </tr>
                   `;
@@ -2597,14 +2656,14 @@ window.ApothikiApp = (function () {
         </form>
       </section>
 
-      <!-- Configure Thresholds per Existing Item -->
+      <!-- Configure Thresholds per Existing Item AND Per Variant -->
       <section class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">⚙️ Όρια Χαμηλού Αποθέματος ανά Υλικό (${filteredAll.length})</h3>
-            <p class="card-subtitle">Βάλτε ποσότητα &gt; 0 για να ενεργοποιηθεί η ειδοποίηση, ή 0 για απενεργοποίηση.</p>
+            <h3 class="card-title">⚙️ Όρια Χαμηλού Αποθέματος ανά Υλικό &amp; Υποείδος (${filteredAll.length})</h3>
+            <p class="card-subtitle">Βάλτε ποσότητα &gt; 0 σε ολόκληρο είδος ή <strong>ξεχωριστά σε κάθε υποείδος / χρώμα</strong>. Βάλτε 0 για απενεργοποίηση.</p>
           </div>
-          <input id="lowstock-search" class="form-input" style="max-width:240px;" placeholder="🔍 Αναζήτηση υλικού..." value="${S.escapeHtml(lowStockSearch)}" />
+          <input id="lowstock-search" class="form-input" style="max-width:240px;" placeholder="🔍 Αναζήτηση υλικού ή υποείδους..." value="${S.escapeHtml(lowStockSearch)}" />
         </div>
 
         ${filteredAll.length === 0 ? '<div class="empty-state">Δεν βρέθηκαν υλικά στην Αποθήκη.</div>' : `
@@ -2612,34 +2671,66 @@ window.ApothikiApp = (function () {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Υλικό / Κωδικός</th>
+                  <th>Υλικό / Υποείδος</th>
                   <th class="num">Υπόλοιπο</th>
-                  <th class="num" style="width:170px;">Ελάχιστο Όριο</th>
+                  <th class="num" style="width:205px;">Ελάχιστο Όριο</th>
                   <th>Κατάσταση</th>
                 </tr>
               </thead>
               <tbody>
                 ${filteredAll.map((r) => {
                   const thr = Number(r.item.minThreshold) || 0;
+                  const variants = Array.isArray(r.item.variants)
+                    ? r.item.variants.filter((v) => v && String(v.label || '').trim())
+                    : [];
+                  const hasVarThr = variants.some((v) => (Number(v.minThreshold) || 0) > 0);
                   const statusBadge = thr <= 0
-                    ? '<span class="pill pill-slate">Χωρίς όριο</span>'
+                    ? (hasVarThr ? '<span class="pill pill-blue">🎨 Όρια ανά υποείδος</span>' : '<span class="pill pill-slate">Χωρίς όριο</span>')
                     : (r.balance <= thr
                       ? '<span class="pill pill-rose">🚨 Χαμηλό!</span>'
                       : '<span class="pill pill-green">✓ ΟΚ</span>');
-                  return `
+                  const parentRowHtml = `
                     <tr>
                       <td>
                         <strong>${S.escapeHtml(r.item.description)}</strong>
                         ${r.item.code ? `<span style="font-size:0.74rem; color:var(--ink-muted);"> [${S.escapeHtml(r.item.code)}]</span>` : ''}
+                        ${variants.length > 0 ? `<span class="pill pill-amber" style="margin-left:5px; font-size:0.68rem;">🎨 ${variants.length} υποείδη</span>` : ''}
                       </td>
                       <td class="num" style="white-space:nowrap;"><strong>${S.formatQty(r.balance)}</strong> ${S.escapeHtml(r.item.unit || '')}</td>
                       <td class="num" style="white-space:nowrap;">
-                        <input type="number" step="1" min="0" class="form-input" data-thr-input="${r.item.id}" value="${thr}" style="width:86px; display:inline-block; padding:4px 7px; text-align:right;" />
+                        <input type="number" step="1" min="0" class="form-input" data-thr-input="${r.item.id}" value="${thr}" style="width:76px; display:inline-block; padding:4px 7px; text-align:right;" />
                         <button type="button" class="btn btn-outline btn-xs" data-thr-save="${r.item.id}">ΟΚ</button>
+                        ${variants.length > 0 ? `<button type="button" class="btn btn-outline btn-xs" data-thr-apply-vars="${r.item.id}" title="Αντιγραφή αυτού του ορίου σε όλα τα υποείδη του">↳ Όλα</button>` : ''}
                       </td>
                       <td>${statusBadge}</td>
                     </tr>
                   `;
+                  const varRowsHtml = variants.map((v, vIdx) => {
+                    const vThr = Number(v.minThreshold) || 0;
+                    const effThr = vThr > 0 ? vThr : (!hasVarThr && thr > 0 ? thr : 0);
+                    const vQty = Number(v.qty) || 0;
+                    const vBadge = effThr <= 0
+                      ? '<span class="pill pill-slate" style="font-size:0.7rem;">Χωρίς όριο</span>'
+                      : (vQty <= effThr
+                        ? `<span class="pill pill-rose" style="font-size:0.7rem;">🚨 Χαμηλό!${vThr <= 0 ? ' (γον.)' : ''}</span>`
+                        : `<span class="pill pill-green" style="font-size:0.7rem;">✓ ΟΚ${vThr <= 0 ? ' (γον.)' : ''}</span>`);
+                    return `
+                      <tr style="background:#f8fafc;">
+                        <td style="padding-left:26px;">
+                          <span style="color:var(--ink-muted); margin-right:4px;">↳</span>
+                          <span style="width:9px; height:9px; border-radius:50%; background:${S.escapeHtml(v.color || '#64748b')}; border:1px solid rgba(0,0,0,0.2); display:inline-block; margin-right:5px;"></span>
+                          <span style="font-weight:700; font-size:0.82rem;">${S.escapeHtml(v.label)}</span>
+                        </td>
+                        <td class="num" style="white-space:nowrap; font-size:0.82rem;"><strong>${S.formatQty(vQty)}</strong> ${S.escapeHtml(r.item.unit || '')}</td>
+                        <td class="num" style="white-space:nowrap;">
+                          <input type="number" step="1" min="0" class="form-input" data-vthr-input="${r.item.id}::${vIdx}" value="${vThr}" placeholder="${!hasVarThr && thr > 0 ? thr : 0}" style="width:76px; display:inline-block; padding:3px 6px; text-align:right; font-size:0.82rem;" />
+                          <button type="button" class="btn btn-outline btn-xs" data-vthr-save="${r.item.id}" data-vthr-idx="${vIdx}">ΟΚ</button>
+                        </td>
+                        <td>${vBadge}</td>
+                      </tr>
+                    `;
+                  }).join('');
+                  return parentRowHtml + varRowsHtml;
                 }).join('')}
               </tbody>
             </table>
@@ -2660,12 +2751,19 @@ window.ApothikiApp = (function () {
 
     container.querySelectorAll('[data-low-ordqty]').forEach((inp) => {
       inp.addEventListener('change', () => {
-        const id = inp.getAttribute('data-low-ordqty');
-        const it = S.get().items.find((x) => x.id === id);
-        if (!it) return;
-        it.desiredOrderQty = Math.max(0, Number(inp.value) || 0);
-        it.updatedAt = new Date().toISOString();
-        S.persist();
+        const kind = inp.getAttribute('data-ord-kind');
+        const itemId = inp.getAttribute('data-ord-item');
+        const vIdx = Number(inp.getAttribute('data-ord-vidx'));
+        const val = Math.max(0, Number(inp.value) || 0);
+        if (kind === 'variant') {
+          S.setVariantDesiredOrderQty(itemId, vIdx, val);
+        } else {
+          const it = S.get().items.find((x) => x.id === itemId);
+          if (!it) return;
+          it.desiredOrderQty = val;
+          it.updatedAt = new Date().toISOString();
+          S.persist();
+        }
       });
     });
 
@@ -2696,15 +2794,22 @@ window.ApothikiApp = (function () {
       printOrderBtn.addEventListener('click', () => {
         const checkedMap = {};
         const qtyMap = {};
-        activeAlerts.forEach((r) => {
-          const chk = container.querySelector(`[data-low-print-chk="${r.item.id}"]`);
-          checkedMap[r.item.id] = chk ? chk.checked : true;
-          const inp = container.querySelector(`[data-low-ordqty="${r.item.id}"]`);
-          if (inp) qtyMap[r.item.id] = Number(inp.value) || 0;
+        activeAlerts.forEach((a) => {
+          const chk = container.querySelector(`[data-low-print-chk="${CSS.escape(a.alertKey)}"]`);
+          checkedMap[a.alertKey] = chk ? chk.checked : true;
+          const inp = container.querySelector(`[data-low-ordqty="${CSS.escape(a.alertKey)}"]`);
+          if (inp) qtyMap[a.alertKey] = Number(inp.value) || 0;
         });
         openLowStockOrderSelectModal(activeAlerts, checkedMap, qtyMap);
       });
     }
+
+    container.querySelectorAll('[data-low-var-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const row = stock.rows.find((r) => r.item.id === btn.getAttribute('data-low-var-edit'));
+        if (row) openVariantsModal(row);
+      });
+    });
 
     container.querySelectorAll('[data-low-receive]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2715,6 +2820,7 @@ window.ApothikiApp = (function () {
 
     container.querySelectorAll('[data-thr-save]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const prevY = window.scrollY;
         const id = btn.getAttribute('data-thr-save');
         const inp = container.querySelector(`[data-thr-input="${id}"]`);
         const row = stock.rows.find((r) => r.item.id === id);
@@ -2724,9 +2830,42 @@ window.ApothikiApp = (function () {
         it.updatedAt = new Date().toISOString();
         S.persist();
         render();
+        window.scrollTo(0, prevY);
         toast(it.minThreshold > 0
           ? `Όριο για «${it.description}»: ${it.minThreshold} ${it.unit || ''}`
           : `Απενεργοποιήθηκε το όριο για «${it.description}»`);
+      });
+    });
+
+    container.querySelectorAll('[data-thr-apply-vars]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prevY = window.scrollY;
+        const id = btn.getAttribute('data-thr-apply-vars');
+        const inp = container.querySelector(`[data-thr-input="${id}"]`);
+        const val = Math.max(0, Number(inp && inp.value) || 0);
+        S.applyThresholdToAllVariants(id, val);
+        render();
+        window.scrollTo(0, prevY);
+        toast(`Εφαρμόστηκε ελάχιστο όριο ${val} σε όλα τα υποείδη!`);
+      });
+    });
+
+    container.querySelectorAll('[data-vthr-save]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prevY = window.scrollY;
+        const id = btn.getAttribute('data-vthr-save');
+        const vIdx = Number(btn.getAttribute('data-vthr-idx'));
+        const inp = container.querySelector(`[data-vthr-input="${id}::${vIdx}"]`);
+        if (!inp) return;
+        const val = Math.max(0, Number(inp.value) || 0);
+        const updated = S.setVariantThreshold(id, vIdx, val);
+        render();
+        window.scrollTo(0, prevY);
+        if (updated) {
+          toast(val > 0
+            ? `Όριο υποείδους «${updated.label}»: ${val}`
+            : `Απενεργοποιήθηκε το όριο για «${updated.label}»`);
+        }
       });
     });
 
@@ -2783,7 +2922,8 @@ window.ApothikiApp = (function () {
     const lowBadge = document.getElementById('lowstock-badge');
     if (lowBadge) {
       const stockNow = S.computeStock();
-      const customLowCount = stockNow.rows.filter((r) => (Number(r.item.minThreshold) || 0) > 0 && r.balance <= (Number(r.item.minThreshold) || 0)).length;
+      const lowRes = S.computeLowStockAlerts(stockNow);
+      const customLowCount = lowRes.alerts.length;
       lowBadge.hidden = customLowCount === 0;
       lowBadge.textContent = String(customLowCount);
     }

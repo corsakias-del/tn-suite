@@ -192,6 +192,17 @@ window.AppState = (function () {
     return `${root.replace(/[\\/]+$/, '')}\\${yr}\\${sanitizeFolderName(label)}`;
   }
 
+  function createEmptyEpimetrisi() {
+    return {
+      sourceLabel: '',
+      vatRate: 0.24,
+      includeVat: false,
+      notes: '',
+      items: [],
+      updatedAt: new Date().toISOString()
+    };
+  }
+
   function createProject({ name, employer, location, startDate, budget, projectType }) {
     return {
       id: uid('prj'),
@@ -210,6 +221,7 @@ window.AppState = (function () {
       diaryDays: {},
       materials: [],   // { id, date, origin: 'edra'|'emporos', description, qty, unit, unitNetPrice, unitGrossPrice, vatRate, catalogCode, catalogDesc, priceMonthYear, priceLocked, priceLockedAt, subUnitId, note }
       materialOrder: { supplierName: '', deliveryNote: '', aneuChecked: false, aneuText: 'Άνευ ...', items: [] },
+      epimetrisi: createEmptyEpimetrisi(),
       socketSheets: null,
       oneDriveFolderPath: '',
       notes: [],
@@ -606,6 +618,11 @@ window.AppState = (function () {
         if (!p.materialOrder || typeof p.materialOrder !== 'object') {
           p.materialOrder = { supplierName: '', deliveryNote: '', aneuChecked: false, aneuText: 'Άνευ ...', items: [] };
         }
+        if (!p.epimetrisi || typeof p.epimetrisi !== 'object') {
+          p.epimetrisi = createEmptyEpimetrisi();
+        } else if (!Array.isArray(p.epimetrisi.items)) {
+          p.epimetrisi.items = [];
+        }
         if (!Array.isArray(p.plans)) p.plans = [];
         if (!Array.isArray(p.ydeRecords)) p.ydeRecords = [];
       });
@@ -633,7 +650,7 @@ window.AppState = (function () {
         (state.projects[0].materials || []).length === 0 &&
         Object.keys(state.projects[0].diaryDays || {}).length === 0;
 
-      // Ensure seeded helpers exist if provided
+      // Ensure the 3 real helpers exist (Θανάσης, Βαγγέλης, Παντελής)
       if (Array.isArray(window.SeedProjects.SEED_HELPERS)) {
         const onlySampleHelper = state.helpers.length === 1 && state.helpers[0].name === 'Γιώργος';
         if (onlySampleHelper) state.helpers = [];
@@ -719,6 +736,7 @@ window.AppState = (function () {
     getSuggestedProjectFolderPath,
     createProject,
     createEmptyMicroscope,
+    createEmptyEpimetrisi,
     getSubUnitLabel,
     recordHistory,
     recordGlobalHistory,

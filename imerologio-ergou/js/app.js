@@ -96,6 +96,8 @@ window.App = (function () {
       window.RenderOrder.render(main, project);
     } else if (st.activeTab === 'sockets') {
       window.RenderSockets.render(main, project);
+    } else if (st.activeTab === 'epimetrisi') {
+      window.RenderEpimetrisi.render(main, project);
     } else if (st.activeTab === 'notes') {
       window.RenderNotes.render(main, project);
     } else if (st.activeTab === 'plans') {

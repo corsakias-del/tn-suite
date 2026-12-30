@@ -286,6 +286,20 @@ window.TNSync = (function () {
         }
       }
 
+      // Merge epimetrisi (measurement sheet) cleanly by item id + updatedAt + deletedIds tombstones
+      const le = lp.epimetrisi || null;
+      const re = rp.epimetrisi || null;
+      let mergedEpimetrisi = le || re || null;
+      if (le && re) {
+        const leTs = toTs(le.updatedAt);
+        const reTs = toTs(re.updatedAt);
+        const baseE = reTs >= leTs ? re : le;
+        mergedEpimetrisi = Object.assign({}, le, re, baseE, {
+          items: mergeArrayById(le.items, re.items, delSet),
+          updatedAt: new Date(Math.max(leTs, reTs, Date.now())).toISOString()
+        });
+      }
+
       const mergedP = Object.assign({}, lp, rp, {
         name: newer.name || lp.name || rp.name || '',
         employer: newer.employer || lp.employer || rp.employer || '',
@@ -297,6 +311,7 @@ window.TNSync = (function () {
         diaryDays: mergedDiary,
         microscope: mergedMicroscope,
         materialOrder: mergedOrder,
+        epimetrisi: mergedEpimetrisi,
         materials: mergeArrayById(lp.materials, rp.materials, delSet),
         notes: mergeArrayById(lp.notes, rp.notes, delSet),
         photos: mergeArrayById(lp.photos, rp.photos, delSet),
@@ -396,9 +411,34 @@ window.TNSync = (function () {
     const mergedCutoffDate = lCutDate >= rCutDate ? lCutDate : rCutDate;
     const mergedCutoffAt = Math.max(Number(localSt.syncCutoffAt) || 0, Number(remoteSt.syncCutoffAt) || 0);
     const mergedAnnualYear = Math.max(Number(localSt.lastAnnualResetYear) || 0, Number(remoteSt.lastAnnualResetYear) || 0) || new Date().getFullYear();
-    const lAuto = localSt.settings && typeof localSt.settings.autoYearlyReset === 'boolean' ? localSt.settings.autoYearlyReset : undefined;
-    const rAuto = remoteSt.settings && typeof remoteSt.settings.autoYearlyReset === 'boolean' ? remoteSt.settings.autoYearlyReset : undefined;
-    const mergedSettings = Object.assign({}, remoteSt.settings || {}, localSt.settings || {}, {
+    const lSet = (localSt.settings && typeof localSt.settings === 'object') ? localSt.settings : {};
+    const rSet = (remoteSt.settings && typeof remoteSt.settings === 'object') ? remoteSt.settings : {};
+    const lAuto = typeof lSet.autoYearlyReset === 'boolean' ? lSet.autoYearlyReset : undefined;
+    const rAuto = typeof rSet.autoYearlyReset === 'boolean' ? rSet.autoYearlyReset : undefined;
+    const lKeyTs = toTs(lSet.geminiApiKeyUpdatedAt);
+    const rKeyTs = toTs(rSet.geminiApiKeyUpdatedAt);
+    let mergedApiKey = '';
+    let mergedModel = '';
+    if (lKeyTs > 0 || rKeyTs > 0) {
+      if (rKeyTs > lKeyTs) {
+        mergedApiKey = String(rSet.geminiApiKey || '').trim();
+        mergedModel = String(rSet.geminiModel || '').trim();
+      } else {
+        mergedApiKey = String(lSet.geminiApiKey || '').trim();
+        mergedModel = String(lSet.geminiModel || '').trim();
+      }
+    } else {
+      // Never wipe a configured key on laptop/cloud with an empty default string from another device!
+      const lk = String(lSet.geminiApiKey || '').trim();
+      const rk = String(rSet.geminiApiKey || '').trim();
+      mergedApiKey = lk || rk;
+      mergedModel = String(lk ? (lSet.geminiModel || rSet.geminiModel || '') : (rSet.geminiModel || lSet.geminiModel || '')).trim();
+    }
+    const mergedKeyTs = Math.max(lKeyTs, rKeyTs);
+    const mergedSettings = Object.assign({}, rSet, lSet, {
+      geminiApiKey: mergedApiKey,
+      geminiModel: mergedModel,
+      geminiApiKeyUpdatedAt: mergedKeyTs > 0 ? new Date(mergedKeyTs).toISOString() : (lSet.geminiApiKeyUpdatedAt || rSet.geminiApiKeyUpdatedAt || ''),
       autoYearlyReset: lAuto !== undefined ? lAuto : (rAuto !== undefined ? rAuto : true)
     });
     return Object.assign({}, remoteSt, localSt, {

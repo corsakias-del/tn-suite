@@ -187,8 +187,8 @@ window.MaterialCatalog = (function () {
       // Only decompress XML files we actually need
       if (
         name === 'xl/sharedStrings.xml' ||
-        name === 'xl/worksheets/sheet1.xml' ||
-        name === 'xl/workbook.xml'
+        name === 'xl/workbook.xml' ||
+        /^xl\/worksheets\/sheet\d+\.xml$/i.test(name)
       ) {
         const lNameLen = view.getUint16(localOff + 26, true);
         const lExtraLen = view.getUint16(localOff + 28, true);
@@ -346,8 +346,9 @@ window.MaterialCatalog = (function () {
       sharedStrings.push(txt);
     }
 
-    const sheetXml = entries['xl/worksheets/sheet1.xml'];
-    if (!sheetXml) throw new Error('Δεν βρέθηκε το Sheet 1 στο αρχείο Excel');
+    const sheetXml = entries['xl/worksheets/sheet1.xml'] ||
+      entries[Object.keys(entries).filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k)).sort()[0]];
+    if (!sheetXml) throw new Error('Δεν βρέθηκε φύλλο εργασίας στο αρχείο Excel');
 
     const rows = [];
     const rowRe = /<row[^>]*r="(\d+)"[^>]*>([\s\S]*?)<\/row>/g;
@@ -514,12 +515,132 @@ window.MaterialCatalog = (function () {
     };
   }
 
+  // Parse an external Measurement / Work Pricelist Excel or CSV (Επιμέτρηση)
+  async function parseEpimetrisiFile(file) {
+    const isCsv = file.name.toLowerCase().endsWith('.csv');
+    const rows = isCsv ? await readCsvRows(file) : await readXlsxRows(file);
+    if (!rows || !rows.length) return [];
+
+    let headerIdx = -1;
+    let colMap = {};
+
+    for (let i = 0; i < Math.min(rows.length, 20); i++) {
+      const cells = rows[i].cells || {};
+      const keys = Object.keys(cells);
+      let foundDesc = null;
+      let foundQty = null;
+      let foundPrice = null;
+      keys.forEach((col) => {
+        const h = normalizeText(cells[col]);
+        if (!h) return;
+        if (h.includes('περιγραφ') || h.includes('εργασι') || h.includes('ειδοσ') || h.includes('αντικειμ') || h === 'description' || h === 'task') {
+          if (!foundDesc || h.includes('περιγραφ') || h.includes('εργασι')) foundDesc = col;
+        }
+        if (h.includes('ποσοτητ') || h.includes('εκτελ') || h.includes('επιμετρ') || h === 'ποσ' || h === 'ποσ.' || h === 'qty') {
+          if (!foundQty || h.includes('εκτελ') || h.includes('επιμετρ')) foundQty = col;
+        }
+        if (h.includes('τιμη') || h === 'τ.μ.' || h === 'τμ' || h.includes('μοναδα') && h.includes('€') || h === 'price') {
+          if (!foundPrice || h.includes('μοναδ') || h.includes('τιμη')) foundPrice = col;
+        }
+      });
+
+      if (foundDesc && (foundQty || foundPrice)) {
+        headerIdx = i;
+        colMap = { description: foundDesc };
+        keys.forEach((col) => {
+          const h = normalizeText(cells[col]);
+          if (!h) return;
+          if (h === 'α/α' || h === 'αα' || h.includes('κωδικ') || h === 'αρ' || h === 'code') {
+            if (!colMap.code) colMap.code = col;
+          } else if (h.includes('κατηγορ') || h.includes('ομαδ') || h.includes('κεφαλ') || h.includes('ενοτητ')) {
+            if (!colMap.category) colMap.category = col;
+          } else if (h === 'μ.μ.' || h === 'μμ' || h === 'μον' || h === 'μον.' || h.includes('μοναδ') && !h.includes('τιμη')) {
+            if (!colMap.unit) colMap.unit = col;
+          } else if (h.includes('προϋπολ') || h.includes('προυπολ') || h.includes('προσφορ') || h.includes('αρχικ') || h.includes('συμβατ')) {
+            if (!colMap.plannedQty) colMap.plannedQty = col;
+          } else if (h.includes('εκτελ') || h.includes('επιμετρ') || h.includes('πραγμ')) {
+            colMap.executedQty = col;
+          } else if (h.includes('ποσοτητ') || h === 'ποσ' || h === 'ποσ.' || h === 'qty') {
+            if (!colMap.executedQty) colMap.executedQty = col;
+          } else if (h.includes('τιμη') || h === 'τ.μ.' || h === 'τμ' || h === 'price') {
+            if (!colMap.unitPrice || h.includes('μοναδ')) colMap.unitPrice = col;
+          } else if (h.includes('συνολ') || h.includes('αξι') || h.includes('ποσο') && !h.includes('ποσοτητ')) {
+            if (!colMap.total) colMap.total = col;
+          } else if (h.includes('σημειωσ') || h.includes('παρατηρ')) {
+            if (!colMap.note) colMap.note = col;
+          }
+        });
+        break;
+      }
+    }
+
+    // Heuristic fallback if file has no formal header row
+    if (headerIdx < 0) {
+      colMap = { code: 'A', description: 'B', unit: 'C', executedQty: 'D', unitPrice: 'E', total: 'F' };
+    }
+
+    const startIdx = headerIdx >= 0 ? headerIdx + 1 : 0;
+    const stopRe = /^(?:μερικο|γενικο|τελικο)?\s*(?:υπο)?συνολ|φ\.?π\.?α\.?\b|καθαρη\s*αξια|πληρωτεο/;
+    let currentCategory = '';
+    const items = [];
+
+    for (let i = startIdx; i < rows.length; i++) {
+      const c = rows[i].cells || {};
+      const desc = String(c[colMap.description] || '').trim();
+      const code = colMap.code ? String(c[colMap.code] || '').trim() : '';
+      const rowCat = colMap.category ? String(c[colMap.category] || '').trim() : '';
+      const unit = colMap.unit ? String(c[colMap.unit] || '').trim() : '';
+      const pQtyRaw = colMap.plannedQty ? parseNumeric(c[colMap.plannedQty]) : NaN;
+      const eQtyRaw = colMap.executedQty ? parseNumeric(c[colMap.executedQty]) : NaN;
+      const priceRaw = colMap.unitPrice ? parseNumeric(c[colMap.unitPrice]) : NaN;
+      const totalRaw = colMap.total ? parseNumeric(c[colMap.total]) : NaN;
+      const note = colMap.note ? String(c[colMap.note] || '').trim() : '';
+
+      if (!desc) continue;
+      const normD = normalizeText(desc);
+      if (stopRe.test(normD)) continue;
+
+      const hasAnyNum = !isNaN(pQtyRaw) || !isNaN(eQtyRaw) || !isNaN(priceRaw) || !isNaN(totalRaw);
+      // Detect category section heading rows (e.g., "1. ΥΔΕ, Εργασίες Μπετού & Σωλήνες" with no numbers)
+      if (!hasAnyNum && !unit && desc.length >= 3 && desc.length <= 90) {
+        currentCategory = desc.replace(/^[▸•\-\s]+/, '').trim();
+        continue;
+      }
+
+      const plannedQty = !isNaN(pQtyRaw) && pQtyRaw >= 0 ? Math.round(pQtyRaw * 1000) / 1000 : 0;
+      const executedQty = !isNaN(eQtyRaw) && eQtyRaw >= 0 ? Math.round(eQtyRaw * 1000) / 1000 : 0;
+      let unitPrice = !isNaN(priceRaw) && priceRaw >= 0 ? Math.round(priceRaw * 10000) / 10000 : 0;
+      const refQty = executedQty > 0 ? executedQty : plannedQty;
+      if (unitPrice <= 0 && !isNaN(totalRaw) && totalRaw > 0 && refQty > 0) {
+        unitPrice = Math.round((totalRaw / refQty) * 10000) / 10000;
+      }
+
+      if (!hasAnyNum && !rowCat && !code) continue;
+
+      items.push({
+        code,
+        category: rowCat || currentCategory || 'Γενικές Εργασίες',
+        description: desc,
+        unit: unit || 'τεμ.',
+        plannedQty,
+        executedQty,
+        unitPrice,
+        note
+      });
+    }
+
+    return items;
+  }
+
   return {
     normalizeText,
     suggestMatches,
+    readXlsxRows,
+    readCsvRows,
     parseXlsxFile,
     parseCsvFile,
     parseProjectMaterialsFile,
+    parseEpimetrisiFile,
     mergeCatalogItems,
     parseMonthYearScore
   };

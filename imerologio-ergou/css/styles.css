@@ -233,40 +233,40 @@ button {
   border-color: var(--amber);
 }
 
-/* Tabs (scrollable on narrow mobile screens for 6-7 tabs) */
+/* Tabs — compact so ALL 10 tabs fit on one row with ZERO horizontal scroll on laptop/desktop, and clean 2x5 grid on mobile */
 .tab-nav {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 0 12px;
+  padding: 0 6px;
   display: flex;
   align-items: stretch;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+  gap: 2px;
+  overflow-x: visible;
   border-top: 1px solid var(--header-border);
-}
-
-.tab-nav::-webkit-scrollbar {
-  display: none;
 }
 
 .tab-btn {
   position: relative;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 11px 12px;
+  gap: 4px;
+  padding: 8px 5px;
   background: transparent;
   border: none;
   border-bottom: 3px solid transparent;
   color: var(--header-muted);
-  font-size: 0.83rem;
+  font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.tab-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .tab-btn:hover {
@@ -1085,6 +1085,22 @@ table.data-table th.num {
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 820px) {
+  .tab-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px 4px 0;
+  }
+  .tab-btn {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.65rem;
+    line-height: 1.15;
+    padding: 6px 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-2 { grid-template-columns: 1fr; }
@@ -1094,10 +1110,8 @@ table.data-table th.num {
 @media (max-width: 560px) {
   .hide-xs { display: none; }
   .tab-btn {
-    flex-direction: column;
-    gap: 3px;
-    font-size: 0.72rem;
-    padding: 8px 4px;
+    font-size: 0.61rem;
+    padding: 5px 1px;
   }
   .form-grid-2 { grid-template-columns: 1fr; }
   .grid-3 { grid-template-columns: 1fr; }
