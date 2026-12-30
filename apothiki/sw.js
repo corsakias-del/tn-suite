@@ -2,7 +2,7 @@
    Service Worker — Αποθήκη Έδρας (100% Offline-First)
    ========================================================= */
 
-const CACHE_NAME = 'tn-apothiki-v22';
+const CACHE_NAME = 'tn-apothiki-v23';
 const ASSETS = [
   './',
   './index.html',

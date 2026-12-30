@@ -2375,6 +2375,128 @@ window.ApothikiApp = (function () {
     }, 80);
   }
 
+  function openLowStockOrderSelectModal(activeAlerts, initialCheckedMap, initialQtyMap) {
+    const items = activeAlerts.map((r) => {
+      const thr = Number(r.item.minThreshold) || 0;
+      const deficit = Math.max(0, thr - r.balance);
+      const savedOrd = Number(r.item.desiredOrderQty);
+      const qInit = (initialQtyMap && initialQtyMap[r.item.id] != null)
+        ? initialQtyMap[r.item.id]
+        : (savedOrd > 0 ? savedOrd : (deficit > 0 ? deficit : Math.max(1, thr)));
+      const checkedInit = initialCheckedMap && typeof initialCheckedMap[r.item.id] === 'boolean'
+        ? initialCheckedMap[r.item.id]
+        : true;
+      return {
+        id: r.item.id,
+        code: r.item.code || '',
+        description: r.item.description || '',
+        unit: r.item.unit || 'ΤΕΜ',
+        balance: r.balance,
+        minThreshold: thr,
+        orderQty: qInit,
+        checked: checkedInit
+      };
+    });
+
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h2>📋 Επιλογή Υλικών για Εκτύπωση Παραγγελίας</h2>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">Τσεκάρετε μόνο όσα θα παραγγείλετε τώρα &amp; προσαρμόστε ποσότητα — θα εκτυπωθεί καθαρή Α/Μ λίστα με κουτάκια check.</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="lso-sel-all" class="btn btn-outline btn-xs">☑ Επιλογή Όλων</button>
+          <button type="button" id="lso-sel-none" class="btn btn-outline btn-xs">☐ Αποεπιλογή Όλων</button>
+        </div>
+        <div id="lso-count-label" style="font-size:0.8rem; font-weight:700; color:var(--primary);"></div>
+      </div>
+
+      <div style="display:grid; gap:6px; max-height:360px; overflow-y:auto; margin-bottom:12px;">
+        ${items.map((x, idx) => `
+          <div data-lso-row="${idx}" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface-alt); transition:opacity .15s; opacity:${x.checked ? '1' : '0.45'};">
+            <input type="checkbox" data-lso-chk="${idx}" ${x.checked ? 'checked' : ''} style="width:18px; height:18px; cursor:pointer; flex-shrink:0;" />
+            <label style="flex:1; min-width:170px; cursor:pointer;" data-lso-toggle="${idx}">
+              <div style="font-weight:700; font-size:0.84rem;">${x.code ? `[${S.escapeHtml(x.code)}] ` : ''}${S.escapeHtml(x.description)}</div>
+              <div style="font-size:0.72rem; color:var(--ink-muted);">Υπόλοιπο: <strong>${S.formatQty(x.balance)}</strong> • Όριο: ${S.formatQty(x.minThreshold)} ${S.escapeHtml(x.unit)}</div>
+            </label>
+            <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+              <input type="number" step="1" min="0" data-lso-qty="${idx}" value="${x.orderQty}" class="form-input" style="width:82px; padding:4px 7px; text-align:right; font-weight:800;" />
+              <span style="font-size:0.74rem; color:var(--ink-muted); min-width:28px;">${S.escapeHtml(x.unit)}</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="modal-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <button type="button" class="btn btn-outline" data-close-modal>Ακύρωση</button>
+        <button type="button" id="lso-do-print" class="btn btn-primary">🖨️ Εκτύπωση Α/Μ Λίστας</button>
+      </div>
+    `, (dialog) => {
+      function refreshCounts() {
+        let sel = 0;
+        items.forEach((x, idx) => {
+          const chk = dialog.querySelector(`[data-lso-chk="${idx}"]`);
+          const qEl = dialog.querySelector(`[data-lso-qty="${idx}"]`);
+          const rowEl = dialog.querySelector(`[data-lso-row="${idx}"]`);
+          x.checked = Boolean(chk && chk.checked);
+          x.orderQty = qEl ? (Number(qEl.value) || 0) : x.orderQty;
+          if (rowEl) rowEl.style.opacity = x.checked ? '1' : '0.45';
+          if (x.checked && x.orderQty > 0) sel++;
+        });
+        const lbl = dialog.querySelector('#lso-count-label');
+        const pBtn = dialog.querySelector('#lso-do-print');
+        if (lbl) lbl.textContent = `Επιλεγμένα για παραγγελία: ${sel} από ${items.length}`;
+        if (pBtn) {
+          pBtn.textContent = `🖨️ Εκτύπωση Α/Μ Λίστας (${sel})`;
+          pBtn.disabled = sel === 0;
+        }
+      }
+
+      dialog.querySelectorAll('[data-lso-chk]').forEach((c) => c.addEventListener('change', refreshCounts));
+      dialog.querySelectorAll('[data-lso-qty]').forEach((q) => q.addEventListener('input', refreshCounts));
+      dialog.querySelectorAll('[data-lso-toggle]').forEach((lbl) => {
+        lbl.addEventListener('click', () => {
+          const idx = lbl.getAttribute('data-lso-toggle');
+          const c = dialog.querySelector(`[data-lso-chk="${idx}"]`);
+          if (c) { c.checked = !c.checked; refreshCounts(); }
+        });
+      });
+
+      dialog.querySelector('#lso-sel-all').addEventListener('click', () => {
+        dialog.querySelectorAll('[data-lso-chk]').forEach((c) => { c.checked = true; });
+        refreshCounts();
+      });
+      dialog.querySelector('#lso-sel-none').addEventListener('click', () => {
+        dialog.querySelectorAll('[data-lso-chk]').forEach((c) => { c.checked = false; });
+        refreshCounts();
+      });
+
+      dialog.querySelector('#lso-do-print').addEventListener('click', () => {
+        refreshCounts();
+        // Persist updated desiredOrderQty values cleanly
+        let changed = false;
+        items.forEach((x) => {
+          const it = S.get().items.find((i) => i.id === x.id);
+          if (it && Number(it.desiredOrderQty) !== x.orderQty) {
+            it.desiredOrderQty = Math.max(0, x.orderQty);
+            it.updatedAt = new Date().toISOString();
+            changed = true;
+          }
+        });
+        if (changed) S.persist();
+        const chosen = items.filter((x) => x.checked && x.orderQty > 0);
+        closeModal();
+        printLowStockOrderList(chosen);
+      });
+
+      refreshCounts();
+    });
+  }
+
   function renderLowStockTab(container) {
     const st = S.get();
     const stock = S.computeStock();
@@ -2399,7 +2521,7 @@ window.ApothikiApp = (function () {
             <p class="card-subtitle">Εμφανίζονται αυτόματα όσα υλικά έπεσαν κάτω ή ίσα με το ελάχιστο όριο (${monitored.length} υλικά με ενεργό όριο). Ορίστε επιθυμητή ποσότητα παραγγελίας &amp; εκτυπώστε ασπρόμαυρη λίστα check.</p>
           </div>
           ${activeAlerts.length > 0 ? `
-            <button type="button" id="btn-print-lowstock-order" class="btn btn-primary btn-sm" title="Εκτύπωση ασπρόμαυρης λίστας παραγγελίας με κουτάκια check">🖨️ Print Λίστας (Α/Μ)</button>
+            <button type="button" id="btn-print-lowstock-order" class="btn btn-primary btn-sm" title="Επιλογή υλικών &amp; εκτύπωση ασπρόμαυρης λίστας παραγγελίας">🖨️ Επιλογή &amp; Print (${activeAlerts.length}/${activeAlerts.length})</button>
           ` : ''}
         </div>
 
@@ -2408,7 +2530,9 @@ window.ApothikiApp = (function () {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th style="width:32px; text-align:center;" title="Συμπερίληψη στην εκτύπωση">✓</th>
+                  <th style="width:36px; text-align:center;" title="Επιλογή όλων / κανένα">
+                    <input type="checkbox" id="low-print-chk-all" checked style="width:16px; height:16px; cursor:pointer;" />
+                  </th>
                   <th>Υλικό / Κωδικός</th>
                   <th class="num">Υπόλοιπο</th>
                   <th class="num">Όριο</th>
@@ -2546,24 +2670,39 @@ window.ApothikiApp = (function () {
     });
 
     const printOrderBtn = container.querySelector('#btn-print-lowstock-order');
+    const chkAll = container.querySelector('#low-print-chk-all');
+    function updateLowPrintBtnCount() {
+      if (!printOrderBtn) return;
+      const chks = Array.from(container.querySelectorAll('[data-low-print-chk]'));
+      const selCount = chks.filter((c) => c.checked).length;
+      chks.forEach((c) => {
+        const tr = c.closest('tr');
+        if (tr) tr.style.opacity = c.checked ? '1' : '0.45';
+      });
+      if (chkAll) chkAll.checked = selCount === chks.length && chks.length > 0;
+      printOrderBtn.textContent = `🖨️ Επιλογή & Print (${selCount}/${chks.length})`;
+    }
+    if (chkAll) {
+      chkAll.addEventListener('change', () => {
+        container.querySelectorAll('[data-low-print-chk]').forEach((c) => { c.checked = chkAll.checked; });
+        updateLowPrintBtnCount();
+      });
+    }
+    container.querySelectorAll('[data-low-print-chk]').forEach((c) => {
+      c.addEventListener('change', updateLowPrintBtnCount);
+    });
+
     if (printOrderBtn) {
       printOrderBtn.addEventListener('click', () => {
-        const listToPrint = [];
+        const checkedMap = {};
+        const qtyMap = {};
         activeAlerts.forEach((r) => {
           const chk = container.querySelector(`[data-low-print-chk="${r.item.id}"]`);
-          if (chk && !chk.checked) return;
+          checkedMap[r.item.id] = chk ? chk.checked : true;
           const inp = container.querySelector(`[data-low-ordqty="${r.item.id}"]`);
-          const qVal = inp ? (Number(inp.value) || 0) : (Number(r.item.desiredOrderQty) || Math.max(1, (Number(r.item.minThreshold) || 0) - r.balance));
-          if (qVal > 0) {
-            listToPrint.push({
-              code: r.item.code || '',
-              description: r.item.description || '',
-              unit: r.item.unit || 'ΤΕΜ',
-              orderQty: qVal
-            });
-          }
+          if (inp) qtyMap[r.item.id] = Number(inp.value) || 0;
         });
-        printLowStockOrderList(listToPrint);
+        openLowStockOrderSelectModal(activeAlerts, checkedMap, qtyMap);
       });
     }
 
