@@ -1008,6 +1008,7 @@ window.ApothikiApp = (function () {
     const priceChangedCount = stock.rows.filter((r) => r.item.priceTrend === 'up' || r.item.priceTrend === 'down').length;
     const filtered = stock.rows.filter((r) => {
       if (stockCatFilter !== 'all' && r.item.category !== stockCatFilter) return false;
+      if (stockStatusFilter === 'mine' && r.isCatalogBase) return false;
       if (stockStatusFilter === 'active' && r.balance === 0 && r.movementCount === 0) return false;
       if (stockStatusFilter === 'low' && !r.isLow) return false;
       if (stockStatusFilter === 'pos' && !(r.balance > 0)) return false;
@@ -1082,6 +1083,7 @@ window.ApothikiApp = (function () {
           </select>
           <div style="display:flex; gap:4px; flex-wrap:wrap;">
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'all' ? 'btn-primary' : 'btn-outline'}" data-st-status="all">Όλα (${stock.totalItems})</button>
+            <button type="button" class="btn btn-xs ${stockStatusFilter === 'mine' ? 'btn-primary' : 'btn-outline'}" data-st-status="mine" title="Όλα τα υλικά που έχετε προσθέσει/χρησιμοποιήσει στην Αποθήκη (ακόμα και με υπόλοιπο 0)">📦 Τα είδη μου (${stock.myItemsCount})</button>
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'active' ? 'btn-primary' : 'btn-outline'}" data-st-status="active">Με κίνηση (${stock.activeCount})</button>
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'pos' ? 'btn-emerald' : 'btn-outline'}" data-st-status="pos">✓ Θετικά</button>
             <button type="button" class="btn btn-xs ${stockStatusFilter === 'low' ? 'btn-amber' : 'btn-outline'}" data-st-status="low">⚠️ Χαμηλό / &lt;0</button>
@@ -2681,18 +2683,26 @@ window.ApothikiApp = (function () {
       </div>
 
       <div style="display:grid; gap:10px; margin-bottom:14px;">
-        <div style="border:1px solid var(--border); border-radius:10px; padding:11px 12px; background:var(--surface-alt);">
-          <div style="font-weight:800; font-size:0.88rem; margin-bottom:4px;">🧹 1. Μηδενισμός Εξαγωγών &amp; Αρνητικών (Συνιστάται)</div>
-          <p style="margin:0 0 8px; font-size:0.78rem; color:var(--ink-muted); line-height:1.45;">
-            Μηδενίζει όλα τα <strong>Έργα / myTim. (−)</strong> και τα <strong>αρνητικά υπόλοιπα (&lt; 0)</strong>, <strong>κρατάει όμως ανέπαφα τα θετικά σου υπόλοιπα (&gt; 0)</strong>. Από αυτή τη στιγμή και μετά μετράει μόνο ό,τι νέο καταχωρηθεί!
+        <div style="border:1px solid #6ee7b7; border-radius:10px; padding:11px 12px; background:#ecfdf5;">
+          <div style="font-weight:800; font-size:0.88rem; color:#065f46; margin-bottom:4px;">⚖️ 1. Μόνο Αρνητικά → 0 (Κρατάει Όλο το Ιστορικό &amp; τα Είδη)</div>
+          <p style="margin:0 0 8px; font-size:0.78rem; color:#047857; line-height:1.45;">
+            Φέρνει ακριβώς στο <strong>0</strong> μόνο όσα υλικά έχουν αρνητική ποσότητα (<strong>${negCount} είδη</strong>), χωρίς να διαγράφει κανένα υλικό ούτε καμία κίνηση, και ξεκινάει νέα μέτρηση από τώρα!
           </p>
-          <button type="button" id="rst-keep-pos" class="btn btn-emerald btn-sm" style="width:100%;">🧹 Μηδενισμός Εξαγωγών &amp; Αρνητικών (Κρατάει Θετικά)</button>
+          <button type="button" id="rst-neg-only" class="btn btn-emerald btn-sm" style="width:100%;">⚖️ Μηδενισμός Μόνο Αρνητικών (${negCount} → 0)</button>
+        </div>
+
+        <div style="border:1px solid var(--border); border-radius:10px; padding:11px 12px; background:var(--surface-alt);">
+          <div style="font-weight:800; font-size:0.88rem; margin-bottom:4px;">🧹 2. Μηδενισμός Εξαγωγών &amp; Αρνητικών (Κρατάει Θετικά)</div>
+          <p style="margin:0 0 8px; font-size:0.78rem; color:var(--ink-muted); line-height:1.45;">
+            Μηδενίζει όλους τους μετρητές <strong>Έργα / myTim. (−)</strong> και τα αρνητικά, <strong>κρατάει όμως ανέπαφα όλα τα είδη σου και τα θετικά υπόλοιπα (&gt; 0)</strong> (όλα τα υλικά σου μένουν ορατά στο «📦 Τα είδη μου»).
+          </p>
+          <button type="button" id="rst-keep-pos" class="btn btn-primary btn-sm" style="width:100%;">🧹 Μηδενισμός Εξαγωγών &amp; Αρνητικών (Κρατάει Θετικά)</button>
         </div>
 
         <div style="border:1px solid rgba(244,63,94,0.3); border-radius:10px; padding:11px 12px; background:#fff1f2;">
-          <div style="font-weight:800; font-size:0.88rem; color:#9f1239; margin-bottom:4px;">🗑️ 2. Πλήρης Μηδενισμός Όλων στο 0</div>
+          <div style="font-weight:800; font-size:0.88rem; color:#9f1239; margin-bottom:4px;">🗑️ 3. Πλήρης Μηδενισμός Όλων στο 0</div>
           <p style="margin:0 0 8px; font-size:0.78rem; color:#881337; line-height:1.45;">
-            Μηδενίζει <strong>όλες</strong> τις κινήσεις (και τα θετικά &amp; τα αρνητικά) ώστε όλα τα είδη να ξεκινήσουν από το <strong>0</strong> από την επόμενη εγγραφή. Κωδικοί, τιμές, κατηγορίες &amp; υποείδη μένουν ανέπαφα.
+            Μηδενίζει <strong>όλες</strong> τις κινήσεις (θετικά &amp; αρνητικά) ώστε όλα να ξεκινήσουν από το <strong>0</strong>. <strong>Δεν διαγράφει κανένα είδος</strong> — κωδικοί, τιμές, κατηγορίες &amp; υποείδη μένουν ανέπαφα.
           </p>
           <button type="button" id="rst-full-zero" class="btn btn-danger-soft btn-sm" style="width:100%;">🗑️ Πλήρης Μηδενισμός Όλων στο 0 (Από Σήμερα)</button>
         </div>
@@ -2722,6 +2732,14 @@ window.ApothikiApp = (function () {
         st.settings.autoYearlyReset = Boolean(e.target.checked);
         S.persist();
         toast(st.settings.autoYearlyReset ? '✓ Ενεργοποιήθηκε ο αυτόματος μηδενισμός κάθε 1 Ιανουαρίου' : 'Απενεργοποιήθηκε ο αυτόματος ετήσιος μηδενισμός');
+      });
+
+      dialog.querySelector('#rst-neg-only').addEventListener('click', () => {
+        if (!confirm(`Να έρθουν στο 0 μόνο τα ${negCount} είδη με αρνητικό υπόλοιπο (χωρίς να διαγραφεί κανένα υλικό ούτε καμία κίνηση);`)) return;
+        const res = S.resetWarehouseCounters({ mode: 'negatives_only', cutoffDate: S.todayISO(), cutoffAt: Date.now() });
+        closeModal();
+        render();
+        toast(`✓ Μηδενίστηκαν ${res.negCleared} αρνητικά υπόλοιπα (→ 0) — όλο το ιστορικό & τα είδη διατηρήθηκαν!`);
       });
 
       dialog.querySelector('#rst-keep-pos').addEventListener('click', () => {

@@ -205,16 +205,58 @@ window.ApothikiState = (function () {
 
   function resetWarehouseCounters(opts) {
     if (!state) return null;
-    const mode = (opts && opts.mode) || 'keep_positive'; // 'keep_positive' | 'full_zero'
+    const mode = (opts && opts.mode) || 'keep_positive'; // 'negatives_only' | 'keep_positive' | 'full_zero'
     const cutoffDate = (opts && opts.cutoffDate) || todayISO();
     const cutoffAt = (opts && typeof opts.cutoffAt === 'number') ? opts.cutoffAt : Date.now();
-    const reason = (opts && opts.reason) || (mode === 'full_zero'
-      ? `Πλήρης μηδενισμός αποθήκης (${formatDateGR(cutoffDate)})`
-      : `Μηδενισμός εξαγωγών & αρνητικών (${formatDateGR(cutoffDate)})`);
+    const reason = (opts && opts.reason) || (mode === 'negatives_only'
+      ? `Μηδενισμός μόνο αρνητικών (< 0 → 0) (${formatDateGR(cutoffDate)})`
+      : (mode === 'full_zero'
+        ? `Πλήρης μηδενισμός αποθήκης (${formatDateGR(cutoffDate)})`
+        : `Μηδενισμός εξαγωγών & αρνητικών (${formatDateGR(cutoffDate)})`));
 
     const prevStock = computeStock();
     const prevMovCount = (state.movements || []).length;
-    const negCleared = prevStock.rows.filter((r) => r.balance < 0).length;
+    const negRows = prevStock.rows.filter((r) => !r.isCatalogBase && r.balance < -0.0001);
+    const negCleared = negRows.length;
+
+    // Gentle mode: ONLY bring negative balances (< 0) up to 0 without deleting ANY item or history!
+    if (mode === 'negatives_only') {
+      negRows.forEach((r) => {
+        addMovement({
+          itemId: r.item.id,
+          type: 'manual_adjust',
+          qtyDelta: Math.abs(r.balance),
+          date: cutoffDate,
+          sourceApp: 'apothiki',
+          note: `Μηδενισμός αρνητικού υπολοίπου (${formatQty(r.balance)} → 0)`
+        });
+      });
+      state.syncCutoffDate = cutoffDate;
+      state.syncCutoffAt = cutoffAt;
+      if (!Array.isArray(state.yearlyArchives)) state.yearlyArchives = [];
+      state.yearlyArchives.unshift({
+        id: uid('arch'),
+        closedAt: new Date().toISOString(),
+        cutoffDate,
+        mode,
+        reason,
+        yearClosed: new Date().getFullYear(),
+        movementsCleared: 0,
+        negativeItemsCleared: negCleared,
+        positiveValueNet: Math.round(prevStock.totalPositiveValueNet * 100) / 100
+      });
+      if (state.yearlyArchives.length > 15) state.yearlyArchives = state.yearlyArchives.slice(0, 15);
+      persist();
+      return {
+        ok: true,
+        mode,
+        cutoffDate,
+        cutoffAt,
+        prevMovCount: 0,
+        negCleared,
+        carriedForward: prevStock.rows.filter((r) => r.balance > 0).length
+      };
+    }
 
     // Archive lightweight period snapshot
     if (!Array.isArray(state.yearlyArchives)) state.yearlyArchives = [];
@@ -832,9 +874,12 @@ window.ApothikiState = (function () {
       return String(a.item.description || '').localeCompare(String(b.item.description || ''), 'el');
     });
 
+    const myItemsCount = list.filter((r) => !r.isCatalogBase).length;
+
     return {
       rows: list,
       totalItems: list.length,
+      myItemsCount,
       activeCount,
       totalMovements: state.movements.length,
       totalPositiveValueNet,
