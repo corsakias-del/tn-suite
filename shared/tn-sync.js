@@ -1023,7 +1023,7 @@ window.TNSync = (function () {
   }
 
   // Bridge 3: Ημερολόγιο + myTimologio -> Αποθήκη Έδρας (using localStorage)
-  function syncSuiteToApothiki(emporosMode) {
+  function syncSuiteToApothiki(emporosMode, opts) {
     const ap = readJson(STORAGE_KEYS.apothiki, null);
     const imer = readJson(STORAGE_KEYS.imerologio, null);
     if (!imer || !Array.isArray(imer.projects)) {
@@ -1031,9 +1031,11 @@ window.TNSync = (function () {
     }
     const apState = (ap && Array.isArray(ap.items) && Array.isArray(ap.movements))
       ? ap
-      : { version: 1, activeTab: 'stock', items: [], movements: [], pendingReceipts: [], deletedIds: [], settings: { geminiApiKey: '' } };
+      : { version: 1, activeTab: 'stock', items: [], movements: [], pendingReceipts: [], deletedIds: [], syncCutoffDate: '2026-12-12', cleanupVersion: 1, settings: { geminiApiKey: '' } };
 
-    const existingRefs = new Set((apState.movements || []).map((m) => m.sourceRef).filter(Boolean));
+    if (!Array.isArray(apState.deletedIds)) apState.deletedIds = [];
+    const existingByRef = new Map();
+    (apState.movements || []).forEach((m) => { if (m && m.sourceRef) existingByRef.set(m.sourceRef, m); });
     const deletedRefs = new Set(
       (apState.deletedIds || [])
         .filter((id) => String(id).startsWith('sourceRef:'))
@@ -1041,18 +1043,45 @@ window.TNSync = (function () {
     );
     const mode = emporosMode || 'in_and_out';
     let added = 0;
+    let updated = 0;
 
+    // Build catalog category lookup (from DefaultMaterialCatalog, Imerologio catalog, or Apothiki catalog)
+    const catPool = []
+      .concat((typeof window !== 'undefined' && window.DefaultMaterialCatalog && Array.isArray(window.DefaultMaterialCatalog.items)) ? window.DefaultMaterialCatalog.items : [])
+      .concat((imer.materialCatalog && Array.isArray(imer.materialCatalog.items)) ? imer.materialCatalog.items : [])
+      .concat((apState.catalog && Array.isArray(apState.catalog.items)) ? apState.catalog.items : []);
     function norm(s) { return String(s || '').trim().toLowerCase(); }
-    function ensureItem(code, desc, unit, price) {
+    function resolveCategory(explicitCat, code, desc) {
+      if (explicitCat && String(explicitCat).trim()) return String(explicitCat).trim();
+      const nc = norm(code);
+      const nd = norm(desc);
+      if (nc) {
+        const hitC = catPool.find((c) => c && c.code && norm(c.code) === nc && c.category);
+        if (hitC) return hitC.category;
+      }
+      if (nd) {
+        const hitD = catPool.find((c) => c && c.description && norm(c.description) === nd && c.category);
+        if (hitD) return hitD.category;
+      }
+      return 'Από Έργα';
+    }
+    function ensureItem(code, desc, unit, price, explicitCat) {
       let it = code ? apState.items.find((x) => norm(x.code) === norm(code)) : null;
       if (!it && desc) it = apState.items.find((x) => norm(x.description) === norm(desc));
-      if (it) return it;
+      const resolvedCat = resolveCategory(explicitCat, code, desc);
+      if (it) {
+        if ((!it.category || it.category === 'Από Έργα') && resolvedCat && resolvedCat !== 'Από Έργα') {
+          it.category = resolvedCat;
+          it.updatedAt = new Date().toISOString();
+        }
+        return it;
+      }
       it = {
         id: 'itm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
         code: code || '',
         barcode: '',
         description: desc || code || 'Υλικό',
-        category: 'Από Έργα',
+        category: resolvedCat,
         unit: unit || 'ΤΕΜ',
         unitNetPrice: Number(price) || 0,
         minThreshold: 0,
@@ -1061,46 +1090,66 @@ window.TNSync = (function () {
       apState.items.push(it);
       return it;
     }
-    function pushMov(item, type, delta, date, ref, note) {
-      if (existingRefs.has(ref) || deletedRefs.has(ref)) return false;
+    function upsertMov(item, type, delta, date, ref, note) {
+      if (deletedRefs.has(ref)) return false;
+      const existing = existingByRef.get(ref);
+      const cleanDelta = Math.round((Number(delta) || 0) * 1000) / 1000;
+      const cleanDate = date || new Date().toISOString().slice(0, 10);
+      if (existing) {
+        if (existing.qtyDelta !== cleanDelta || existing.date !== cleanDate || existing.note !== (note || '') || existing.itemId !== item.id) {
+          existing.itemId = item.id;
+          existing.code = item.code;
+          existing.description = item.description;
+          existing.unit = item.unit;
+          existing.type = type;
+          existing.qtyDelta = cleanDelta;
+          existing.date = cleanDate;
+          existing.note = note || existing.note;
+          existing.updatedAt = new Date().toISOString();
+          updated++;
+          return true;
+        }
+        return false;
+      }
       const now = new Date().toISOString();
-      apState.movements.unshift({
+      const mv = {
         id: 'mov_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
         itemId: item.id,
         code: item.code,
         description: item.description,
         unit: item.unit,
         type,
-        qtyDelta: delta,
-        date: date || now.slice(0, 10),
+        qtyDelta: cleanDelta,
+        date: cleanDate,
         sourceApp: 'imerologio_ergou',
         sourceRef: ref,
         note: note || '',
         createdAt: now,
         updatedAt: now
-      });
-      existingRefs.add(ref);
+      };
+      apState.movements.unshift(mv);
+      existingByRef.set(ref, mv);
       return true;
     }
 
-    const syncCutoff = apState.syncCutoffDate || '';
+    const syncCutoff = (opts && opts.ignoreCutoff) ? '' : (apState.syncCutoffDate || '2026-12-12');
     imer.projects.forEach((p) => {
       (p.materials || []).forEach((m) => {
         const q = Number(m.qty) || 0;
         if (q === 0) return;
         const mDate = String(m.date || '').slice(0, 10);
         if (syncCutoff && mDate && mDate < syncCutoff) return;
-        const item = ensureItem(m.catalogCode, m.description || m.catalogDesc, m.unit, m.unitNetPrice);
+        const item = ensureItem(m.catalogCode, m.description || m.catalogDesc, m.unit, m.unitNetPrice, m.category);
         if (m.origin === 'return_to_edra') {
-          if (pushMov(item, 'project_return_in', Math.abs(q), m.date, `imerologio_ret:${p.id}:${m.id}`, `Επιστροφή από έργο: ${p.name}`)) added++;
+          if (upsertMov(item, 'project_return_in', Math.abs(q), m.date, `imerologio_ret:${p.id}:${m.id}`, `Επιστροφή από έργο: ${p.name}`)) added++;
         } else if (m.origin === 'edra' && q > 0) {
-          if (pushMov(item, 'project_edra_out', -q, m.date, `imerologio:${p.id}:${m.id}`, `Έργο: ${p.name}`)) added++;
+          if (upsertMov(item, 'project_edra_out', -q, m.date, `imerologio:${p.id}:${m.id}`, `Έργο: ${p.name}`)) added++;
         } else if (m.origin === 'emporos' && q > 0 && mode !== 'skip') {
           if (mode === 'deduct_only') {
-            if (pushMov(item, 'project_direct_out', -q, m.date, `imerologio_emp_out:${p.id}:${m.id}`, `Υλικό Εμπόρου → ${p.name}`)) added++;
+            if (upsertMov(item, 'project_direct_out', -q, m.date, `imerologio_emp_out:${p.id}:${m.id}`, `Υλικό Εμπόρου → ${p.name}`)) added++;
           } else {
-            const a = pushMov(item, 'invoice_in', q, m.date, `imerologio_emp:${p.id}:${m.id}:in`, `Τιμολόγιο για Έργο: ${p.name}`);
-            const b = pushMov(item, 'project_direct_out', -q, m.date, `imerologio_emp:${p.id}:${m.id}:out`, `Άμεση αφαίρεση → ${p.name}`);
+            const a = upsertMov(item, 'invoice_in', q, m.date, `imerologio_emp:${p.id}:${m.id}:in`, `Τιμολόγιο για Έργο: ${p.name}`);
+            const b = upsertMov(item, 'project_direct_out', -q, m.date, `imerologio_emp:${p.id}:${m.id}:out`, `Άμεση αφαίρεση → ${p.name}`);
             if (a || b) added++;
           }
         }
@@ -1110,8 +1159,51 @@ window.TNSync = (function () {
     apState.lastSyncImerologio = new Date().toISOString();
     apState.updatedAt = new Date().toISOString();
     writeJson(STORAGE_KEYS.apothiki, apState);
-    if (added > 0) markDirty('apothiki');
-    return { ok: true, added };
+    if (added > 0 || updated > 0) markDirty('apothiki');
+    return { ok: true, added, updated };
+  }
+
+  // Real-time auto-sync hook called directly from Ημερολόγιο Έργου on add/edit/return/delete/import!
+  function syncImerologioMaterialChange(project, action, material) {
+    if (!project || !project.id) return { ok: false };
+    const ap = readJson(STORAGE_KEYS.apothiki, null);
+    if ((action === 'delete' || action === 'edit') && material && material.id && ap && Array.isArray(ap.movements)) {
+      const refsForMat = new Set([
+        `imerologio:${project.id}:${material.id}`,
+        `imerologio_ret:${project.id}:${material.id}`,
+        `imerologio_emp:${project.id}:${material.id}:in`,
+        `imerologio_emp:${project.id}:${material.id}:out`,
+        `imerologio_emp_out:${project.id}:${material.id}`
+      ]);
+      // On edit, only remove movements whose origin no longer matches; on delete, remove all!
+      const keepRefs = new Set();
+      if (action === 'edit') {
+        if (material.origin === 'edra') keepRefs.add(`imerologio:${project.id}:${material.id}`);
+        else if (material.origin === 'return_to_edra') keepRefs.add(`imerologio_ret:${project.id}:${material.id}`);
+        else if (material.origin === 'emporos') {
+          keepRefs.add(`imerologio_emp:${project.id}:${material.id}:in`);
+          keepRefs.add(`imerologio_emp:${project.id}:${material.id}:out`);
+          keepRefs.add(`imerologio_emp_out:${project.id}:${material.id}`);
+        }
+      }
+      if (!Array.isArray(ap.deletedIds)) ap.deletedIds = [];
+      let removed = 0;
+      ap.movements = ap.movements.filter((mv) => {
+        if (mv && mv.sourceRef && refsForMat.has(mv.sourceRef) && !keepRefs.has(mv.sourceRef)) {
+          if (mv.id && !ap.deletedIds.includes(mv.id)) ap.deletedIds.push(mv.id);
+          removed++;
+          return false;
+        }
+        return true;
+      });
+      if (removed > 0) {
+        ap.updatedAt = new Date().toISOString();
+        writeJson(STORAGE_KEYS.apothiki, ap);
+        markDirty('apothiki');
+      }
+      if (action === 'delete') return { ok: true, removed };
+    }
+    return syncSuiteToApothiki('in_and_out');
   }
 
   /* ---------------- Master Suite Backup / Restore (ALL Apps in 1 File!) ---------------- */
@@ -1798,6 +1890,7 @@ window.TNSync = (function () {
     syncVisionBoardToImerologio,
     sendMyTimologioQuote,
     syncSuiteToApothiki,
+    syncImerologioMaterialChange,
     buildMasterBackup,
     restoreMasterBackup,
     initCloud,

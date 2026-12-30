@@ -82,6 +82,10 @@ window.RenderMaterials = (function () {
 
     const aliasEntries = Object.entries(aliases);
     const freshness = checkCatalogFreshness(catalog);
+    const allCatalogCategories = Array.from(new Set(
+      (catalog.items || []).map((x) => x && x.category).filter(Boolean)
+        .concat((project.materials || []).map((m) => m && m.category).filter(Boolean))
+    )).sort((a, b) => a.localeCompare(b, 'el'));
 
     container.innerHTML = `
       ${freshness.isStale ? `
@@ -139,13 +143,22 @@ window.RenderMaterials = (function () {
             </div>
           </div>
 
-          <div class="form-row" style="position:relative;">
-            <label class="form-label" for="mat-desc">Υλικό / Περιγραφή ή Κωδικός *</label>
-            <input id="mat-desc" class="form-input" autocomplete="off" required placeholder="π.χ. καλώδιο 3x1,5 νυμ, πρίζα σούκο, K028..." />
-            <div id="mat-matched-pill" style="margin-top:6px;"></div>
-            <!-- Live Smart Suggestions from Excel -->
-            <div id="mat-suggestions" style="margin-top:6px; display:flex; flex-direction:column; gap:6px;"></div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label class="form-label" for="mat-category">Κατηγορία Υλικού (φιλτράρει &amp; τις προτάσεις)</label>
+              <select id="mat-category" class="form-select">
+                <option value="">Όλες οι κατηγορίες (αυτόματη αντιστοίχιση)</option>
+                ${allCatalogCategories.map((c) => `<option value="${S.escapeHtml(c)}">${S.escapeHtml(c)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-row" style="position:relative;">
+              <label class="form-label" for="mat-desc">Υλικό / Περιγραφή ή Κωδικός *</label>
+              <input id="mat-desc" class="form-input" autocomplete="off" required placeholder="π.χ. καλώδιο 3x1,5 νυμ, πρίζα σούκο, K028..." />
+            </div>
           </div>
+          <div id="mat-matched-pill" style="margin-bottom:6px;"></div>
+          <!-- Live Smart Suggestions from Excel -->
+          <div id="mat-suggestions" style="margin-bottom:8px; display:flex; flex-direction:column; gap:6px;"></div>
 
           <div class="form-grid-2">
             <div style="display:grid; grid-template-columns: 1fr 110px; gap:8px;">
@@ -199,7 +212,7 @@ window.RenderMaterials = (function () {
 
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <span style="font-size:0.76rem; color:var(--ink-muted);">
-              Καταγράφεται ως <strong>αναφορά υλικών</strong> — δεν διπλοχρεώνει τα έξοδα ταμείου / Vision Board.
+              Ενημερώνει <strong>αυτόματα την Αποθήκη Έδρας</strong> βάσει προέλευσης — δεν διπλοχρεώνει τα έξοδα Vision Board.
             </span>
             <button type="submit" class="btn btn-primary">+ Καταχώρηση Υλικού</button>
           </div>
@@ -364,7 +377,8 @@ window.RenderMaterials = (function () {
       }
     });
 
-    // Live Smart Suggestions while typing
+    // Live Smart Suggestions while typing (filtered by selected category if any)
+    const catSelect = container.querySelector('#mat-category');
     const descInput = container.querySelector('#mat-desc');
     const unitInput = container.querySelector('#mat-unit');
     const suggBox = container.querySelector('#mat-suggestions');
@@ -395,6 +409,7 @@ window.RenderMaterials = (function () {
       matchedCatalogItem = item;
       typedQueryAtMatch = rawQuery || descInput.value.trim();
       unitInput.value = item.unit || 'ΤΕΜ';
+      if (catSelect && item.category) catSelect.value = item.category;
       priceInput.value = priceInputMode === 'net'
         ? item.netPrice.toFixed(4)
         : item.grossPrice.toFixed(4);
@@ -402,15 +417,19 @@ window.RenderMaterials = (function () {
       updateMatchedPill();
     }
 
-    descInput.addEventListener('input', () => {
+    function refreshSuggestions() {
       const q = descInput.value.trim();
-      if (q.length < 2) {
+      const chosenCat = catSelect ? catSelect.value : '';
+      const pool = chosenCat ? catalog.items.filter((x) => x.category === chosenCat) : catalog.items;
+      if (q.length < 2 && !chosenCat) {
         suggBox.innerHTML = '';
         return;
       }
-      const matches = MC.suggestMatches(q, catalog.items, aliases, 5);
+      const matches = q.length >= 1
+        ? MC.suggestMatches(q, pool, aliases, 6)
+        : pool.slice(0, 6).map((item) => ({ item, isAliasMatch: false }));
       if (matches.length === 0) {
-        suggBox.innerHTML = '<div style="font-size:0.78rem; color:var(--ink-muted); padding:4px 2px;">Δεν βρέθηκε πρόταση στο Excel — μπορείτε να βάλετε τιμή χειροκίνητα ή να πατήσετε «🔍 Κατάλογος».</div>';
+        suggBox.innerHTML = '<div style="font-size:0.78rem; color:var(--ink-muted); padding:4px 2px;">Δεν βρέθηκε πρόταση σε αυτή την κατηγορία — δοκιμάστε «Όλες οι κατηγορίες» ή βάλτε τιμή χειροκίνητα.</div>';
         return;
       }
       suggBox.innerHTML = matches.map((m, idx) => `
@@ -435,10 +454,16 @@ window.RenderMaterials = (function () {
       suggBox.querySelectorAll('[data-pick-sugg]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const i = Number(btn.getAttribute('data-pick-sugg'));
-          if (matches[i]) applyCatalogMatch(matches[i].item, q);
+          if (matches[i]) {
+            if (!descInput.value.trim()) descInput.value = matches[i].item.description;
+            applyCatalogMatch(matches[i].item, descInput.value.trim());
+          }
         });
       });
-    });
+    }
+
+    descInput.addEventListener('input', refreshSuggestions);
+    if (catSelect) catSelect.addEventListener('change', refreshSuggestions);
 
     // Manual Catalog Browser Modal
     container.querySelector('#mat-browse-catalog').addEventListener('click', () => {
@@ -571,10 +596,11 @@ window.RenderMaterials = (function () {
         }
       }
 
-      project.materials.unshift({
+      const newMat = {
         id: S.uid('mat'),
         date,
         origin: originDraft,
+        category: (catSelect && catSelect.value) || (resolvedMatch && resolvedMatch.category) || '',
         description: desc,
         qty,
         unit,
@@ -591,13 +617,17 @@ window.RenderMaterials = (function () {
         subUnitId: suEl ? suEl.value : '',
         note,
         createdAt: new Date().toISOString()
-      });
+      };
+      project.materials.unshift(newMat);
 
       matchedCatalogItem = null;
       typedQueryAtMatch = '';
       S.persist();
+      if (window.TNSync && typeof window.TNSync.syncImerologioMaterialChange === 'function') {
+        window.TNSync.syncImerologioMaterialChange(project, 'add', newMat);
+      }
       window.App.render();
-      window.App.toast('Το υλικό καταχωρήθηκε στην αναφορά έργου');
+      window.App.toast('Το υλικό καταχωρήθηκε & ενημερώθηκε αυτόματα η Αποθήκη ✓');
     });
 
     // Filters
@@ -795,6 +825,13 @@ window.RenderMaterials = (function () {
               </div>
             </div>
             <div class="form-row">
+              <label class="form-label" for="ed-mat-cat">Κατηγορία Υλικού</label>
+              <select id="ed-mat-cat" class="form-select">
+                <option value="">(Αυτόματη από Βάση)</option>
+                ${allCatalogCategories.map((c) => `<option value="${S.escapeHtml(c)}" ${mat.category === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-row">
               <label class="form-label" for="ed-mat-note">Σημείωση</label>
               <input id="ed-mat-note" class="form-input" value="${S.escapeHtml(mat.note || '')}" />
             </div>
@@ -811,15 +848,19 @@ window.RenderMaterials = (function () {
             mat.description = dialog.querySelector('#ed-mat-desc').value.trim() || mat.description;
             mat.date = dialog.querySelector('#ed-mat-date').value || mat.date;
             mat.origin = dialog.querySelector('#ed-mat-origin').value;
+            mat.category = dialog.querySelector('#ed-mat-cat').value || mat.category || '';
             mat.qty = Number(dialog.querySelector('#ed-mat-qty').value) || 0;
             mat.unitNetPrice = Math.round(net * 10000) / 10000;
             mat.unitGrossPrice = Math.round(net * (1 + vatRate) * 10000) / 10000;
             mat.note = dialog.querySelector('#ed-mat-note').value.trim();
             mat.updatedAt = new Date().toISOString();
             S.persist();
+            if (window.TNSync && typeof window.TNSync.syncImerologioMaterialChange === 'function') {
+              window.TNSync.syncImerologioMaterialChange(project, 'edit', mat);
+            }
             window.AppModals.close();
             window.App.render();
-            window.App.toast('Το υλικό ενημερώθηκε');
+            window.App.toast('Το υλικό & η Αποθήκη ενημερώθηκαν ✓');
           });
         });
       });
@@ -869,11 +910,12 @@ window.RenderMaterials = (function () {
             const rDate = dialog.querySelector('#ret-date').value || S.todayISO();
             const rNote = dialog.querySelector('#ret-note').value.trim();
             if (!(rQty > 0)) return;
-            project.materials.unshift({
+            const retMat = {
               id: S.uid('matret'),
               date: rDate,
               origin: 'return_to_edra',
               returnedFromId: mat.id,
+              category: mat.category || '',
               description: mat.description,
               qty: -Math.abs(rQty),
               unit: mat.unit || 'ΤΕΜ',
@@ -889,24 +931,32 @@ window.RenderMaterials = (function () {
               subUnitId: mat.subUnitId || '',
               note: rNote || 'Επιστροφή περίσσιου υλικού στην Αποθήκη Έδρας',
               createdAt: new Date().toISOString()
-            });
+            };
+            project.materials.unshift(retMat);
             S.recordHistory(project, 'Επιστροφή στην Αποθήκη', `${mat.description}`, `+${rQty} ${mat.unit || ''} στην Έδρα`, rNote);
             S.persist();
+            if (window.TNSync && typeof window.TNSync.syncImerologioMaterialChange === 'function') {
+              window.TNSync.syncImerologioMaterialChange(project, 'return', retMat);
+            }
             window.AppModals.close();
             window.App.render();
-            window.App.toast(`Καταχωρήθηκε επιστροφή ${rQty} ${mat.unit || ''} στην Αποθήκη Έδρας!`);
+            window.App.toast(`Καταχωρήθηκε επιστροφή +${rQty} ${mat.unit || ''} & ενημερώθηκε η Αποθήκη ✓`);
           });
         });
       });
     });
 
-    // Delete material row (with tombstone so Cloud Sync never resurrects it)
+    // Delete material row (with tombstone so Cloud Sync never resurrects it + sync removal to Αποθήκη)
     container.querySelectorAll('[data-del-mat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-mat');
+        const removedMat = project.materials.find((m) => m.id === id) || { id };
         project.materials = project.materials.filter((m) => m.id !== id);
         S.markDeleted(id, project);
         S.persist();
+        if (window.TNSync && typeof window.TNSync.syncImerologioMaterialChange === 'function') {
+          window.TNSync.syncImerologioMaterialChange(project, 'delete', removedMat);
+        }
         window.App.render();
       });
     });
@@ -1009,9 +1059,12 @@ window.RenderMaterials = (function () {
 
             S.recordHistory(project, 'Εισαγωγή Υλικών από Excel', file.name, `${rows.length} είδη (${matchedLatestCount} με τιμή πρόσφατης βάσης)`, '');
             S.persist();
+            if (window.TNSync && typeof window.TNSync.syncImerologioMaterialChange === 'function') {
+              window.TNSync.syncImerologioMaterialChange(project, 'import', null);
+            }
             window.AppModals.close();
             window.App.render();
-            window.App.toast(`Εισήχθησαν ${rows.length} υλικά στο έργο (κλειδωμένα 🔒)!`);
+            window.App.toast(`Εισήχθησαν ${rows.length} υλικά στο έργο & ενημερώθηκε η Αποθήκη ✓`);
           });
         });
       } catch (err) {

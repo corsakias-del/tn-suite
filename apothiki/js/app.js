@@ -58,9 +58,19 @@ window.ApothikiApp = (function () {
   });
 
   /* ---------------- Add / Movement Modal ---------------- */
+  function getAllWarehouseCategories() {
+    const st = S.get();
+    const set = new Set(['Γενικά Υλικά']);
+    ((st.catalog && st.catalog.items) || []).forEach((c) => { if (c && c.category) set.add(c.category); });
+    (st.items || []).forEach((it) => { if (it && it.category) set.add(it.category); });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'el'));
+  }
+
   function openAddMovementModal(prefillItem) {
     const st = S.get();
     const catalogItems = (st.catalog && st.catalog.items) || [];
+    const allCats = getAllWarehouseCategories();
+    const initCat = (prefillItem && prefillItem.category) || '';
     let pickedCat = null;
 
     openModal(`
@@ -85,8 +95,13 @@ window.ApothikiApp = (function () {
             <input id="ap-code" class="form-input" value="${S.escapeHtml(prefillItem ? prefillItem.code : '')}" placeholder="π.χ. K028" />
           </div>
           <div class="form-row">
-            <label class="form-label" for="ap-cat">Κατηγορία</label>
-            <input id="ap-cat" class="form-input" value="${S.escapeHtml(prefillItem ? prefillItem.category : '')}" placeholder="π.χ. 01. Καλώδια &amp; Αγωγοί" />
+            <label class="form-label" for="ap-cat">Κατηγορία Υλικού</label>
+            <select id="ap-cat" class="form-select">
+              <option value="">— Επιλέξτε κατηγορία —</option>
+              ${allCats.map((c) => `<option value="${S.escapeHtml(c)}" ${initCat === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
+              <option value="__new__">➕ Νέα κατηγορία…</option>
+            </select>
+            <input id="ap-cat-custom" class="form-input" style="margin-top:6px; display:none;" placeholder="Όνομα νέας κατηγορίας..." />
           </div>
         </div>
 
@@ -140,15 +155,23 @@ window.ApothikiApp = (function () {
     `, (dialog) => {
       const descInp = dialog.querySelector('#ap-desc');
       const codeInp = dialog.querySelector('#ap-code');
-      const catInp = dialog.querySelector('#ap-cat');
+      const catSel = dialog.querySelector('#ap-cat');
+      const catCustomInp = dialog.querySelector('#ap-cat-custom');
       const unitInp = dialog.querySelector('#ap-unit');
       const priceInp = dialog.querySelector('#ap-price');
       const suggBox = dialog.querySelector('#ap-sugg-box');
 
+      catSel.addEventListener('change', () => {
+        catCustomInp.style.display = catSel.value === '__new__' ? 'block' : 'none';
+        if (catSel.value === '__new__') catCustomInp.focus();
+      });
+
       descInp.addEventListener('input', () => {
         const q = descInp.value.trim();
         if (q.length < 2) { suggBox.innerHTML = ''; return; }
-        const hits = Xlsx.suggestCatalog(q, catalogItems, 5);
+        const chosenFilter = (catSel.value && catSel.value !== '__new__') ? catSel.value : '';
+        const pool = chosenFilter ? catalogItems.filter((c) => c.category === chosenFilter) : catalogItems;
+        const hits = Xlsx.suggestCatalog(q, pool.length ? pool : catalogItems, 5);
         if (!hits.length) { suggBox.innerHTML = ''; return; }
         suggBox.innerHTML = hits.map((it, idx) => `
           <div class="sugg-item">
@@ -164,7 +187,10 @@ window.ApothikiApp = (function () {
             pickedCat = hits[Number(b.getAttribute('data-pick-cat'))];
             descInp.value = pickedCat.description;
             codeInp.value = pickedCat.code || '';
-            catInp.value = pickedCat.category || '';
+            if (pickedCat.category) {
+              catSel.value = pickedCat.category;
+              catCustomInp.style.display = 'none';
+            }
             unitInp.value = pickedCat.unit || 'ΤΕΜ';
             priceInp.value = Number(pickedCat.netPrice || 0).toFixed(4);
             suggBox.innerHTML = '';
@@ -176,7 +202,7 @@ window.ApothikiApp = (function () {
         e.preventDefault();
         const desc = descInp.value.trim();
         const code = codeInp.value.trim();
-        const cat = catInp.value.trim();
+        const cat = catSel.value === '__new__' ? catCustomInp.value.trim() : catSel.value.trim();
         const type = dialog.querySelector('#ap-type').value;
         const qty = Number(dialog.querySelector('#ap-qty').value);
         const unit = unitInp.value.trim() || 'ΤΕΜ';
@@ -223,6 +249,8 @@ window.ApothikiApp = (function () {
   /* ---------------- Edit Item & Direct Quantity Modal ---------------- */
   function openEditItemModal(row) {
     const it = S.ensureRealItemFromRow(row) || row.item;
+    const allCats = getAllWarehouseCategories();
+    if (it.category && !allCats.includes(it.category)) allCats.push(it.category);
     openModal(`
       <div class="modal-header">
         <div>
@@ -256,8 +284,12 @@ window.ApothikiApp = (function () {
             <input id="ed-code" class="form-input" value="${S.escapeHtml(it.code || '')}" />
           </div>
           <div class="form-row">
-            <label class="form-label" for="ed-cat">Κατηγορία</label>
-            <input id="ed-cat" class="form-input" value="${S.escapeHtml(it.category || '')}" />
+            <label class="form-label" for="ed-cat">Κατηγορία Υλικού</label>
+            <select id="ed-cat" class="form-select">
+              ${allCats.map((c) => `<option value="${S.escapeHtml(c)}" ${it.category === c ? 'selected' : ''}>${S.escapeHtml(c)}</option>`).join('')}
+              <option value="__new__">➕ Νέα κατηγορία…</option>
+            </select>
+            <input id="ed-cat-custom" class="form-input" style="margin-top:6px; display:none;" placeholder="Όνομα νέας κατηγορίας..." />
           </div>
         </div>
         <div class="form-grid-2">
@@ -292,13 +324,20 @@ window.ApothikiApp = (function () {
         toast('Το είδος διαγράφηκε');
       });
 
+      const edCatSel = dialog.querySelector('#ed-cat');
+      const edCatCustom = dialog.querySelector('#ed-cat-custom');
+      edCatSel.addEventListener('change', () => {
+        edCatCustom.style.display = edCatSel.value === '__new__' ? 'block' : 'none';
+        if (edCatSel.value === '__new__') edCatCustom.focus();
+      });
+
       dialog.querySelector('#ap-edit-item-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const prevPrice = Number(it.unitNetPrice) || 0;
         const newPrice = Number(dialog.querySelector('#ed-price').value) || 0;
         it.description = dialog.querySelector('#ed-desc').value.trim() || it.description;
         it.code = dialog.querySelector('#ed-code').value.trim();
-        it.category = dialog.querySelector('#ed-cat').value.trim() || 'Γενικά Υλικά';
+        it.category = (edCatSel.value === '__new__' ? edCatCustom.value.trim() : edCatSel.value.trim()) || 'Γενικά Υλικά';
         it.unit = dialog.querySelector('#ed-unit').value.trim() || 'ΤΕΜ';
         if (newPrice > 0 && Math.abs(newPrice - prevPrice) >= 0.0001) {
           const cmp = S.comparePrice(prevPrice, newPrice);

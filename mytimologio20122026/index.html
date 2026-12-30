@@ -487,6 +487,168 @@
       border: 1px solid var(--border);
     }
 
+    .mat-cat-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.625rem;
+      padding: 0.5rem 0.625rem;
+      border-radius: var(--radius-md);
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+    }
+
+    .mat-cat-select {
+      flex: 1;
+      min-width: 180px;
+      min-height: 2.35rem;
+      padding: 0.35rem 0.65rem;
+      border-radius: 0.5rem;
+      border: 1px solid #86efac;
+      background: #fff;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text);
+      outline: none;
+    }
+
+    .mat-cat-select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2);
+    }
+
+    .mat-cat-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #166534;
+      white-space: nowrap;
+    }
+
+    .mat-name-wrap {
+      position: relative;
+      width: 100%;
+    }
+
+    .mat-sugg-dropdown {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 60;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 0.65rem;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+      max-height: 240px;
+      overflow-y: auto;
+      display: none;
+    }
+
+    .mat-sugg-dropdown.open {
+      display: block;
+    }
+
+    .mat-sugg-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .mat-sugg-item:last-child {
+      border-bottom: none;
+    }
+
+    .mat-sugg-item:hover,
+    .mat-sugg-item:focus {
+      background: #fff7ed;
+      outline: none;
+    }
+
+    .mat-sugg-main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .mat-sugg-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+    }
+
+    .mat-sugg-meta {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .mat-sugg-price {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .mat-sugg-price strong {
+      display: block;
+      font-size: 0.88rem;
+      color: #c2410c;
+    }
+
+    .mat-sugg-price span {
+      font-size: 0.69rem;
+      color: var(--text-muted);
+    }
+
+    .mat-qty-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      flex-shrink: 0;
+    }
+
+    .mat-qty-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .mat-qty-input {
+      width: 3.6rem;
+      min-height: 2.75rem;
+      padding: 0.45rem 0.4rem;
+      border-radius: 0.55rem;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+
+    .mat-qty-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2);
+    }
+
+    .mat-unit-hint {
+      font-size: 0.72rem;
+      color: #166534;
+      margin-top: -2px;
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
     .mat-controls {
       display: flex;
       align-items: center;
@@ -2044,9 +2206,16 @@
           <div class="card-header">
             <div>
               <h3 class="card-title"><span class="title-dot"></span>Υλικά (τιμές με ΦΠΑ)</h3>
-              <p class="card-subtitle">Καταχωρίστε το κόστος αγοράς υλικών συμπεριλαμβανομένου ΦΠΑ.</p>
+              <p class="card-subtitle">Επιλέξτε από <strong>Αποθήκη Έδρας</strong> (με αυτόματη τιμή μονάδας) ή γράψτε χειροκίνητα.</p>
             </div>
             <button id="btnAddMaterial" type="button" class="btn-add">+ Προσθήκη</button>
+          </div>
+
+          <div class="mat-cat-bar">
+            <select id="matCatalogCat" class="mat-cat-select" aria-label="Κατηγορία υλικών Αποθήκης">
+              <option value="">📦 Όλες οι κατηγορίες Αποθήκης</option>
+            </select>
+            <span id="matCatalogCount" class="mat-cat-badge">📦 Αποθήκη</span>
           </div>
 
           <div id="materialsContainer" class="materials-list"></div>
@@ -2333,13 +2502,16 @@
     <span id="toastText">Έγινε αντιγραφή</span>
   </div>
 
+  <!-- ========================= APOTHIKI MASTER CATALOG (OFFLINE) ========================= -->
+  <script src="../apothiki/js/default-catalog.js"></script>
+
   <!-- ========================= APPLICATION SCRIPT ========================= -->
   <script>
     (function () {
       'use strict';
 
-      const APP_VERSION = 'v2.1';
-      const APP_VERSION_DATE = '27/12/2026';
+      const APP_VERSION = 'v2.2';
+      const APP_VERSION_DATE = '30/12/2026';
 
       const STORAGE_KEYS = {
         SETTINGS: 'tn_timologio_v20_settings',
@@ -2567,10 +2739,15 @@
       // Build clean printable invoice sheet HTML (ZERO parentheses anywhere)
       function buildInvoiceSheetHtml(calc) {
         const validItems = state.materials
-          .map((m) => ({
-            name: (m.name || '').trim(),
-            displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
-          }))
+          .map((m) => {
+            const rawName = (m.name || '').trim();
+            const q = Number(m.qty) || 1;
+            const label = rawName ? (q > 1 ? `${q}× ${rawName}` : rawName) : '';
+            return {
+              name: label,
+              displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
+            };
+          })
           .filter((m) => m.name || m.displayValue > 0);
 
         let materialsSectionHtml = '';
@@ -2722,10 +2899,15 @@
         lines.push('');
 
         const validItems = state.materials
-          .map((m) => ({
-            name: (m.name || '').trim(),
-            displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
-          }))
+          .map((m) => {
+            const rawName = (m.name || '').trim();
+            const q = Number(m.qty) || 1;
+            const label = rawName ? (q > 1 ? `${q}× ${rawName}` : rawName) : '';
+            return {
+              name: label,
+              displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
+            };
+          })
           .filter((m) => m.name || m.displayValue > 0);
 
         if (state.showMaterialPrices && validItems.length > 0) {
@@ -3123,10 +3305,15 @@
 
         // Materials block
         const validItems = state.materials
-          .map((m) => ({
-            name: (m.name || '').trim(),
-            displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
-          }))
+          .map((m) => {
+            const rawName = (m.name || '').trim();
+            const q = Number(m.qty) || 1;
+            const label = rawName ? (q > 1 ? `${q}× ${rawName}` : rawName) : '';
+            return {
+              name: label,
+              displayValue: Math.max(0, parseDecimal(m.value)) * (1 + settings.markup),
+            };
+          })
           .filter((m) => m.name || m.displayValue > 0);
 
         if (validItems.length > 0) {
@@ -3407,6 +3594,147 @@
         }
       }
 
+      // Live Warehouse (Αποθήκη Έδρας) + Master Catalog bridge for material suggestions
+      let selectedCatalogCat = '';
+      function normCatalogText(s) {
+        return String(s || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/ς/g, 'σ')
+          .replace(/,/g, '.')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+      function getApothikiCatalog() {
+        const byKey = new Map();
+        const vatMul = 1 + (Number(settings && settings.vatRate) || 0.24);
+
+        // 1. Seed from Master Catalog (223 items)
+        const baseItems = (window.DefaultMaterialCatalog && Array.isArray(window.DefaultMaterialCatalog.items))
+          ? window.DefaultMaterialCatalog.items
+          : [];
+        baseItems.forEach((c) => {
+          if (!c || (!c.code && !c.description)) return;
+          const key = c.code ? ('c:' + normCatalogText(c.code)) : ('d:' + normCatalogText(c.description));
+          const netP = Number(c.netPrice) || 0;
+          byKey.set(key, {
+            code: c.code || '',
+            description: c.description || c.code || '',
+            category: c.category || 'Γενικά Υλικά',
+            unit: c.unit || 'ΤΕΜ',
+            unitNetPrice: netP,
+            unitGrossPrice: Math.round(netP * vatMul * 100) / 100,
+            balance: 0,
+            inWarehouse: false
+          });
+        });
+
+        // 2. Overlay live Αποθήκη Έδρας items (latest updated prices + indicative stock balance!)
+        try {
+          const rawAp = localStorage.getItem('tn_apothiki_state_v1');
+          const ap = rawAp ? JSON.parse(rawAp) : null;
+          if (ap && Array.isArray(ap.items)) {
+            const balById = {};
+            (ap.movements || []).forEach((mv) => {
+              if (!mv || !mv.itemId) return;
+              balById[mv.itemId] = (balById[mv.itemId] || 0) + (Number(mv.qtyDelta) || 0);
+            });
+            ap.items.forEach((it) => {
+              if (!it || (!it.code && !it.description)) return;
+              const kCode = it.code ? ('c:' + normCatalogText(it.code)) : '';
+              const kDesc = 'd:' + normCatalogText(it.description);
+              const existing = (kCode && byKey.get(kCode)) || byKey.get(kDesc) || null;
+              const netP = Number(it.unitNetPrice) > 0 ? Number(it.unitNetPrice) : (existing ? existing.unitNetPrice : 0);
+              const bal = Math.round((balById[it.id] || 0) * 100) / 100;
+              const merged = {
+                code: it.code || (existing ? existing.code : ''),
+                description: it.description || (existing ? existing.description : ''),
+                category: (it.category && it.category !== 'Από Έργα') ? it.category : (existing ? existing.category : (it.category || 'Γενικά Υλικά')),
+                unit: it.unit || (existing ? existing.unit : 'ΤΕΜ'),
+                unitNetPrice: netP,
+                unitGrossPrice: Math.round(netP * vatMul * 100) / 100,
+                balance: bal,
+                inWarehouse: true
+              };
+              byKey.set(kCode || kDesc, merged);
+            });
+          }
+        } catch (e) {}
+
+        return Array.from(byKey.values()).sort((a, b) => {
+          if (a.balance > 0 && !(b.balance > 0)) return -1;
+          if (b.balance > 0 && !(a.balance > 0)) return 1;
+          return String(a.description).localeCompare(String(b.description), 'el');
+        });
+      }
+
+      function populateCatalogCategorySelect() {
+        const sel = document.getElementById('matCatalogCat');
+        const cntEl = document.getElementById('matCatalogCount');
+        if (!sel) return;
+        const list = getApothikiCatalog();
+        const cats = Array.from(new Set(list.map((x) => x.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'el'));
+        const prev = sel.value || selectedCatalogCat;
+        sel.innerHTML = `<option value="">📦 Όλες οι κατηγορίες Αποθήκης (${list.length})</option>` +
+          cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (prev && cats.includes(prev)) sel.value = prev;
+        if (cntEl) {
+          const inStock = list.filter((x) => x.balance > 0).length;
+          cntEl.textContent = inStock > 0 ? `📦 ${list.length} είδη (${inStock} σε απόθεμα)` : `📦 ${list.length} είδη Αποθήκης`;
+        }
+      }
+
+      function searchApothikiCatalog(query, categoryFilter, limit) {
+        const list = getApothikiCatalog();
+        const pool = categoryFilter ? list.filter((x) => x.category === categoryFilter) : list;
+        const q = normCatalogText(query);
+        if (!q) return pool.slice(0, limit || 12);
+        const tokens = q.split(' ').filter(Boolean);
+        const scored = [];
+        pool.forEach((it) => {
+          const hay = normCatalogText(`${it.code} ${it.description} ${it.category}`);
+          if (!tokens.every((t) => hay.includes(t))) return;
+          let score = 0;
+          if (it.code && normCatalogText(it.code) === q) score += 100;
+          else if (it.code && normCatalogText(it.code).startsWith(q)) score += 60;
+          if (normCatalogText(it.description).startsWith(q)) score += 40;
+          if (it.balance > 0) score += 10;
+          scored.push({ it, score });
+        });
+        scored.sort((a, b) => b.score - a.score || String(a.it.description).localeCompare(String(b.it.description), 'el'));
+        return scored.slice(0, limit || 10).map((s) => s.it);
+      }
+
+      function closeAllMatSuggestions() {
+        document.querySelectorAll('.mat-sugg-dropdown.open').forEach((el) => el.classList.remove('open'));
+      }
+
+      function renderRowSuggestions(rowEl, itemId, query) {
+        const dd = rowEl && rowEl.querySelector('.mat-sugg-dropdown');
+        if (!dd) return;
+        const hits = searchApothikiCatalog(query, selectedCatalogCat, 10);
+        if (!hits.length) {
+          dd.innerHTML = '<div style="padding:0.55rem 0.75rem; font-size:0.78rem; color:var(--text-muted);">Δεν βρέθηκε υλικό στην Αποθήκη — γράψτε ελεύθερα &amp; βάλτε χειροκίνητη τιμή.</div>';
+          dd.classList.add('open');
+          return;
+        }
+        dd.innerHTML = hits.map((h, idx) => `
+          <button type="button" class="mat-sugg-item" data-role="mat-sugg-pick" data-id="${itemId}" data-sugg-idx="${idx}">
+            <div class="mat-sugg-main">
+              <div class="mat-sugg-title">${h.code ? `<span style="color:#c2410c;">[${escapeHtml(h.code)}]</span> ` : ''}${escapeHtml(h.description)}</div>
+              <div class="mat-sugg-meta">${escapeHtml(h.category)}${h.balance > 0 ? ` • 📦 Υπόλ: <strong>${h.balance} ${escapeHtml(h.unit)}</strong>` : ''}</div>
+            </div>
+            <div class="mat-sugg-price">
+              <strong>${fmtEuro(h.unitGrossPrice)}</strong>
+              <span>${fmtEuro(h.unitNetPrice)} καθ./${escapeHtml(h.unit)}</span>
+            </div>
+          </button>
+        `).join('');
+        dd._hits = hits;
+        dd.classList.add('open');
+      }
+
       function renderMaterials() {
         const container = document.getElementById('materialsContainer');
         if (!container) return;
@@ -3417,18 +3745,40 @@
           const row = document.createElement('div');
           row.className = 'mat-row';
           const displayVal = item.value === '' || item.value == null ? '' : String(item.value);
+          const qtyVal = (item.qty != null && Number(item.qty) > 0) ? String(item.qty) : '1';
+          const unitHint = (item.fromApothiki && Number(item.unitGrossPrice) > 0)
+            ? `<div class="mat-unit-hint"><span>📦 Αποθήκη${item.code ? ' [' + escapeHtml(item.code) + ']' : ''} · Τιμή μονάδας: <strong>${fmtEuro(item.unitGrossPrice)}</strong> με ΦΠΑ (${fmtEuro(item.unitNetPrice || 0)} καθ./${escapeHtml(item.unit || 'ΤΕΜ')})</span></div>`
+            : '';
           row.innerHTML = `
-            <input
-              type="text"
-              enterkeyhint="next"
-              autocomplete="off"
-              data-role="mat-name"
-              data-id="${item.id}"
-              value="${escapeHtml(item.name)}"
-              placeholder="Περιγραφή υλικού ${index + 1}"
-              class="mat-name-input"
-            />
+            <div class="mat-name-wrap">
+              <input
+                type="text"
+                enterkeyhint="next"
+                autocomplete="off"
+                data-role="mat-name"
+                data-id="${item.id}"
+                value="${escapeHtml(item.name)}"
+                placeholder="Γράψτε υλικό ${index + 1} ή επιλέξτε από Αποθήκη..."
+                class="mat-name-input"
+                style="width:100%;"
+              />
+              <div class="mat-sugg-dropdown" data-sugg-for="${item.id}"></div>
+            </div>
+            ${unitHint}
             <div class="mat-controls">
+              <div class="mat-qty-wrap" title="Ποσότητα υλικού">
+                <span class="mat-qty-label">×</span>
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  data-role="mat-qty"
+                  data-id="${item.id}"
+                  value="${escapeHtml(qtyVal)}"
+                  aria-label="Ποσότητα"
+                  class="mat-qty-input tabular-nums"
+                />
+              </div>
               <div class="mat-val-wrap">
                 <input
                   type="text"
@@ -3464,7 +3814,7 @@
 
       function addMaterialRow() {
         const nextId = Date.now() + Math.floor(Math.random() * 10000);
-        state.materials.push({ id: nextId, name: '', value: '' });
+        state.materials.push({ id: nextId, name: '', qty: 1, value: '' });
         saveState();
         renderMaterials();
         render();
@@ -3824,8 +4174,33 @@
         document.getElementById('btnAddMaterial').addEventListener('click', addMaterialRow);
         document.getElementById('btnAddMaterialBottom').addEventListener('click', addMaterialRow);
 
-        // Materials delegation
+        // Warehouse category filter
+        const catSel = document.getElementById('matCatalogCat');
+        if (catSel) {
+          catSel.addEventListener('change', (e) => {
+            selectedCatalogCat = e.target.value || '';
+            const activeRow = document.activeElement && document.activeElement.closest('.mat-row');
+            const firstInput = (activeRow && activeRow.querySelector('input[data-role="mat-name"]'))
+              || document.querySelector('#materialsContainer input[data-role="mat-name"]');
+            if (selectedCatalogCat && firstInput) {
+              renderRowSuggestions(firstInput.closest('.mat-row'), Number(firstInput.dataset.id), firstInput.value);
+            } else {
+              closeAllMatSuggestions();
+            }
+          });
+        }
+
+        // Materials delegation (including live Αποθήκη autocomplete + qty * unitGrossPrice)
         const materialsContainer = document.getElementById('materialsContainer');
+        materialsContainer.addEventListener('focusin', (e) => {
+          const target = e.target;
+          if (target && target.dataset && target.dataset.role === 'mat-name') {
+            closeAllMatSuggestions();
+            if (selectedCatalogCat || (target.value || '').trim().length >= 1) {
+              renderRowSuggestions(target.closest('.mat-row'), Number(target.dataset.id), target.value);
+            }
+          }
+        });
         materialsContainer.addEventListener('input', (e) => {
           const target = e.target;
           const id = Number(target.dataset.id);
@@ -3833,13 +4208,56 @@
           if (!item) return;
           if (target.dataset.role === 'mat-name') {
             item.name = target.value;
+            if ((target.value || '').trim().length >= 1 || selectedCatalogCat) {
+              renderRowSuggestions(target.closest('.mat-row'), id, target.value);
+            } else {
+              closeAllMatSuggestions();
+            }
+          } else if (target.dataset.role === 'mat-qty') {
+            const q = Math.max(0, parseDecimal(target.value));
+            item.qty = q || 1;
+            if (Number(item.unitGrossPrice) > 0 && q > 0) {
+              const tot = (q * Number(item.unitGrossPrice)).toFixed(2);
+              item.value = tot;
+              const valInp = target.closest('.mat-row').querySelector('input[data-role="mat-value"]');
+              if (valInp) valInp.value = tot;
+            }
           } else if (target.dataset.role === 'mat-value') {
             item.value = target.value;
+            // Manual price edit keeps manual value cleanly without fighting user
+            item.fromApothiki = false;
+            item.unitGrossPrice = 0;
           }
           saveState();
           render();
         });
         materialsContainer.addEventListener('click', (e) => {
+          const pickBtn = e.target.closest('button[data-role="mat-sugg-pick"]');
+          if (pickBtn) {
+            const id = Number(pickBtn.dataset.id);
+            const idx = Number(pickBtn.dataset.suggIdx);
+            const dd = pickBtn.closest('.mat-sugg-dropdown');
+            const chosen = dd && dd._hits && dd._hits[idx];
+            const item = state.materials.find((m) => m.id === id);
+            if (chosen && item) {
+              const qty = Math.max(0.01, parseDecimal(item.qty) || 1);
+              item.name = chosen.description;
+              item.code = chosen.code || '';
+              item.unit = chosen.unit || 'ΤΕΜ';
+              item.category = chosen.category || '';
+              item.unitNetPrice = chosen.unitNetPrice || 0;
+              item.unitGrossPrice = chosen.unitGrossPrice || 0;
+              item.fromApothiki = true;
+              item.qty = qty;
+              item.value = chosen.unitGrossPrice > 0 ? (qty * chosen.unitGrossPrice).toFixed(2) : item.value;
+              closeAllMatSuggestions();
+              saveState();
+              renderMaterials();
+              render();
+              showToast(`Επιλέχθηκε από Αποθήκη: ${chosen.description} (${fmtEuro(chosen.unitGrossPrice)}/${chosen.unit})`);
+            }
+            return;
+          }
           const btn = e.target.closest('button[data-role="mat-remove"]');
           if (!btn || state.materials.length <= 1) return;
           const id = Number(btn.dataset.id);
@@ -3847,6 +4265,11 @@
           saveState();
           renderMaterials();
           render();
+        });
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('.mat-name-wrap') && !e.target.closest('.mat-cat-bar')) {
+            closeAllMatSuggestions();
+          }
         });
 
         // Copy, Email & Share PDF
@@ -3955,6 +4378,10 @@
             const purchaseGross = Math.max(0, parseDecimal(m.value));
             return {
               name: (m.name || '').trim(),
+              code: m.code || '',
+              qty: Math.max(1, parseDecimal(m.qty) || 1),
+              unit: m.unit || 'ΤΕΜ',
+              price: Number(m.unitNetPrice) || 0,
               purchaseGross: Number(purchaseGross.toFixed(2)),
               saleGrossWithMarkup: Number((purchaseGross * (1 + settings.markup)).toFixed(2)),
             };
@@ -3999,6 +4426,7 @@
       const settingsVersionEl = document.getElementById('settingsVersionLabel');
       if (footerVersionEl) footerVersionEl.textContent = versionText;
       if (settingsVersionEl) settingsVersionEl.textContent = versionText;
+      populateCatalogCategorySelect();
       renderMaterials();
       syncFormControls();
       bindEvents();
@@ -4009,7 +4437,7 @@
   <script src="../shared/tn-sync.js"></script>
   <div id="tnSuiteMiniBar" class="no-print" style="position:fixed; bottom:12px; left:12px; z-index:999; display:flex; gap:6px; flex-wrap:wrap; background:rgba(15,23,42,0.92); padding:6px 9px; border-radius:999px; box-shadow:0 6px 20px rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.14);">
     <a href="../index.html" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,0.1);">🏠 TN Suite</a>
-    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.1</span>
+    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.2</span>
     <button type="button" id="tnTimologioCloudBtn" style="border:none; cursor:pointer; color:#f8fafc; font-size:12px; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(59,130,246,0.35);">☁️ Sync</button>
     <button type="button" id="tnSendQuoteBtn" style="border:none; cursor:pointer; color:#0f172a; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:#f59e0b;">⚡ Αποστολή στο Vision Board</button>
   </div>
