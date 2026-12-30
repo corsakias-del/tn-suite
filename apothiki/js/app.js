@@ -380,9 +380,12 @@ window.ApothikiApp = (function () {
   }
 
   /* ---------------- Generic Variants / Sub-items Modal (Colors, Finishes, Types) ---------------- */
-  function openVariantsModal(row) {
+  function openVariantsModal(row, opts) {
     const it = S.ensureRealItemFromRow(row) || row.item;
     const totalBal = Math.round((Number(row.balance) || 0) * 1000) / 1000;
+    const incomingHint = (opts && Number(opts.incomingQty) > 0) ? Number(opts.incomingQty) : 0;
+    const isMeterUnit = /^μ$|^m$|^μετρ|^met/i.test(String(it.unit || '').trim());
+    const stepButtons = isMeterUnit ? [100, 50, 10] : [10, 5, 1];
     let draft = Array.isArray(it.variants)
       ? it.variants.map((v) => ({ label: String(v.label || ''), qty: Number(v.qty) || 0, color: v.color || '#64748b' }))
       : [];
@@ -390,42 +393,59 @@ window.ApothikiApp = (function () {
     function drawModal() {
       const assigned = Math.round(draft.reduce((s, v) => s + (Number(v.qty) || 0), 0) * 1000) / 1000;
       const unassigned = Math.round((totalBal - assigned) * 1000) / 1000;
-      const unColor = unassigned > 0.001 ? '#b45309' : (unassigned < -0.001 ? '#be123c' : '#047857');
+
+      function formatRemBadge(rem) {
+        if (rem > 0.001) return `<span style="color:#b45309; font-weight:800;">⚪ Απομένει για κατανομή: ${S.formatQty(rem)} ${S.escapeHtml(it.unit)}</span>`;
+        if (rem < -0.001) return `<span style="color:#be123c; font-weight:800;">⚠️ Υπέρβαση κατά +${S.formatQty(Math.abs(rem))} ${S.escapeHtml(it.unit)}!</span>`;
+        return `<span style="color:#047857; font-weight:800;">✅ Όλα κατανεμημένα (0 υπόλοιπο)</span>`;
+      }
 
       openModal(`
         <div class="modal-header">
           <div>
-            <h2>🎨 Υποείδη / Παραλλαγές</h2>
+            <h2>🎨 Υποείδη / Παραλλαγές — Κατανομή</h2>
             <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(it.code ? '[' + it.code + '] ' : '')}${S.escapeHtml(it.description)}</div>
           </div>
           <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
         </div>
 
-        <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; font-size:0.82rem;">
-          <div>Συνολικό Υπόλοιπο Είδους: <strong>${S.formatQty(totalBal)} ${S.escapeHtml(it.unit)}</strong></div>
-          <div>Κατανεμημένα: <strong>${S.formatQty(assigned)}</strong> • <span style="color:${unColor}; font-weight:800;">⚪ Αταξινόμητο: ${S.formatQty(unassigned)} ${S.escapeHtml(it.unit)}</span></div>
+        ${incomingHint > 0 ? `
+          <div style="background:#eff6ff; border:1px solid #93c5fd; color:#1e40af; border-radius:9px; padding:8px 10px; font-size:0.78rem; margin-bottom:9px;">
+            📥 Μόλις παραλήφθηκαν <strong>+${S.formatQty(incomingHint)} ${S.escapeHtml(it.unit)}</strong> χωρίς χρώμα/υποείδος — μοιράστε τα στα παρακάτω υποείδη (με τα κουμπιά ή γράφοντας απευθείας).
+          </div>
+        ` : ''}
+
+        <div class="card card-highlight-amber" style="padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; font-size:0.82rem;">
+          <div>Σύνολο Είδους: <strong>${S.formatQty(totalBal)} ${S.escapeHtml(it.unit)}</strong> • Κατανεμημένα: <strong id="var-live-assigned">${S.formatQty(assigned)}</strong></div>
+          <div id="var-live-rem">${formatRemBadge(unassigned)}</div>
         </div>
 
         <div style="margin-bottom:10px;">
-          <div style="font-size:0.74rem; color:var(--ink-muted); margin-bottom:5px;">Γρήγορα Πρότυπα (1 κλικ — μπορείτε να προσθέσετε όποιο υποείδος θέλετε):</div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <div style="font-size:0.74rem; color:var(--ink-muted); margin-bottom:5px;">Γρήγορα Πρότυπα &amp; Μοίρασμα:</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="btn btn-outline btn-xs" data-var-preset="wires">🔌 Χρώματα Καλωδίων</button>
             <button type="button" class="btn btn-outline btn-xs" data-var-preset="switches">🎛️ Χρώματα Διακοπτικού</button>
             <button type="button" class="btn btn-outline btn-xs" data-var-preset="lighting">💡 Θερμοκρασίες LED</button>
+            ${draft.length >= 2 && unassigned > 0.001 ? `<button type="button" id="var-split-even" class="btn btn-amber btn-xs" title="Μοιράζει ισόποσα το υπόλοιπο (${S.formatQty(unassigned)}) στα ${draft.length} υποείδη">⚖️ Ισόποσο μοίρασμα (+${S.formatQty(unassigned)})</button>` : ''}
           </div>
         </div>
 
-        <div id="var-rows" style="display:grid; gap:7px; max-height:290px; overflow-y:auto; margin-bottom:10px;">
+        <div id="var-rows" style="display:grid; gap:7px; max-height:300px; overflow-y:auto; margin-bottom:10px;">
           ${draft.length === 0
             ? '<div style="padding:14px; text-align:center; color:var(--ink-muted); font-size:0.82rem; border:1px dashed var(--border); border-radius:10px;">Δεν έχουν οριστεί υποείδη ακόμα. Επιλέξτε πρότυπο παραπάνω ή προσθέστε ελεύθερα παρακάτω.</div>'
             : draft.map((v, idx) => `
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:6px 8px; border:1px solid var(--border); border-radius:9px; background:var(--bg-subtle, #f8fafc);" data-var-idx="${idx}">
-                <input type="color" data-var-color="${idx}" value="${S.escapeHtml(v.color || '#64748b')}" style="width:28px; height:28px; border:none; background:none; padding:0; cursor:pointer; flex-shrink:0;" title="Χρώμα ετικέτας" />
-                <input type="text" data-var-label="${idx}" class="form-input" style="flex:1; min-width:110px; padding:5px 8px; font-size:0.84rem;" value="${S.escapeHtml(v.label)}" placeholder="Όνομα υποείδους..." />
-                <input type="number" step="0.01" min="0" data-var-qty="${idx}" class="form-input" style="width:86px; padding:5px 8px; font-weight:700; text-align:right; font-size:0.85rem;" value="${v.qty}" />
-                <span style="font-size:0.74rem; color:var(--ink-muted);">${S.escapeHtml(it.unit)}</span>
-                ${unassigned > 0.001 ? `<button type="button" class="btn btn-outline btn-xs" data-var-dump="${idx}" title="Μεταφορά όλου του αταξινόμητου (+${S.formatQty(unassigned)}) εδώ">+${S.formatQty(unassigned)}</button>` : ''}
-                <button type="button" class="btn btn-danger-soft btn-xs" data-var-del="${idx}" title="Αφαίρεση υποείδους">✕</button>
+              <div style="display:flex; flex-direction:column; gap:5px; padding:7px 9px; border:1px solid var(--border); border-radius:9px; background:var(--bg-subtle, #f8fafc);" data-var-idx="${idx}">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <input type="color" data-var-color="${idx}" value="${S.escapeHtml(v.color || '#64748b')}" style="width:26px; height:26px; border:none; background:none; padding:0; cursor:pointer; flex-shrink:0;" title="Χρώμα ετικέτας" />
+                  <input type="text" data-var-label="${idx}" class="form-input" style="flex:1; min-width:105px; padding:5px 8px; font-size:0.84rem;" value="${S.escapeHtml(v.label)}" placeholder="Όνομα υποείδους..." />
+                  <input type="number" step="0.01" min="0" data-var-qty="${idx}" class="form-input" style="width:84px; padding:5px 8px; font-weight:800; text-align:right; font-size:0.86rem;" value="${v.qty}" />
+                  <span style="font-size:0.74rem; color:var(--ink-muted);">${S.escapeHtml(it.unit)}</span>
+                  <button type="button" class="btn btn-danger-soft btn-xs" data-var-del="${idx}" title="Αφαίρεση υποείδους">✕</button>
+                </div>
+                <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; padding-left:32px;">
+                  ${stepButtons.map((stVal) => `<button type="button" class="btn btn-outline btn-xs" style="padding:2px 7px; font-size:0.72rem;" data-var-step="${idx}" data-step="${stVal}" title="Προσθήκη +${stVal} ${S.escapeHtml(it.unit)}">+${stVal}</button>`).join('')}
+                  <button type="button" class="btn btn-outline btn-xs" style="padding:2px 7px; font-size:0.72rem; ${unassigned > 0.001 ? '' : 'display:none;'}" data-var-dump="${idx}" title="Βάλε όλο το εναπομείναν υπόλοιπο σε αυτό το υποείδος">+Υπόλ. (${S.formatQty(Math.max(0, unassigned))})</button>
+                </div>
               </div>
             `).join('')}
         </div>
@@ -439,7 +459,7 @@ window.ApothikiApp = (function () {
 
         <label style="display:flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--ink-secondary); margin-bottom:12px; cursor:pointer;">
           <input type="checkbox" id="var-sync-total" ${assigned > 0 && Math.abs(assigned - totalBal) > 0.001 && totalBal === 0 ? 'checked' : ''} />
-          <span>Ενημέρωση και του συνολικού υπολοίπου του είδους στο άθροισμα των υποειδών (<strong>${S.formatQty(assigned)} ${S.escapeHtml(it.unit)}</strong>)</span>
+          <span>Ενημέρωση και του συνολικού υπολοίπου του είδους στο άθροισμα των υποειδών (<strong id="var-live-sync-sum">${S.formatQty(assigned)}</strong> ${S.escapeHtml(it.unit)})</span>
         </label>
 
         <div class="modal-footer" style="justify-content:space-between;">
@@ -460,6 +480,75 @@ window.ApothikiApp = (function () {
             if (cEl) draft[i].color = cEl.value;
             if (lEl) draft[i].label = lEl.value;
             if (qEl) draft[i].qty = Math.max(0, Number(qEl.value) || 0);
+          });
+        }
+
+        function updateLiveSummary() {
+          syncInputsIntoDraft();
+          const curAss = Math.round(draft.reduce((s, v) => s + (Number(v.qty) || 0), 0) * 1000) / 1000;
+          const curRem = Math.round((totalBal - curAss) * 1000) / 1000;
+          const assEl = dialog.querySelector('#var-live-assigned');
+          const remEl = dialog.querySelector('#var-live-rem');
+          const sumEl = dialog.querySelector('#var-live-sync-sum');
+          if (assEl) assEl.textContent = S.formatQty(curAss);
+          if (remEl) remEl.innerHTML = formatRemBadge(curRem);
+          if (sumEl) sumEl.textContent = S.formatQty(curAss);
+          dialog.querySelectorAll('[data-var-dump]').forEach((db) => {
+            if (curRem > 0.001) {
+              db.style.display = '';
+              db.textContent = `+Υπόλ. (${S.formatQty(curRem)})`;
+            } else {
+              db.style.display = 'none';
+            }
+          });
+          const splitBtn = dialog.querySelector('#var-split-even');
+          if (splitBtn) {
+            if (curRem > 0.001) {
+              splitBtn.style.display = '';
+              splitBtn.textContent = `⚖️ Ισόποσο μοίρασμα (+${S.formatQty(curRem)})`;
+            } else {
+              splitBtn.style.display = 'none';
+            }
+          }
+        }
+
+        // Live recalculation on every keystroke without losing input focus!
+        dialog.querySelectorAll('[data-var-qty]').forEach((inp) => {
+          inp.addEventListener('input', updateLiveSummary);
+        });
+
+        // Quick +step buttons (+100/+50/+10 for meters, +10/+5/+1 for pcs)
+        dialog.querySelectorAll('[data-var-step]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            syncInputsIntoDraft();
+            const idx = Number(btn.getAttribute('data-var-step'));
+            const stVal = Number(btn.getAttribute('data-step')) || 0;
+            if (draft[idx] && stVal > 0) {
+              draft[idx].qty = Math.round(((Number(draft[idx].qty) || 0) + stVal) * 1000) / 1000;
+              const qEl = dialog.querySelector(`[data-var-qty="${idx}"]`);
+              if (qEl) qEl.value = draft[idx].qty;
+              updateLiveSummary();
+            }
+          });
+        });
+
+        // Even split of remaining unassigned across all listed variants
+        const splitEvenBtn = dialog.querySelector('#var-split-even');
+        if (splitEvenBtn) {
+          splitEvenBtn.addEventListener('click', () => {
+            syncInputsIntoDraft();
+            const n = draft.length;
+            if (n < 2) return;
+            const curAss = draft.reduce((s, v) => s + (Number(v.qty) || 0), 0);
+            const rem = Math.round((totalBal - curAss) * 1000) / 1000;
+            if (!(rem > 0.001)) return;
+            const each = Math.floor((rem / n) * 100) / 100;
+            let left = Math.round((rem - each * n) * 100) / 100;
+            draft.forEach((v, i) => {
+              const add = each + (i === 0 ? left : 0);
+              v.qty = Math.round(((Number(v.qty) || 0) + add) * 1000) / 1000;
+            });
+            drawModal();
           });
         }
 
@@ -487,7 +576,9 @@ window.ApothikiApp = (function () {
             const rem = Math.max(0, Math.round((totalBal - curAssigned) * 1000) / 1000);
             if (draft[idx] && rem > 0) {
               draft[idx].qty = Math.round(((Number(draft[idx].qty) || 0) + rem) * 1000) / 1000;
-              drawModal();
+              const qEl = dialog.querySelector(`[data-var-qty="${idx}"]`);
+              if (qEl) qEl.value = draft[idx].qty;
+              updateLiveSummary();
             }
           });
         });
@@ -1248,12 +1339,20 @@ window.ApothikiApp = (function () {
     main.querySelectorAll('[data-rcp-confirm]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-rcp-confirm');
-        S.confirmPendingReceipt(id, {
+        const res = S.confirmPendingReceipt(id, {
           destination: receiveDestination,
           projectName: receiveProjectName.trim(),
           date: S.todayISO()
         });
         render();
+        if (res && res.needsVariantSplit && res.itemId) {
+          const splitRow = S.computeStock().rows.find((r) => r.item.id === res.itemId);
+          if (splitRow) {
+            toast(`Παραλήφθηκε! Μοιράστε τώρα τα +${S.formatQty(res.qty)} στα υποείδη/χρώματα.`);
+            openVariantsModal(splitRow, { incomingQty: res.qty });
+            return;
+          }
+        }
         toast(receiveDestination === 'direct_project'
           ? 'Καταχωρήθηκε είσοδος + άμεση αφαίρεση προς το έργο!'
           : 'Ολοκληρώθηκε η παραλαβή στην Αποθήκη!');
@@ -1273,15 +1372,23 @@ window.ApothikiApp = (function () {
     if (allBtn) {
       allBtn.addEventListener('click', () => {
         const ids = (st.pendingReceipts || []).map((r) => r.id);
+        const needSplit = [];
         ids.forEach((id) => {
-          S.confirmPendingReceipt(id, {
+          const res = S.confirmPendingReceipt(id, {
             destination: receiveDestination,
             projectName: receiveProjectName.trim(),
             date: S.todayISO()
           });
+          if (res && res.needsVariantSplit && res.itemId) needSplit.push(res);
         });
         render();
-        toast(`Επιβεβαιώθηκαν ${ids.length} παραλαβές!`);
+        if (needSplit.length > 0) {
+          const firstRow = S.computeStock().rows.find((r) => r.item.id === needSplit[0].itemId);
+          toast(`Επιβεβαιώθηκαν ${ids.length} παραλαβές! ${needSplit.length} είδος/η χρειάζονται κατανομή σε χρώματα/υποείδη.`);
+          if (firstRow) openVariantsModal(firstRow, { incomingQty: needSplit[0].qty });
+        } else {
+          toast(`Επιβεβαιώθηκαν ${ids.length} παραλαβές!`);
+        }
       });
     }
   }

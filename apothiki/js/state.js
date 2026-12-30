@@ -39,20 +39,22 @@ window.ApothikiState = (function () {
   function detectVariantFromText(text) {
     const low = Xlsx.normalizeText(text || '');
     if (!low) return null;
+    const B = '(?:^|[\\s,./()\\-_])';
+    const E = '(?=$|[\\s,./()\\-_])';
     const rules = [
-      { re: /κιτρινοπρασ|κιτρ\.?\/?πρασ|γειωσ|y\/g|yellow.?green/, label: 'Κιτρινοπράσινο', color: '#84cc16' },
-      { re: /\bκαφε\b|\bbrown\b/, label: 'Καφέ', color: '#92400e' },
-      { re: /\bμπλε\b|\bblue\b/, label: 'Μπλε', color: '#2563eb' },
-      { re: /\bμαυρ[οη]?\b|\bblack\b/, label: 'Μαύρο', color: '#1f2937' },
-      { re: /\bγκρι\b|\bgrey\b|\bgray\b/, label: 'Γκρι', color: '#64748b' },
-      { re: /\bανθρακ[ιη]?\b|\banthracite\b/, label: 'Ανθρακί', color: '#334155' },
-      { re: /\bσαμπαν[ιη]?\b|\bchampagne\b/, label: 'Σαμπανί', color: '#d4af37' },
-      { re: /\bασημ[ιη]?\b|\bsilver\b/, label: 'Ασημί', color: '#94a3b8' },
-      { re: /\bκοκκιν[οη]?\b|\bred\b/, label: 'Κόκκινο', color: '#dc2626' },
-      { re: /\bλευκ[οη]?\b|\bασπρ[οη]?\b|\bwhite\b/, label: 'Λευκό', color: '#e2e8f0' },
-      { re: /\b3000\s*k\b/, label: '3000K Θερμό', color: '#f59e0b' },
-      { re: /\b4000\s*k\b/, label: '4000K Φυσικό', color: '#fde68a' },
-      { re: /\b6000\s*k\b|\b6500\s*k\b/, label: '6000K Ψυχρό', color: '#38bdf8' }
+      { re: new RegExp(`κιτρινοπρασ|κιτρ\\.?\\/?πρασ|γειωσ|y\\/g|yellow.?green`), label: 'Κιτρινοπράσινο', color: '#84cc16' },
+      { re: new RegExp(`${B}(?:καφε|brown)${E}`), label: 'Καφέ', color: '#92400e' },
+      { re: new RegExp(`${B}(?:μπλε|blue)${E}`), label: 'Μπλε', color: '#2563eb' },
+      { re: new RegExp(`${B}(?:μαυρ[οη]?|black)${E}`), label: 'Μαύρο', color: '#1f2937' },
+      { re: new RegExp(`${B}(?:γκρι|grey|gray)${E}`), label: 'Γκρι', color: '#64748b' },
+      { re: new RegExp(`${B}(?:ανθρακ[ιη]?|anthracite)${E}`), label: 'Ανθρακί', color: '#334155' },
+      { re: new RegExp(`${B}(?:σαμπαν[ιη]?|champagne)${E}`), label: 'Σαμπανί', color: '#d4af37' },
+      { re: new RegExp(`${B}(?:ασημ[ιη]?|silver)${E}`), label: 'Ασημί', color: '#94a3b8' },
+      { re: new RegExp(`${B}(?:κοκκιν[οη]?|red)${E}`), label: 'Κόκκινο', color: '#dc2626' },
+      { re: new RegExp(`${B}(?:λευκ[οη]?|ασπρ[οη]?|white)${E}`), label: 'Λευκό', color: '#e2e8f0' },
+      { re: new RegExp(`${B}3000\\s*k${E}`), label: '3000K Θερμό', color: '#f59e0b' },
+      { re: new RegExp(`${B}4000\\s*k${E}`), label: '4000K Φυσικό', color: '#fde68a' },
+      { re: new RegExp(`${B}(?:6000|6500)\\s*k${E}`), label: '6000K Ψυχρό', color: '#38bdf8' }
     ];
     for (let i = 0; i < rules.length; i++) {
       if (rules[i].re.test(low)) return { label: rules[i].label, color: rules[i].color };
@@ -871,6 +873,9 @@ window.ApothikiState = (function () {
       unitNetPrice: rec.unitNetPrice || 0
     });
 
+    let autoMatchedVariant = false;
+    const hasVariants = Array.isArray(item.variants) && item.variants.length > 0;
+
     if (destination === 'direct_project') {
       receiveDirectToProject({
         itemId: item.id,
@@ -889,9 +894,9 @@ window.ApothikiState = (function () {
         sourceApp: rec.source || 'receipt',
         note: (projectName ? `Επιστροφή από ${projectName}` : 'Επιστροφή από Έργο') + (rec.note ? ` (${rec.note})` : '')
       });
-      if (Array.isArray(item.variants) && item.variants.length > 0) {
+      if (hasVariants) {
         const hit = (opts && opts.variantLabel) ? { label: opts.variantLabel, color: '' } : detectVariantFromText(`${rec.description || ''} ${rec.note || ''}`);
-        if (hit) adjustItemVariant(item, hit.label, Math.abs(rec.qty), hit.color);
+        if (hit) { adjustItemVariant(item, hit.label, Math.abs(rec.qty), hit.color); autoMatchedVariant = true; }
       }
     } else {
       addMovement({
@@ -903,10 +908,10 @@ window.ApothikiState = (function () {
         note: rec.note || (rec.source === 'barcode_scan' ? 'Παραλαβή QR/Barcode' : 'Παραλαβή από Φωτογραφία')
       });
       // If item already uses Variants AND receipt explicitly names a color/variant, auto-route to that variant;
-      // otherwise leave as unassigned ("Αταξινόμητο") without breaking or duplicating the parent item!
-      if (Array.isArray(item.variants) && item.variants.length > 0) {
+      // otherwise leave as unassigned ("Αταξινόμητο") for easy multi-variant splitting!
+      if (hasVariants) {
         const hit = (opts && opts.variantLabel) ? { label: opts.variantLabel, color: '' } : detectVariantFromText(`${rec.description || ''} ${rec.note || ''}`);
-        if (hit) adjustItemVariant(item, hit.label, Math.abs(rec.qty), hit.color);
+        if (hit) { adjustItemVariant(item, hit.label, Math.abs(rec.qty), hit.color); autoMatchedVariant = true; }
       }
     }
 
@@ -914,7 +919,12 @@ window.ApothikiState = (function () {
     if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
     if (rcpId && !state.deletedIds.includes(rcpId)) state.deletedIds.push(rcpId);
     persist();
-    return true;
+    return {
+      ok: true,
+      itemId: item.id,
+      qty: Math.abs(Number(rec.qty) || 0),
+      needsVariantSplit: Boolean(hasVariants && !autoMatchedVariant && destination !== 'direct_project')
+    };
   }
 
   return {

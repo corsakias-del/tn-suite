@@ -267,7 +267,7 @@
         <div>
           <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             TN Web Suite
-            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.3 • 30/12/2026</span>
+            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.4 • 30/12/2026</span>
           </h1>
           <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
         </div>
@@ -333,7 +333,7 @@
         <div>
           <div class="app-head">
             <div class="app-ico">📦</div>
-            <span class="app-tag">Έδρα • v2.0</span>
+            <span class="app-tag">Έδρα • v2.1</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Αποθήκη Έδρας</h3>
           <p class="app-desc">Ενδεικτικό υπόλοιπο υλικών, υποείδη/χρώματα, επιστροφές από έργα, παραλαβή με PDF/AI &amp; QR.</p>
@@ -435,7 +435,7 @@
     </section>
 
       <footer class="footer">
-      TN Web Suite <strong>v2.3</strong> (30/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+      TN Web Suite <strong>v2.4</strong> (30/12/2026) • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
     </footer>
   </div>
 
@@ -540,14 +540,35 @@
           const raw = localStorage.getItem(REM_KEY);
           if (raw) {
             const p = JSON.parse(raw);
-            if (p && Array.isArray(p.items)) return p;
+            if (p && Array.isArray(p.items)) {
+              const delSet = new Set((p.deletedIds || []).map(String));
+              const existingIds = new Set(p.items.map((x) => x.id));
+              DEFAULT_REMINDERS.forEach((d) => {
+                if (!existingIds.has(d.id) && !delSet.has(d.id)) p.items.push(Object.assign({}, d));
+              });
+              if (!p.manualDone || typeof p.manualDone !== 'object') p.manualDone = {};
+              if (!Array.isArray(p.deletedIds)) p.deletedIds = [];
+              return p;
+            }
           }
         } catch (e) {}
-        return { items: DEFAULT_REMINDERS.slice(), manualDone: {} };
+        return { items: DEFAULT_REMINDERS.map((d) => Object.assign({}, d)), manualDone: {}, deletedIds: [], updatedAt: Date.now() };
       }
 
-      function saveRemCfg(cfg) {
+      function isManualDoneEntry(val) {
+        if (val && typeof val === 'object') return Boolean(val.done);
+        return Boolean(val);
+      }
+
+      function saveRemCfg(cfg, pushCloud) {
+        cfg.updatedAt = Date.now();
         try { localStorage.setItem(REM_KEY, JSON.stringify(cfg)); } catch (e) {}
+        if (pushCloud !== false && TS) {
+          TS.markDirty('reminders');
+          if (TS.getCurrentUser && TS.getCurrentUser()) {
+            TS.syncAppDoc('reminders');
+          }
+        }
       }
 
       function currentPeriodKey(freq, now) {
@@ -613,7 +634,7 @@
           const doneKey = `${r.id}@${pKey}`;
           const dueNow = isReminderDueNow(r, now);
           const autoDone = dueNow && checkAutoDoneInVB(r, vb, now);
-          const manualDone = Boolean(cfg.manualDone && cfg.manualDone[doneKey]);
+          const manualDone = Boolean(cfg.manualDone && isManualDoneEntry(cfg.manualDone[doneKey]));
           const isDone = autoDone || manualDone;
           const isUrgent = dueNow && !isDone && todayDay >= Math.max(1, (Number(r.day) || 28) - 3);
           return { r, pKey, doneKey, dueNow, autoDone, manualDone, isDone, isUrgent };
@@ -669,9 +690,9 @@
           const dk = tog.getAttribute('data-rem-toggle');
           const cfg = loadRemCfg();
           if (!cfg.manualDone) cfg.manualDone = {};
-          if (cfg.manualDone[dk]) delete cfg.manualDone[dk];
-          else cfg.manualDone[dk] = Date.now();
-          saveRemCfg(cfg);
+          const wasDone = isManualDoneEntry(cfg.manualDone[dk]);
+          cfg.manualDone[dk] = { done: !wasDone, at: Date.now() };
+          saveRemCfg(cfg, true);
           renderRemindersStrip();
           return;
         }
@@ -680,7 +701,9 @@
           const rid = del.getAttribute('data-rem-del');
           const cfg = loadRemCfg();
           cfg.items = (cfg.items || []).filter((x) => x.id !== rid);
-          saveRemCfg(cfg);
+          if (!Array.isArray(cfg.deletedIds)) cfg.deletedIds = [];
+          if (!cfg.deletedIds.includes(rid)) cfg.deletedIds.push(rid);
+          saveRemCfg(cfg, true);
           renderRemindersStrip();
         }
       });
@@ -693,8 +716,8 @@
         const freq = document.getElementById('rem-new-freq').value || 'monthly';
         const day = Math.max(1, Math.min(31, Number(document.getElementById('rem-new-day').value) || 28));
         const cfg = loadRemCfg();
-        cfg.items.push({ id: 'rem_' + Date.now().toString(36), title, icon: '📌', freq, day, matchType: 'expense', builtin: false });
-        saveRemCfg(cfg);
+        cfg.items.push({ id: 'rem_' + Date.now().toString(36), title, icon: '📌', freq, day, matchType: 'expense', builtin: false, updatedAt: Date.now() });
+        saveRemCfg(cfg, true);
         tInp.value = '';
         renderRemindersStrip();
       });
@@ -768,6 +791,7 @@
       const meta = TS.getMeta();
       if (meta.lastEmail) document.getElementById('fb-email').value = meta.lastEmail;
 
+      let hubLiveStarted = false;
       TS.onAuthChange((user) => {
         const dot = document.getElementById('hub-status-dot');
         const txt = document.getElementById('hub-status-text');
@@ -779,11 +803,26 @@
           loginBox.hidden = true;
           signedBox.hidden = false;
           document.getElementById('fb-user-label').textContent = `✓ Συνδεδεμένος: ${user.email}`;
+          if (!hubLiveStarted) {
+            hubLiveStarted = true;
+            // Sync reminders & Vision Board automatically so PC <-> Mobile checkmarks stay 100% live!
+            TS.syncAppDoc('reminders').then(() => renderRemindersStrip());
+            TS.pullVisionBoardFromCloud().then(() => refreshKpis());
+            TS.subscribeAppDoc('reminders', () => renderRemindersStrip());
+          }
         } else {
+          hubLiveStarted = false;
           dot.classList.remove('ok');
           txt.textContent = navigator.onLine ? 'Τοπική λειτουργία (Συνδεθείτε για Cloud)' : 'Offline λειτουργία';
           loginBox.hidden = false;
           signedBox.hidden = true;
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && TS.getCurrentUser && TS.getCurrentUser()) {
+          TS.syncAppDoc('reminders').then(() => renderRemindersStrip());
+          TS.pullVisionBoardFromCloud().then(() => refreshKpis());
         }
       });
 

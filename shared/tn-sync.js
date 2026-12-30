@@ -32,6 +32,7 @@ window.TNSync = (function () {
     prosforesExtra: 'tn_prosfores_2026_extra_sheet_items',
     prosforesCustom: 'tn_prosfores_2026_custom',
     prosforesSyncCfg: 'tn_prosfores_2026_sync_cfg',
+    reminders: 'tn_suite_reminders_v1',
     syncMeta: 'tn_suite_sync_meta_v1',
     outbox: 'tn_suite_outbox_v1'
   };
@@ -42,6 +43,7 @@ window.TNSync = (function () {
     apothiki: 'apothiki_edras',
     mytimologio: 'mytimologio_v20',
     prosfores: 'prosfores_2026',
+    reminders: 'suite_reminders',
     outbox: 'suite_outbox'
   };
 
@@ -1313,8 +1315,48 @@ window.TNSync = (function () {
           custom: readJson(STORAGE_KEYS.prosforesCustom, null),
           syncCfg: readJson(STORAGE_KEYS.prosforesSyncCfg, null)
         },
+        reminders: readJson(STORAGE_KEYS.reminders, null),
         outbox: readJson(STORAGE_KEYS.outbox, [])
       }
+    };
+  }
+
+  function mergeRemindersStates(localData, remoteData) {
+    if (!localData && !remoteData) return null;
+    const loc = (localData && typeof localData === 'object') ? localData : {};
+    const rem = (remoteData && typeof remoteData === 'object') ? remoteData : {};
+    const delSet = new Set([...(loc.deletedIds || []), ...(rem.deletedIds || [])].map(String));
+    const items = mergeArrayById(Array.isArray(loc.items) ? loc.items : [], Array.isArray(rem.items) ? rem.items : [], delSet);
+
+    function normManualEntry(v) {
+      if (v && typeof v === 'object') {
+        return { done: Boolean(v.done), at: Number(v.at) || 0 };
+      }
+      if (typeof v === 'number' && v > 0) return { done: true, at: v };
+      if (v === true) return { done: true, at: 1 };
+      return null;
+    }
+
+    const manualDone = {};
+    const allKeys = new Set([
+      ...Object.keys((loc.manualDone && typeof loc.manualDone === 'object') ? loc.manualDone : {}),
+      ...Object.keys((rem.manualDone && typeof rem.manualDone === 'object') ? rem.manualDone : {})
+    ]);
+    allKeys.forEach((k) => {
+      const lEnt = normManualEntry(loc.manualDone && loc.manualDone[k]);
+      const rEnt = normManualEntry(rem.manualDone && rem.manualDone[k]);
+      if (lEnt && rEnt) {
+        manualDone[k] = rEnt.at >= lEnt.at ? rEnt : lEnt;
+      } else if (lEnt || rEnt) {
+        manualDone[k] = lEnt || rEnt;
+      }
+    });
+
+    return {
+      items,
+      manualDone,
+      deletedIds: Array.from(delSet),
+      updatedAt: Math.max(toTs(loc.updatedAt), toTs(rem.updatedAt), Date.now())
     };
   }
 
@@ -1346,6 +1388,10 @@ window.TNSync = (function () {
       if (apps.prosfores.custom) writeJson(STORAGE_KEYS.prosforesCustom, apps.prosfores.custom);
       if (apps.prosfores.syncCfg) writeJson(STORAGE_KEYS.prosforesSyncCfg, apps.prosfores.syncCfg);
       markDirty('prosfores');
+    }
+    if (apps.reminders && typeof apps.reminders === 'object') {
+      const nextRem = isReplace ? apps.reminders : mergeRemindersStates(readJson(STORAGE_KEYS.reminders, null), apps.reminders);
+      if (nextRem) { writeJson(STORAGE_KEYS.reminders, nextRem); markDirty('reminders'); }
     }
     if (Array.isArray(apps.outbox)) { writeJson(STORAGE_KEYS.outbox, apps.outbox); markDirty('outbox'); }
     return true;
@@ -1506,6 +1552,12 @@ window.TNSync = (function () {
       if (remoteData.settings) writeJson(STORAGE_KEYS.mytimologioSettings, remoteData.settings);
       return { changed: Boolean(remoteData.state || remoteData.settings), merged: { state: remoteData.state, settings: remoteData.settings, pulledRemote: true } };
     }
+    if (appKey === 'reminders') {
+      const localData = readJson(STORAGE_KEYS.reminders, null);
+      const merged = mergeRemindersStates(localData, remoteData);
+      if (merged) writeJson(STORAGE_KEYS.reminders, merged);
+      return { changed: Boolean(merged), merged };
+    }
     return { changed: false, merged: null };
   }
 
@@ -1652,6 +1704,12 @@ window.TNSync = (function () {
           _suiteSyncedAt: Date.now(),
           _suiteClientId: CLIENT_ID
         }), { merge: true });
+      } else if (appKey === 'reminders') {
+        merged = mergeRemindersStates(localData, remoteData);
+        if (merged) {
+          writeJson(storageKey, merged);
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, merged, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
+        }
       } else if (appKey === 'outbox') {
         const mergedList = mergeArrayById(localData || [], (remoteData && remoteData.items) || [], []);
         writeJson(storageKey, mergedList);
@@ -1739,7 +1797,7 @@ window.TNSync = (function () {
   async function syncAllCloud() {
     const results = {};
     results.visionBoard = await pullVisionBoardFromCloud();
-    for (const key of ['imerologio', 'apothiki', 'mytimologio', 'prosfores', 'outbox']) {
+    for (const key of ['imerologio', 'apothiki', 'mytimologio', 'prosfores', 'reminders', 'outbox']) {
       results[key] = await syncAppDoc(key);
       if (results[key].needsAuth || results[key].offline) break;
     }
@@ -1977,6 +2035,7 @@ window.TNSync = (function () {
     mergeArrayById,
     mergeImerologioStates,
     mergeApothikiStates,
+    mergeRemindersStates,
     syncImerologioToVisionBoard,
     syncDailyHelperToVisionBoard,
     syncVisionBoardToImerologio,
