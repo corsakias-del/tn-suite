@@ -54,12 +54,18 @@
     html {
       -webkit-text-size-adjust: 100%;
       scroll-behavior: smooth;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: clip;
     }
 
     body {
       margin: 0;
+      width: 100%;
+      max-width: 100%;
       min-height: 100vh;
       min-height: 100dvh;
+      overflow-x: clip;
       display: flex;
       flex-direction: column;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -153,6 +159,8 @@
       position: sticky;
       top: 0;
       z-index: 30;
+      width: 100%;
+      max-width: 100%;
       background-color: var(--dark);
       color: #fff;
       border-bottom: 3px solid var(--accent);
@@ -272,8 +280,9 @@
       flex: 1;
       width: 100%;
       max-width: 80rem;
+      min-width: 0;
       margin: 0 auto;
-      padding: 0.875rem 0.875rem calc(6.5rem + var(--safe-bottom));
+      padding: 0.875rem 0.875rem calc(7.5rem + var(--safe-bottom));
     }
 
     /* Mode Switch Card */
@@ -336,15 +345,19 @@
     /* Responsive 2-column grid */
     .layout-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 1rem;
       align-items: start;
+      width: 100%;
+      min-width: 0;
     }
 
     .col-stack {
       display: flex;
       flex-direction: column;
       gap: 1rem;
+      min-width: 0;
+      max-width: 100%;
     }
 
     /* Cards */
@@ -353,6 +366,8 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       box-shadow: var(--shadow-sm);
+      min-width: 0;
+      max-width: 100%;
       padding: 1rem;
     }
 
@@ -488,29 +503,33 @@
     }
 
     .mat-cat-bar {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      flex-wrap: wrap;
+      display: block;
       margin-bottom: 0.625rem;
-      padding: 0.5rem 0.625rem;
+      padding: 0.45rem 0.55rem;
       border-radius: var(--radius-md);
       background: #f0fdf4;
       border: 1px solid #bbf7d0;
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
     }
 
     .mat-cat-select {
-      flex: 1;
-      min-width: 180px;
-      min-height: 2.35rem;
-      padding: 0.35rem 0.65rem;
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      min-height: 2.3rem;
+      padding: 0.35rem 0.55rem;
       border-radius: 0.5rem;
       border: 1px solid #86efac;
       background: #fff;
-      font-size: 0.875rem;
+      font-size: 0.85rem;
       font-weight: 600;
       color: var(--text);
       outline: none;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .mat-cat-select:focus {
@@ -519,14 +538,21 @@
     }
 
     .mat-cat-badge {
-      font-size: 0.75rem;
+      display: block;
+      margin-top: 0.3rem;
+      font-size: 0.72rem;
       font-weight: 700;
       color: #166534;
       white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .mat-name-wrap {
       position: relative;
+      flex: none;
+      min-width: 0;
       width: 100%;
     }
 
@@ -647,12 +673,16 @@
       justify-content: space-between;
       gap: 6px;
       flex-wrap: wrap;
+      flex-basis: 100%;
+      order: 3;
     }
 
     .mat-controls {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.45rem;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .mat-name-input {
@@ -676,6 +706,7 @@
     .mat-val-wrap {
       position: relative;
       flex: 1;
+      min-width: 0;
     }
 
     .mat-val-input {
@@ -1871,10 +1902,28 @@
       }
       .mat-row {
         flex-direction: row;
+        flex-wrap: wrap;
         align-items: center;
       }
+      .mat-name-wrap {
+        flex: 1 1 200px;
+        width: auto;
+      }
+      .mat-cat-bar {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .mat-cat-select {
+        flex: 1 1 auto;
+        width: auto;
+      }
+      .mat-cat-badge {
+        margin-top: 0;
+        flex-shrink: 0;
+      }
       .mat-val-wrap {
-        width: 8.5rem;
+        width: 7.5rem;
         flex: none;
       }
       .numeric-grid {
@@ -1912,7 +1961,7 @@
         padding: 1.5rem 2rem 2rem;
       }
       .layout-grid {
-        grid-template-columns: 7fr 5fr;
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
         gap: 1.5rem;
       }
       .sticky-col {
@@ -1924,6 +1973,9 @@
       }
       #toast {
         bottom: 1.5rem;
+      }
+      #tnSuiteMiniBar {
+        bottom: 12px !important;
       }
     }
 
@@ -2510,7 +2562,7 @@
     (function () {
       'use strict';
 
-      const APP_VERSION = 'v2.2';
+      const APP_VERSION = 'v2.2.1';
       const APP_VERSION_DATE = '30/12/2026';
 
       const STORAGE_KEYS = {
@@ -4435,9 +4487,9 @@
   </script>
   <!-- TN Suite Bridge (Non-intrusive floating bar for Vision Board, Cloud Sync & Suite Hub) -->
   <script src="../shared/tn-sync.js"></script>
-  <div id="tnSuiteMiniBar" class="no-print" style="position:fixed; bottom:12px; left:12px; z-index:999; display:flex; gap:6px; flex-wrap:wrap; background:rgba(15,23,42,0.92); padding:6px 9px; border-radius:999px; box-shadow:0 6px 20px rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.14);">
+  <div id="tnSuiteMiniBar" class="no-print" style="position:fixed; bottom:66px; left:10px; max-width:calc(100vw - 20px); z-index:999; display:flex; gap:5px; flex-wrap:wrap; background:rgba(15,23,42,0.92); padding:5px 8px; border-radius:14px; box-shadow:0 6px 20px rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.14);">
     <a href="../index.html" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,0.1);">🏠 TN Suite</a>
-    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.2</span>
+    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.2.1</span>
     <button type="button" id="tnTimologioCloudBtn" style="border:none; cursor:pointer; color:#f8fafc; font-size:12px; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(59,130,246,0.35);">☁️ Sync</button>
     <button type="button" id="tnSendQuoteBtn" style="border:none; cursor:pointer; color:#0f172a; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:#f59e0b;">⚡ Αποστολή στο Vision Board</button>
   </div>
