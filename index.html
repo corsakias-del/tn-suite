@@ -23,6 +23,7 @@
       --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html, body {
       margin: 0;
       padding: 0;
@@ -267,7 +268,7 @@
         <div>
           <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ΝΤ Web Suite
-            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.7 • 31/12/2026</span>
+            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.8 • 31/12/2026</span>
           </h1>
           <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
         </div>
@@ -278,68 +279,17 @@
       </div>
     </header>
 
-    <!-- Ultra-compact Payment Reminders & Debts Strip (no login required, auto-checks VB/Imerologio/Apothiki) -->
-    <section id="hub-reminders-strip" class="rem-strip" aria-label="Υπενθυμίσεις &amp; Οφειλές">
+    <!-- Single unified entry button for Obligations & Debts App -->
+    <a id="hub-obligations-bar" href="./ypoxreoseis/index.html" class="rem-strip" style="text-decoration:none;color:inherit;cursor:pointer;" aria-label="Άνοιγμα εφαρμογής Υποχρεώσεις &amp; Οφειλές">
       <div class="rem-bar">
-        <div class="rem-pills" id="rem-pills"></div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-          <button type="button" id="debts-toggle-btn" class="rem-toggle" style="border-color:rgba(245,158,11,0.4);color:#fcd34d;" title="Οφειλές προς εμένα &amp; σε προμηθευτές υλικών">💰 Οφειλές <span id="debts-mini-badge"></span> ▾</button>
-          <button type="button" id="rem-toggle-btn" class="rem-toggle">🔔 Υποχρεώσεις ▾</button>
+        <div class="rem-pills" id="rem-pills">
+          <span class="rem-pill">⏳ Έλεγχος υποχρεώσεων &amp; οφειλών…</span>
         </div>
+        <span class="rem-toggle" style="border-color:rgba(245,158,11,0.48);color:#fcd34d;background:rgba(245,158,11,0.14);padding:5px 11px;font-size:0.76rem;">
+          🔔 Υποχρεώσεις &amp; Οφειλές →
+        </span>
       </div>
-      <div id="debts-drawer" class="rem-drawer" hidden>
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:0.75rem;color:var(--muted);">
-          <span id="debts-summary-line">Αυτόματος υπολογισμός από Ανοιχτά Έργα &amp; PDF Τιμολόγια Αποθήκης + Χειροκίνητες οφειλές</span>
-          <a href="./vision%20board%202027%20cash%20code/index.html" style="color:#fcd34d;text-decoration:none;font-weight:700;">⚡ Γρήγορη VB →</a>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px;">
-          <!-- Col A: Receivables (Οφειλές προς εμένα) -->
-          <div style="background:rgba(15,23,42,0.72);border:1px solid rgba(16,185,129,0.28);border-radius:11px;padding:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:7px;">
-              <strong style="font-size:0.8rem;color:#6ee7b7;">💚 Οφειλές προς εμένα</strong>
-              <span id="debts-rec-total" style="font-size:0.8rem;font-weight:800;color:#6ee7b7;">0,00 €</span>
-            </div>
-            <div id="debts-rec-list" style="display:grid;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:8px;"></div>
-            <form id="debts-rec-add-form" class="rem-add-row" style="border-top:1px dashed var(--border);padding-top:7px;">
-              <input id="drec-title" type="text" placeholder="+ Χειροκ. οφειλή (π.χ. Έκτακτη)" style="flex:1;min-width:120px;" required />
-              <input id="drec-amt" type="number" step="0.01" min="0.01" placeholder="€" style="width:74px;" required />
-              <select id="drec-prj" style="max-width:130px;" title="Προαιρετική σύνδεση με έργο"><option value="">Χωρίς έργο</option></select>
-              <button type="submit" class="btn btn-emerald" style="padding:5px 9px;font-size:0.74rem;">+</button>
-            </form>
-          </div>
-          <!-- Col B: Supplier Payables (Οφειλές μου σε προμηθευτές υλικών) -->
-          <div style="background:rgba(15,23,42,0.72);border:1px solid rgba(244,63,94,0.28);border-radius:11px;padding:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:7px;">
-              <strong style="font-size:0.8rem;color:#fda4af;">🏭 Οφειλές μου σε Υλικά</strong>
-              <span id="debts-sup-total" style="font-size:0.8rem;font-weight:800;color:#fda4af;">0,00 €</span>
-            </div>
-            <div id="debts-sup-list" style="display:grid;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:8px;"></div>
-            <form id="debts-sup-add-form" class="rem-add-row" style="border-top:1px dashed var(--border);padding-top:7px;">
-              <input id="dsup-name" type="text" placeholder="+ Προμηθευτής (π.χ. Μυλωνάς)" style="flex:1;min-width:120px;" required />
-              <input id="dsup-amt" type="number" step="0.01" min="0.01" placeholder="Υπόλ. €" style="width:82px;" required />
-              <button type="submit" class="btn btn-amber" style="padding:5px 9px;font-size:0.74rem;">+</button>
-            </form>
-          </div>
-        </div>
-      </div>
-      <div id="rem-drawer" class="rem-drawer" hidden>
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:0.75rem;color:var(--muted);">
-          <span id="rem-period-label">Αυτόματος έλεγχος από Vision Board (χωρίς επιπλέον είσοδο)</span>
-          <a href="./vision%20board%202027%20cash%20code/index.html" style="color:#6ee7b7;text-decoration:none;font-weight:700;">Άνοιγμα Vision Board →</a>
-        </div>
-        <div class="rem-list" id="rem-list"></div>
-        <form id="rem-add-form" class="rem-add-row">
-          <input id="rem-new-title" type="text" placeholder="+ Νέα υπενθύμιση (π.χ. Ασφάλεια βαν)" style="flex:1;min-width:150px;" required />
-          <select id="rem-new-freq" title="Συχνότητα">
-            <option value="monthly">Μηνιαία</option>
-            <option value="quarterly">Τριμηνιαία (ΦΠΑ)</option>
-            <option value="yearly">Ετήσια</option>
-          </select>
-          <input id="rem-new-day" type="number" min="1" max="31" value="28" style="width:68px;" title="Ημέρα μήνα (1-31)" />
-          <button type="submit" class="btn btn-primary" style="padding:5px 10px;font-size:0.75rem;">+ Προσθήκη</button>
-        </form>
-      </div>
-    </section>
+    </a>
 
     <!-- 6 App Cards -->
     <section class="apps-grid">
@@ -367,11 +317,23 @@
         <div class="app-kpi" id="kpi-vb"><span>Φόρτωση...</span><span>→</span></div>
       </a>
 
+      <a class="app-card" href="./ypoxreoseis/index.html">
+        <div>
+          <div class="app-head">
+            <div class="app-ico">🔔</div>
+            <span class="app-tag amber">Οικονομικά • v1.0</span>
+          </div>
+          <h3 class="app-title" style="margin-top:10px;">Υποχρεώσεις &amp; Οφειλές</h3>
+          <p class="app-desc">Μηνιαίος ΕΦΚΑ (1η μήνα), ΦΠΑ, εφορία, υπόλοιπα προμηθευτών από PDF τιμολόγια &amp; οφειλές έργων.</p>
+        </div>
+        <div class="app-kpi" id="kpi-ypoxreoseis"><span>Φόρτωση...</span><span>Άνοιγμα →</span></div>
+      </a>
+
       <a class="app-card" href="./apothiki/index.html">
         <div>
           <div class="app-head">
             <div class="app-ico">📦</div>
-            <span class="app-tag">Έδρα • v3.1</span>
+            <span class="app-tag">Έδρα • v3.2</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Αποθήκη Έδρας</h3>
           <p class="app-desc">Ενδεικτικό υπόλοιπο υλικών, υποείδη/χρώματα, επιστροφές από έργα, παραλαβή με PDF/AI &amp; QR.</p>
@@ -473,7 +435,7 @@
     </section>
 
       <footer class="footer">
-      ΝΤ Web Suite <strong>v2.7</strong> (31/12/2026) • Νεκτάριος Τομπούδης • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+      ΝΤ Web Suite <strong>v2.8</strong> (31/12/2026) • Νεκτάριος Τομπούδης • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
     </footer>
   </div>
 
@@ -560,311 +522,14 @@
             };
           } catch (e) {}
         }
-        renderRemindersStrip();
-        renderDebtsPanel();
+        renderObligationsSummary();
       }
 
-      /* ---------------- Debts Panel (Receivables from Open Projects + Extra Debts & Supplier Balances) ---------------- */
-      function fmtEur(v) {
-        return (Number(v) || 0).toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-      }
-      function escH(s) {
-        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      }
-
-      const debtsToggleBtn = document.getElementById('debts-toggle-btn');
-      const debtsDrawer = document.getElementById('debts-drawer');
-      if (debtsToggleBtn && debtsDrawer) {
-        debtsToggleBtn.addEventListener('click', () => {
-          debtsDrawer.hidden = !debtsDrawer.hidden;
-          const remDr = document.getElementById('rem-drawer');
-          if (!debtsDrawer.hidden && remDr) remDr.hidden = true;
-          if (!debtsDrawer.hidden) renderDebtsPanel();
-        });
-      }
-
-      function renderDebtsPanel() {
-        const recListEl = document.getElementById('debts-rec-list');
-        const supListEl = document.getElementById('debts-sup-list');
-        const recTotEl = document.getElementById('debts-rec-total');
-        const supTotEl = document.getElementById('debts-sup-total');
-        const miniBadge = document.getElementById('debts-mini-badge');
-        const prjSel = document.getElementById('drec-prj');
-        if (!recListEl || !supListEl || !TS.getDebtsState) return;
-
-        const imer = readKey(TS.STORAGE_KEYS.imerologio);
-        const debts = TS.getDebtsState();
-        const openProjects = (imer && Array.isArray(imer.projects))
-          ? imer.projects.filter((p) => p && p.status !== 'completed')
-          : [];
-
-        if (prjSel) {
-          const curVal = prjSel.value;
-          prjSel.innerHTML = '<option value="">Χωρίς έργο</option>' + openProjects.map((p) => `<option value="${escH(p.id)}">${escH(p.name)}</option>`).join('');
-          if (curVal) prjSel.value = curVal;
-        }
-
-        // A1. Open projects remaining balance (Budget - Income)
-        const recRows = [];
-        let recTotal = 0;
-        openProjects.forEach((p) => {
-          const budget = Number(p.budget) || 0;
-          const income = (p.transactions || []).filter((t) => t && t.kind === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-          const rem = Math.round((budget - income) * 100) / 100;
-          if (budget > 0 && rem > 0.01) {
-            recTotal += rem;
-            recRows.push(`
-              <div class="rem-item" style="border-color:rgba(16,185,129,0.22);">
-                <div style="min-width:0;">
-                  <div style="font-weight:700;">🏗️ ${escH(p.name)}</div>
-                  <div style="font-size:0.68rem;color:var(--muted);">Προϋπ: ${fmtEur(budget)} • Εισπρ: ${fmtEur(income)}</div>
-                </div>
-                <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-                  <strong style="color:#6ee7b7;">${fmtEur(rem)}</strong>
-                  <a href="./imerologio-ergou/index.html" class="rem-toggle" style="text-decoration:none;padding:2px 6px;" title="Άνοιγμα Ημερολογίου για ενημέρωση έργου">📒</a>
-                </div>
-              </div>
-            `);
-          }
-          // A2. Open independent Extra Debts of this project (Πρόσθετα έσοδα)
-          (p.extraDebts || []).filter((ed) => ed && ed.status !== 'paid' && Number(ed.amount) > 0).forEach((ed) => {
-            recTotal += Number(ed.amount) || 0;
-            recRows.push(`
-              <div class="rem-item" style="border-color:rgba(245,158,11,0.35);">
-                <div style="min-width:0;">
-                  <div style="font-weight:700;">💳 ${escH(ed.title)} <span style="font-size:0.66rem;color:#fcd34d;">(${escH(p.name)})</span></div>
-                  <div style="font-size:0.68rem;color:var(--muted);">Ανεξάρτητη οφειλή • Πρόσθετο έσοδο</div>
-                </div>
-                <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-                  <strong style="color:#fcd34d;">${fmtEur(ed.amount)}</strong>
-                  <button type="button" class="rem-toggle" data-pay-pextra="${escH(p.id)}" data-edid="${escH(ed.id)}" style="color:#6ee7b7;border-color:rgba(16,185,129,0.4);" title="Εξόφληση → Γρήγορη VB (Πρόσθετα έσοδα)">✓ VB</button>
-                </div>
-              </div>
-            `);
-          });
-        });
-
-        // A3. Manual receivables stored in suite_debts
-        (debts.manualReceivables || []).filter((mr) => mr && mr.status !== 'paid' && Number(mr.amount) > 0).forEach((mr) => {
-          const rem = Math.max(0, (Number(mr.amount) || 0) - (Number(mr.paidAmount) || 0));
-          if (!(rem > 0.01)) return;
-          recTotal += rem;
-          recRows.push(`
-            <div class="rem-item" style="border-color:rgba(56,189,248,0.32);">
-              <div style="min-width:0;">
-                <div style="font-weight:700;">✏️ ${escH(mr.title)}${mr.projectName ? ` <span style="font-size:0.66rem;color:#93c5fd;">(${escH(mr.projectName)})</span>` : ''}</div>
-                <div style="font-size:0.68rem;color:var(--muted);">${escH(mr.date || '')}${mr.note ? ' • ' + escH(mr.note) : ''}</div>
-              </div>
-              <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-                <strong style="color:#93c5fd;">${fmtEur(rem)}</strong>
-                <button type="button" class="rem-toggle" data-pay-mrec="${escH(mr.id)}" style="color:#6ee7b7;border-color:rgba(16,185,129,0.4);" title="Μερική/Ολική εξόφληση → Γρήγορη VB">✓ VB</button>
-                <button type="button" class="rem-toggle" data-del-mrec="${escH(mr.id)}" style="color:#fda4af;" title="Διαγραφή">✕</button>
-              </div>
-            </div>
-          `);
-        });
-
-        recListEl.innerHTML = recRows.length ? recRows.join('') : '<div style="font-size:0.75rem;color:var(--muted);padding:6px 2px;">Δεν υπάρχουν ανοιχτές οφειλές προς εσάς.</div>';
-        if (recTotEl) recTotEl.textContent = fmtEur(recTotal);
-
-        // B. Supplier Payables (from Apothiki PDF invoices + manual)
-        const supList = (debts.supplierDebts || []).filter((s) => s && Number(s.balance) > 0.01);
-        const supTotal = supList.reduce((acc, s) => acc + (Number(s.balance) || 0), 0);
-        supListEl.innerHTML = supList.length ? supList.map((s) => `
-          <div class="rem-item" style="border-color:rgba(244,63,94,0.3);">
-            <div style="min-width:0;">
-              <div style="font-weight:700;">🏭 ${escH(s.supplier)}</div>
-              <div style="font-size:0.68rem;color:var(--muted);">${s.source === 'pdf_invoice' ? '📄 Τιμολόγιο' : '✏️ Χειροκ.'}${s.invoiceNo ? ' ' + escH(s.invoiceNo) : ''}${s.invoiceDate ? ' • ' + escH(s.invoiceDate) : ''}</div>
-            </div>
-            <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-              <strong style="color:#fda4af;">${fmtEur(s.balance)}</strong>
-              <button type="button" class="rem-toggle" data-pay-sup="${escH(s.id)}" style="color:#fcd34d;border-color:rgba(245,158,11,0.45);" title="Μερική ή ολική εξόφληση (στέλνει αυτόματα στη Γρήγορη VB)">💸 Πληρ.</button>
-              <button type="button" class="rem-toggle" data-del-sup="${escH(s.id)}" style="color:#fda4af;" title="Διαγραφή">✕</button>
-            </div>
-          </div>
-        `).join('') : '<div style="font-size:0.75rem;color:var(--muted);padding:6px 2px;">Καμία εκκρεμής οφειλή σε προμηθευτές.</div>';
-        if (supTotEl) supTotEl.textContent = fmtEur(supTotal);
-        if (miniBadge) {
-          miniBadge.textContent = (recTotal > 0 || supTotal > 0) ? `(+${Math.round(recTotal)}€ / −${Math.round(supTotal)}€)` : '';
-        }
-
-        // Bind settle actions
-        recListEl.querySelectorAll('[data-pay-pextra]').forEach((b) => {
-          b.addEventListener('click', () => {
-            const pid = b.getAttribute('data-pay-pextra');
-            const edid = b.getAttribute('data-edid');
-            const im = readKey(TS.STORAGE_KEYS.imerologio);
-            const prj = im && (im.projects || []).find((p) => p.id === pid);
-            const ed = prj && (prj.extraDebts || []).find((x) => x.id === edid);
-            if (!ed) return;
-            if (!confirm(`Εξόφληση «${ed.title}» (${fmtEur(ed.amount)});\nΘα σταλεί στη «⚡ Γρήγορη» του Vision Board ως Πρόσθετο Έσοδο!`)) return;
-            const now = new Date().toISOString();
-            ed.status = 'paid';
-            ed.paidAt = now;
-            ed.updatedAt = now;
-            prj.updatedAt = now;
-            im.updatedAt = now;
-            localStorage.setItem(TS.STORAGE_KEYS.imerologio, JSON.stringify(im));
-            TS.markDirty('imerologio');
-            TS.pushDebtPaymentToVisionBoardQuick({
-              kind: 'extra_receivable',
-              title: ed.title,
-              client: prj.employer || prj.name,
-              projectName: prj.name,
-              amount: ed.amount,
-              date: now.slice(0, 10),
-              note: ed.note || '',
-              refId: `edbt_paid:${prj.id}:${ed.id}`
-            });
-            refreshKpis();
-          });
-        });
-
-        recListEl.querySelectorAll('[data-pay-mrec]').forEach((b) => {
-          b.addEventListener('click', () => {
-            const id = b.getAttribute('data-pay-mrec');
-            const d = TS.getDebtsState();
-            const mr = d.manualReceivables.find((x) => x.id === id);
-            if (!mr) return;
-            const rem = Math.max(0, (Number(mr.amount) || 0) - (Number(mr.paidAmount) || 0));
-            const rawAmt = prompt(`Ποσό εξόφλησης για «${mr.title}» (υπόλοιπο ${fmtEur(rem)}):\nΘα σταλεί αυτόματα στη Γρήγορη VB ως Πρόσθετο Έσοδο!`, String(rem));
-            if (rawAmt === null) return;
-            const payAmt = Number(String(rawAmt).replace(',', '.')) || 0;
-            if (!(payAmt > 0)) return;
-            mr.paidAmount = Math.round(((Number(mr.paidAmount) || 0) + payAmt) * 100) / 100;
-            if (mr.paidAmount >= (Number(mr.amount) || 0) - 0.01) mr.status = 'paid';
-            mr.updatedAt = new Date().toISOString();
-            TS.saveDebtsState(d);
-            TS.pushDebtPaymentToVisionBoardQuick({
-              kind: 'extra_receivable',
-              title: mr.title,
-              client: mr.client || mr.projectName || mr.title,
-              projectName: mr.projectName || '',
-              amount: payAmt,
-              date: new Date().toISOString().slice(0, 10),
-              note: mr.note || '',
-              refId: `mrec_pay:${mr.id}:${Date.now()}`
-            });
-            refreshKpis();
-          });
-        });
-
-        recListEl.querySelectorAll('[data-del-mrec]').forEach((b) => {
-          b.addEventListener('click', () => {
-            const id = b.getAttribute('data-del-mrec');
-            if (!confirm('Να διαγραφεί αυτή η οφειλή;')) return;
-            const d = TS.getDebtsState();
-            d.manualReceivables = d.manualReceivables.filter((x) => x.id !== id);
-            d.deletedAtMap[id] = Date.now();
-            TS.saveDebtsState(d);
-            renderDebtsPanel();
-          });
-        });
-
-        supListEl.querySelectorAll('[data-pay-sup]').forEach((b) => {
-          b.addEventListener('click', () => {
-            const id = b.getAttribute('data-pay-sup');
-            const d = TS.getDebtsState();
-            const sup = d.supplierDebts.find((x) => x.id === id);
-            if (!sup) return;
-            const rawAmt = prompt(`Μερική ή ολική πληρωμή προς «${sup.supplier}» (υπόλοιπο ${fmtEur(sup.balance)}):\nΘα σταλεί αυτόματα στη «⚡ Γρήγορη» του Vision Board (Έξοδο Υλικών)!`, String(sup.balance));
-            if (rawAmt === null) return;
-            const payAmt = Number(String(rawAmt).replace(',', '.')) || 0;
-            if (!(payAmt > 0)) return;
-            sup.balance = Math.max(0, Math.round((sup.balance - payAmt) * 100) / 100);
-            if (!Array.isArray(sup.payments)) sup.payments = [];
-            sup.payments.unshift({ id: 'sp_' + Date.now().toString(36), date: new Date().toISOString().slice(0, 10), amount: payAmt });
-            sup.updatedAt = new Date().toISOString();
-            TS.saveDebtsState(d);
-            TS.pushDebtPaymentToVisionBoardQuick({
-              kind: 'supplier_payment',
-              title: sup.supplier,
-              amount: payAmt,
-              date: new Date().toISOString().slice(0, 10),
-              note: payAmt >= sup.balance ? 'Εξόφληση προμηθευτή' : 'Έναντι / Μερική πληρωμή προμηθευτή',
-              refId: `sup_pay:${sup.id}:${Date.now()}`
-            });
-            refreshKpis();
-          });
-        });
-
-        supListEl.querySelectorAll('[data-del-sup]').forEach((b) => {
-          b.addEventListener('click', () => {
-            const id = b.getAttribute('data-del-sup');
-            if (!confirm('Να διαγραφεί αυτή η οφειλή προμηθευτή;')) return;
-            const d = TS.getDebtsState();
-            d.supplierDebts = d.supplierDebts.filter((x) => x.id !== id);
-            d.deletedAtMap[id] = Date.now();
-            TS.saveDebtsState(d);
-            renderDebtsPanel();
-          });
-        });
-      }
-
-      const drecForm = document.getElementById('debts-rec-add-form');
-      if (drecForm) {
-        drecForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const title = document.getElementById('drec-title').value.trim();
-          const amt = Number(document.getElementById('drec-amt').value) || 0;
-          const pid = document.getElementById('drec-prj').value;
-          if (!title || !(amt > 0)) return;
-          const imer = readKey(TS.STORAGE_KEYS.imerologio);
-          const prj = pid && imer ? (imer.projects || []).find((p) => p.id === pid) : null;
-          const d = TS.getDebtsState();
-          const now = new Date().toISOString();
-          d.manualReceivables.unshift({
-            id: 'mrec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
-            title,
-            client: prj ? (prj.employer || prj.name) : '',
-            projectId: prj ? prj.id : '',
-            projectName: prj ? prj.name : '',
-            amount: Math.round(amt * 100) / 100,
-            paidAmount: 0,
-            date: now.slice(0, 10),
-            status: 'open',
-            note: '',
-            updatedAt: now
-          });
-          TS.saveDebtsState(d);
-          document.getElementById('drec-title').value = '';
-          document.getElementById('drec-amt').value = '';
-          renderDebtsPanel();
-        });
-      }
-
-      const dsupForm = document.getElementById('debts-sup-add-form');
-      if (dsupForm) {
-        dsupForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const name = document.getElementById('dsup-name').value.trim();
-          const amt = Number(document.getElementById('dsup-amt').value) || 0;
-          if (!name || !(amt > 0)) return;
-          const d = TS.getDebtsState();
-          const now = new Date().toISOString();
-          d.supplierDebts.unshift({
-            id: 'sdeb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
-            supplier: name,
-            balance: Math.round(amt * 100) / 100,
-            invoiceDate: now.slice(0, 10),
-            invoiceNo: '',
-            source: 'manual',
-            note: '',
-            payments: [],
-            updatedAt: now
-          });
-          TS.saveDebtsState(d);
-          document.getElementById('dsup-name').value = '';
-          document.getElementById('dsup-amt').value = '';
-          renderDebtsPanel();
-        });
-      }
-
-      /* ---------------- Ultra-Compact Payment Reminders (Zero Login, Auto-Checks Vision Board) ---------------- */
+      /* ---------------- Unified Obligations & Debts Summary (links directly to ./ypoxreoseis/index.html) ---------------- */
       const REM_KEY = 'tn_suite_reminders_v1';
       const DEFAULT_REMINDERS = [
+        { id: 'rem_efka', title: 'ΕΦΚΑ (1η του μήνα)', icon: '🧾', freq: 'monthly', day: 1, matchType: 'expense', matchRe: 'εφκα|efka', builtin: true },
         { id: 'rem_payroll', title: 'Μισθοδοσία βοηθού', icon: '👷', freq: 'monthly', day: 28, matchType: 'helper_monthly', builtin: true },
-        { id: 'rem_efka', title: 'ΕΦΚΑ', icon: '🧾', freq: 'monthly', day: 28, matchType: 'expense', matchRe: 'εφκα|efka', builtin: true },
         { id: 'rem_hlp_ins', title: 'Εισφορές βοηθού', icon: '🛡️', freq: 'monthly', day: 28, matchType: 'helper_ins', matchRe: 'εισφορ.*βοηθ', builtin: true },
         { id: 'rem_pos_mob', title: 'POS & Κινητό', icon: '📱', freq: 'monthly', day: 25, matchType: 'expense', matchRe: '\\bpos\\b|κινητ|τηλεφ', builtin: true },
         { id: 'rem_accountant', title: 'Λογιστής', icon: '👨‍💼', freq: 'monthly', day: 28, matchType: 'expense', matchRe: 'λογιστ', builtin: true },
@@ -875,7 +540,13 @@
       function normGrRem(s) {
         return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ');
       }
-
+      function fmtEurShort(v) {
+        return Math.round(Number(v) || 0).toLocaleString('el-GR') + ' €';
+      }
+      function isManualDoneEntry(val) {
+        if (val && typeof val === 'object') return Boolean(val.done);
+        return Boolean(val);
+      }
       function loadRemCfg() {
         try {
           const raw = localStorage.getItem(REM_KEY);
@@ -887,51 +558,30 @@
               DEFAULT_REMINDERS.forEach((d) => {
                 if (!existingIds.has(d.id) && !delSet.has(d.id)) p.items.push(Object.assign({}, d));
               });
+              const efka = p.items.find((x) => x && x.id === 'rem_efka');
+              if (efka && efka.builtin && Number(efka.day) !== 1 && !efka.customDaySet) {
+                efka.day = 1;
+                efka.title = 'ΕΦΚΑ (1η του μήνα)';
+              }
               if (!p.manualDone || typeof p.manualDone !== 'object') p.manualDone = {};
-              if (!Array.isArray(p.deletedIds)) p.deletedIds = [];
               return p;
             }
           }
         } catch (e) {}
         return { items: DEFAULT_REMINDERS.map((d) => Object.assign({}, d)), manualDone: {}, deletedIds: [], updatedAt: Date.now() };
       }
-
-      function isManualDoneEntry(val) {
-        if (val && typeof val === 'object') return Boolean(val.done);
-        return Boolean(val);
-      }
-
-      function saveRemCfg(cfg, pushCloud) {
-        cfg.updatedAt = Date.now();
-        try { localStorage.setItem(REM_KEY, JSON.stringify(cfg)); } catch (e) {}
-        if (pushCloud !== false && TS) {
-          TS.markDirty('reminders');
-          if (TS.getCurrentUser && TS.getCurrentUser()) {
-            TS.syncAppDoc('reminders');
-          }
-        }
-      }
-
       function currentPeriodKey(freq, now) {
         const y = now.getFullYear();
         const m = now.getMonth() + 1;
-        if (freq === 'quarterly') {
-          const q = Math.ceil(m / 3);
-          return `${y}-Q${q}`;
-        }
+        if (freq === 'quarterly') return `${y}-Q${Math.ceil(m / 3)}`;
         if (freq === 'yearly') return String(y);
         return `${y}-${String(m).padStart(2, '0')}`;
       }
-
       function isReminderDueNow(r, now) {
         const m = now.getMonth() + 1;
-        if (r.freq === 'quarterly') {
-          // Greek VAT quarterly filing months: Jan (1), Apr (4), Jul (7), Oct (10)
-          return [1, 4, 7, 10].includes(m);
-        }
+        if (r.freq === 'quarterly') return [1, 4, 7, 10].includes(m);
         return true;
       }
-
       function checkAutoDoneInVB(r, vb, now) {
         if (!vb || typeof vb !== 'object') return false;
         const y = String(now.getFullYear());
@@ -940,130 +590,73 @@
           const d = String(dateStr || '').slice(0, 10);
           if (!d) return false;
           if (r.freq === 'yearly') return d.startsWith(y);
-          if (r.freq === 'quarterly') {
-            if (!d.startsWith(y)) return false;
-            const dm = Number(d.slice(5, 7));
-            return Math.ceil(dm / 3) === Math.ceil((now.getMonth() + 1) / 3);
-          }
+          if (r.freq === 'quarterly') return d.startsWith(y) && Math.ceil(Number(d.slice(5, 7)) / 3) === Math.ceil((now.getMonth() + 1) / 3);
           return d.startsWith(ym);
         };
-        if (r.matchType === 'helper_monthly') {
-          return (vb.helper || []).some((h) => inPeriod(h.date) && /μηνιαι|μισθ/i.test(normGrRem((h.kind || '') + ' ' + (h.notes || ''))));
-        }
-        if (r.matchType === 'helper_ins') {
-          const inHlp = (vb.helper || []).some((h) => inPeriod(h.date) && /εισφορ|ασφαλ|εφκα/i.test(normGrRem((h.kind || '') + ' ' + (h.notes || ''))));
-          if (inHlp) return true;
-        }
+        if (r.matchType === 'helper_monthly') return (vb.helper || []).some((h) => inPeriod(h.date) && /μηνιαι|μισθ/i.test(normGrRem((h.kind || '') + ' ' + (h.notes || ''))));
+        if (r.matchType === 'helper_ins' && (vb.helper || []).some((h) => inPeriod(h.date) && /εισφορ|ασφαλ|εφκα/i.test(normGrRem((h.kind || '') + ' ' + (h.notes || ''))))) return true;
         const re = r.matchRe ? new RegExp(r.matchRe, 'i') : new RegExp(normGrRem(r.title).split(/\s+/).filter((w) => w.length >= 3)[0] || '^$', 'i');
-        return (vb.expenses || []).some((e) => inPeriod(e.date) && re.test(normGrRem((e.category || '') + ' ' + (e.notes || ''))));
+        return (vb.expenses || []).some((e) => inPeriod(e.date) && re.test(normGrRem((e.category || '') + ' ' + (e.notes || '') + ' ' + (e.note || ''))));
       }
 
-      function renderRemindersStrip() {
+      function renderObligationsSummary() {
         const pillsEl = document.getElementById('rem-pills');
-        const listEl = document.getElementById('rem-list');
-        const periodEl = document.getElementById('rem-period-label');
-        if (!pillsEl || !listEl) return;
+        const kpiEl = document.getElementById('kpi-ypoxreoseis');
         const cfg = loadRemCfg();
         const vb = readKey(TS.STORAGE_KEYS.visionBoard);
+        const imer = readKey(TS.STORAGE_KEYS.imerologio);
+        const debts = TS.getDebtsState ? TS.getDebtsState() : { supplierDebts: [], manualReceivables: [] };
         const now = new Date();
         const todayDay = now.getDate();
-        const monthsGr = ['Ιαν', 'Φεβ', 'Μαρ', 'Απρ', 'Μαΐ', 'Ιουν', 'Ιουλ', 'Αυγ', 'Σεπ', 'Οκτ', 'Νοε', 'Δεκ'];
-        if (periodEl) periodEl.textContent = `Υποχρεώσεις ${monthsGr[now.getMonth()]} ${now.getFullYear()} • Αυτόματος έλεγχος από Vision Board`;
 
         const evaluated = (cfg.items || []).map((r) => {
           const pKey = currentPeriodKey(r.freq || 'monthly', now);
           const doneKey = `${r.id}@${pKey}`;
           const dueNow = isReminderDueNow(r, now);
-          const autoDone = dueNow && checkAutoDoneInVB(r, vb, now);
-          const manualDone = Boolean(cfg.manualDone && isManualDoneEntry(cfg.manualDone[doneKey]));
-          const isDone = autoDone || manualDone;
-          const isUrgent = dueNow && !isDone && todayDay >= Math.max(1, (Number(r.day) || 28) - 3);
-          return { r, pKey, doneKey, dueNow, autoDone, manualDone, isDone, isUrgent };
+          const isDone = dueNow && (checkAutoDoneInVB(r, vb, now) || Boolean(cfg.manualDone && isManualDoneEntry(cfg.manualDone[doneKey])));
+          const isEfka = r.id === 'rem_efka';
+          const isUrgent = dueNow && !isDone && (isEfka ? todayDay >= 1 : todayDay >= Math.max(1, (Number(r.day) || 28) - 3));
+          return { r, dueNow, isDone, isUrgent, isEfka };
+        });
+        const pending = evaluated.filter((x) => x.dueNow && !x.isDone);
+        const efkaPending = pending.find((x) => x.isEfka);
+
+        const supList = (debts.supplierDebts || []).filter((s) => s && Number(s.balance) > 0.01);
+        const supTotal = supList.reduce((acc, s) => acc + (Number(s.balance) || 0), 0);
+
+        let recTotal = 0;
+        const openProjects = (imer && Array.isArray(imer.projects)) ? imer.projects.filter((p) => p && p.status !== 'completed') : [];
+        openProjects.forEach((p) => {
+          const b = Number(p.budget) || 0;
+          const inc = (p.transactions || []).filter((t) => t && t.kind === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          if (b > 0 && b - inc > 0.01) recTotal += (b - inc);
+          (p.extraDebts || []).filter((ed) => ed && ed.status !== 'paid' && Number(ed.amount) > 0).forEach((ed) => { recTotal += Number(ed.amount) || 0; });
+        });
+        (debts.manualReceivables || []).filter((mr) => mr && mr.status !== 'paid').forEach((mr) => {
+          const rem = Math.max(0, (Number(mr.amount) || 0) - (Number(mr.paidAmount) || 0));
+          if (rem > 0.01) recTotal += rem;
         });
 
-        const pending = evaluated.filter((x) => x.dueNow && !x.isDone);
-        if (pending.length === 0) {
-          pillsEl.innerHTML = `<span class="rem-pill ok">✅ Όλες οι υποχρεώσεις (${monthsGr[now.getMonth()]}) καταχωρημένες</span>`;
-        } else {
-          pillsEl.innerHTML = pending.map((x) => {
-            const cls = x.isUrgent ? 'rem-pill urgent' : 'rem-pill';
-            return `<button type="button" class="${cls}" data-rem-toggle="${x.doneKey}" title="Κλικ για ✓ ολοκλήρωση (${x.pKey}) ή καταχώρηση στο Vision Board">${x.r.icon || '🔔'} ${x.r.title} <span style="opacity:.75;font-weight:500;">(έως ${x.r.day || 28}/${now.getMonth() + 1})</span></button>`;
-          }).join('');
+        if (pillsEl) {
+          const pills = [];
+          if (efkaPending) pills.push(`<span class="rem-pill urgent">🧾 ΕΦΚΑ (1η μήνα)</span>`);
+          const otherCnt = pending.length - (efkaPending ? 1 : 0);
+          if (otherCnt > 0) pills.push(`<span class="rem-pill">🔔 ${otherCnt} εκκρεμείς υποχρεώσεις</span>`);
+          if (supTotal > 0) pills.push(`<span class="rem-pill urgent">🏭 Υλικά: −${fmtEurShort(supTotal)}</span>`);
+          if (recTotal > 0) pills.push(`<span class="rem-pill ok">💚 Προς εμένα: +${fmtEurShort(recTotal)}</span>`);
+          if (!pills.length) pills.push(`<span class="rem-pill ok">✅ Όλες οι υποχρεώσεις &amp; οφειλές εντάξει</span>`);
+          pillsEl.innerHTML = pills.join('');
         }
 
-        const toggleBtn = document.getElementById('rem-toggle-btn');
-        if (toggleBtn) {
-          const isOpen = !document.getElementById('rem-drawer').hidden;
-          toggleBtn.textContent = (pending.length > 0 ? `🔔 ${pending.length} εκκρεμή` : '🔔 Υποχρεώσεις') + (isOpen ? ' ▴' : ' ▾');
+        if (kpiEl) {
+          const parts = [];
+          if (pending.length > 0) parts.push(`<strong style="color:#fcd34d;">${pending.length}</strong> εκκρεμή`);
+          else parts.push('<strong style="color:#6ee7b7;">Όλα OK</strong>');
+          if (supTotal > 0) parts.push(`🏭 −${fmtEurShort(supTotal)}`);
+          if (recTotal > 0) parts.push(`💚 +${fmtEurShort(recTotal)}`);
+          kpiEl.innerHTML = `<span>${parts.join(' • ')}</span><span>Άνοιγμα →</span>`;
         }
-
-        listEl.innerHTML = evaluated.map((x) => {
-          const freqTxt = x.r.freq === 'quarterly' ? 'Τρίμηνο' : (x.r.freq === 'yearly' ? 'Ετήσιο' : 'Μηνιαίο');
-          const statusTxt = !x.dueNow
-            ? '<span style="color:var(--muted);">Εκτός μήνα</span>'
-            : (x.autoDone ? '<span style="color:#6ee7b7;font-weight:700;">✓ Βρέθηκε στο VB</span>'
-              : (x.manualDone ? '<span style="color:#6ee7b7;font-weight:700;">✓ Ολοκληρώθηκε</span>'
-                : `<span style="color:${x.isUrgent ? '#fda4af' : '#fcd34d'};font-weight:700;">Εκκρεμεί (έως ${x.r.day || 28})</span>`));
-          return `
-            <div class="rem-item ${x.isDone ? 'done' : ''}">
-              <div style="min-width:0;">
-                <div style="font-weight:700;">${x.r.icon || '🔔'} ${x.r.title}</div>
-                <div style="font-size:0.7rem;color:var(--muted);">${freqTxt} • ${statusTxt}</div>
-              </div>
-              <div style="display:flex;gap:4px;flex-shrink:0;">
-                ${x.dueNow && !x.autoDone ? `<button type="button" class="rem-toggle" data-rem-toggle="${x.doneKey}" title="Σήμανση ως πληρωμένο για ${x.pKey}">${x.manualDone ? '↩' : '✓'}</button>` : ''}
-                ${!x.r.builtin ? `<button type="button" class="rem-toggle" data-rem-del="${x.r.id}" title="Διαγραφή υπενθύμισης">✕</button>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
       }
-
-      document.getElementById('rem-toggle-btn').addEventListener('click', () => {
-        const dr = document.getElementById('rem-drawer');
-        dr.hidden = !dr.hidden;
-        const dd = document.getElementById('debts-drawer');
-        if (!dr.hidden && dd) dd.hidden = true;
-        renderRemindersStrip();
-      });
-
-      document.getElementById('hub-reminders-strip').addEventListener('click', (ev) => {
-        const tog = ev.target.closest('[data-rem-toggle]');
-        if (tog) {
-          const dk = tog.getAttribute('data-rem-toggle');
-          const cfg = loadRemCfg();
-          if (!cfg.manualDone) cfg.manualDone = {};
-          const wasDone = isManualDoneEntry(cfg.manualDone[dk]);
-          cfg.manualDone[dk] = { done: !wasDone, at: Date.now() };
-          saveRemCfg(cfg, true);
-          renderRemindersStrip();
-          return;
-        }
-        const del = ev.target.closest('[data-rem-del]');
-        if (del) {
-          const rid = del.getAttribute('data-rem-del');
-          const cfg = loadRemCfg();
-          cfg.items = (cfg.items || []).filter((x) => x.id !== rid);
-          if (!Array.isArray(cfg.deletedIds)) cfg.deletedIds = [];
-          if (!cfg.deletedIds.includes(rid)) cfg.deletedIds.push(rid);
-          saveRemCfg(cfg, true);
-          renderRemindersStrip();
-        }
-      });
-
-      document.getElementById('rem-add-form').addEventListener('submit', (ev) => {
-        ev.preventDefault();
-        const tInp = document.getElementById('rem-new-title');
-        const title = tInp.value.trim();
-        if (!title) return;
-        const freq = document.getElementById('rem-new-freq').value || 'monthly';
-        const day = Math.max(1, Math.min(31, Number(document.getElementById('rem-new-day').value) || 28));
-        const cfg = loadRemCfg();
-        cfg.items.push({ id: 'rem_' + Date.now().toString(36), title, icon: '📌', freq, day, matchType: 'expense', builtin: false, updatedAt: Date.now() });
-        saveRemCfg(cfg, true);
-        tInp.value = '';
-        renderRemindersStrip();
-      });
 
       // Cross-App Bridges
       function formatVbToImerResult(res) {
@@ -1149,12 +742,12 @@
           if (!hubLiveStarted) {
             hubLiveStarted = true;
             // Sync reminders, debts & Vision Board automatically so PC <-> Mobile stay 100% live!
-            TS.syncAppDoc('reminders').then(() => renderRemindersStrip());
-            TS.syncAppDoc('debts').then(() => renderDebtsPanel());
+            TS.syncAppDoc('reminders').then(() => renderObligationsSummary());
+            TS.syncAppDoc('debts').then(() => renderObligationsSummary());
             TS.syncAppDoc('imerologio').then(() => refreshKpis());
             TS.pullVisionBoardFromCloud().then(() => refreshKpis());
-            TS.subscribeAppDoc('reminders', () => renderRemindersStrip());
-            TS.subscribeAppDoc('debts', () => renderDebtsPanel());
+            TS.subscribeAppDoc('reminders', () => renderObligationsSummary());
+            TS.subscribeAppDoc('debts', () => renderObligationsSummary());
           }
         } else {
           hubLiveStarted = false;
@@ -1167,8 +760,8 @@
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && TS.getCurrentUser && TS.getCurrentUser()) {
-          TS.syncAppDoc('reminders').then(() => renderRemindersStrip());
-          TS.syncAppDoc('debts').then(() => renderDebtsPanel());
+          TS.syncAppDoc('reminders').then(() => renderObligationsSummary());
+          TS.syncAppDoc('debts').then(() => renderObligationsSummary());
           TS.pullVisionBoardFromCloud().then(() => refreshKpis());
         }
       });

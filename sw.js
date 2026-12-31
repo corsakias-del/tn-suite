@@ -2,13 +2,14 @@
    Service Worker — TN Web Suite Root Hub (100% Offline-First)
    ========================================================= */
 
-const CACHE_NAME = 'tn-suite-hub-v30';
+const CACHE_NAME = 'tn-suite-hub-v31';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon.svg',
-  './shared/tn-sync.js'
+  './shared/tn-sync.js',
+  './ypoxreoseis/index.html'
 ];
 
 self.addEventListener('install', (event) => {

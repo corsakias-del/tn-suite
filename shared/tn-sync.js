@@ -1304,49 +1304,178 @@ window.TNSync = (function () {
     return { supplierDebts: [], manualReceivables: [], deletedAtMap: {}, deletedIds: [], updatedAt: new Date().toISOString() };
   }
 
-  function saveDebtsState(debtsObj) {
+  function saveDebtsState(debtsObj, opts) {
     if (!debtsObj) return false;
     debtsObj.updatedAt = new Date().toISOString();
     debtsObj.deletedIds = Object.keys(debtsObj.deletedAtMap || {});
     writeJson(STORAGE_KEYS.debts, debtsObj);
     markDirty('debts');
+    if ((!opts || opts.pushCloud !== false) && fbReady && currentUser && canUseCloudSdk()) {
+      syncAppDoc('debts').catch(() => {});
+    }
     return true;
   }
 
-  function recordSupplierInvoiceBalance({ supplier, balance, invoiceDate, invoiceNo, note }) {
+  function parseGrMoneyVal(raw) {
+    let s = String(raw || '').trim().replace(/[€\s]/g, '');
+    if (!s) return NaN;
+    if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (s.includes(',')) s = s.replace(',', '.');
+    return parseFloat(s);
+  }
+
+  function extractInvoiceAccountBalanceFromText(rawText, fileName) {
+    const text = String(rawText || '');
+    const allLines = text.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const normFull = normGr(text);
+
+    // 1. Invoice Date
+    let invoiceDate = '';
+    const fnDateM = String(fileName || '').match(/(20\d{2}-\d{2}-\d{2})/);
+    if (fnDateM) invoiceDate = fnDateM[1];
+    if (!invoiceDate) {
+      const dm = text.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\b/);
+      if (dm) invoiceDate = `${dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+    }
+
+    // 2. Invoice Number
+    let invoiceNo = '';
+    const fnNoM = String(fileName || '').match(/(?:ΤΔΑ|ΤΙΜ|ΤΠΥ)[_\-\s]*(\d{2,10})/i);
+    if (fnNoM) invoiceNo = fnNoM[0].replace(/_/g, ' ');
+    else {
+      const nm = text.match(/(?:Τ\.?Δ\.?Α\.?|ΤΙΜΟΛΟΓΙΟ[^\n]{0,20}?)\s*(?:ΑΡ\.?\s*)?([Α-ΩA-Z]?\s*\d{3,9})/i);
+      if (nm) invoiceNo = nm[1].trim();
+    }
+
+    // 3. Supplier Name
+    let supplier = '';
+    const knownSuppliers = [
+      { re: /μυλωνασ|mylona/i, name: 'Μυλωνάς' },
+      { re: /καυκασ|kafkas/i, name: 'Καυκάς' },
+      { re: /κωνσταντακατοσ|konstantakatos/i, name: 'Κωνσταντακάτος' },
+      { re: /κουβιδησ|kouvidis/i, name: 'Κουβίδης' },
+      { re: /μεϊδανησ|μεΐδανησ|meidanis/i, name: 'Μεϊδάνης' },
+      { re: /ηλεκτρομαρκετ|electromarket/i, name: 'Electromarket' },
+      { re: /ηλεκτροαγορα|electroagora/i, name: 'Ηλεκτροαγορά' },
+      { re: /πρακτικερ|praktiker/i, name: 'Praktiker' },
+      { re: /leroy\s*merlin/i, name: 'Leroy Merlin' }
+    ];
+    for (let i = 0; i < knownSuppliers.length; i++) {
+      if (knownSuppliers[i].re.test(normFull)) {
+        supplier = knownSuppliers[i].name;
+        break;
+      }
+    }
+    if (!supplier) {
+      for (let i = 0; i < Math.min(allLines.length, 14); i++) {
+        const l = allLines[i];
+        const nl = normGr(l);
+        if (l.length < 4 || l.length > 70) continue;
+        if (/τομπουδ|νεκταρ|τιμολογ|δελτιο|αποστολ|ημερομην|α\.?φ\.?μ|πελατ|παραστατ|σελιδα|https?:\/\//i.test(nl)) continue;
+        if (/(?:α\.?ε\.?|ε\.?π\.?ε\.?|ι\.?κ\.?ε\.?|ο\.?ε\.?|ε\.?ε\.?|υλικ|ηλεκτρ)/i.test(l)) {
+          supplier = l.slice(0, 48);
+          break;
+        }
+      }
+    }
+
+    // 4. Account Balance («Νέο Υπόλοιπο», «Υπόλοιπο Λογαριασμού», «Συνολικό Υπόλοιπο», «Τρέχον Υπόλοιπο»)
+    let accountBalance = 0;
+    const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})/g;
+    for (let i = allLines.length - 1; i >= 0; i--) {
+      const l = allLines[i];
+      const nl = normGr(l);
+      if (/(?:νεο\s*υπολοιπ|υπολοιπ\w*\s*(?:λογαριασμ|πελατ|συνολ|τρεχ|χρεωσ)|συνολικ\w*\s*υπολοιπ)/.test(nl)) {
+        const matches = l.match(numRe);
+        if (matches && matches.length > 0) {
+          const val = parseGrMoneyVal(matches[matches.length - 1]);
+          if (!isNaN(val) && val > 0) { accountBalance = val; break; }
+        }
+        if (i + 1 < allLines.length) {
+          const m2 = allLines[i + 1].match(numRe);
+          if (m2 && m2.length > 0) {
+            const val2 = parseGrMoneyVal(m2[m2.length - 1]);
+            if (!isNaN(val2) && val2 > 0) { accountBalance = val2; break; }
+          }
+        }
+      }
+    }
+
+    if (!(accountBalance > 0)) return null;
+    return {
+      supplier: supplier || (fileName ? String(fileName).replace(/\.pdf$/i, '').slice(0, 32) : 'Προμηθευτής'),
+      accountBalance: Math.round(accountBalance * 100) / 100,
+      invoiceDate: invoiceDate || new Date().toISOString().slice(0, 10),
+      invoiceNo
+    };
+  }
+
+  function recordSupplierInvoiceBalance({ supplier, balance, invoiceDate, invoiceNo, note, sourceApp }) {
     const supName = String(supplier || '').trim();
-    const balNum = Number(balance);
+    const balNum = Math.round((Number(balance) || 0) * 100) / 100;
     if (!supName || isNaN(balNum) || balNum < 0) return null;
     const d = getDebtsState();
     const normSup = normGr(supName);
     const invDate = String(invoiceDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const invNoClean = String(invoiceNo || '').trim();
+    const srcApp = String(sourceApp || 'apothiki').trim();
     const now = new Date().toISOString();
     let rec = d.supplierDebts.find((x) => x && normGr(x.supplier) === normSup);
+    let syncStatus = 'created';
+    let previousBalance = 0;
+
     if (rec) {
-      if (!rec.invoiceDate || invDate >= rec.invoiceDate) {
-        rec.balance = Math.round(balNum * 100) / 100;
+      previousBalance = Number(rec.balance) || 0;
+      const sameInvoice = invNoClean && rec.invoiceNo && normGr(rec.invoiceNo) === normGr(invNoClean) && Math.abs(previousBalance - balNum) < 0.01;
+      if (sameInvoice) {
+        syncStatus = 'unchanged';
+      } else if (rec.invoiceDate && invDate < rec.invoiceDate) {
+        syncStatus = 'older_ignored';
+      } else {
+        rec.balance = balNum;
         rec.invoiceDate = invDate;
-        if (invoiceNo) rec.invoiceNo = String(invoiceNo).trim();
+        if (invNoClean) rec.invoiceNo = invNoClean;
         rec.source = 'pdf_invoice';
+        rec.sourceApp = srcApp;
         if (note) rec.note = String(note).trim();
+        if (!Array.isArray(rec.invoiceHistory)) rec.invoiceHistory = [];
+        rec.invoiceHistory.unshift({
+          date: invDate,
+          invoiceNo: invNoClean,
+          balance: balNum,
+          sourceApp: srcApp,
+          recordedAt: now
+        });
+        if (rec.invoiceHistory.length > 10) rec.invoiceHistory = rec.invoiceHistory.slice(0, 10);
         rec.updatedAt = now;
+        if (d.deletedAtMap && d.deletedAtMap[rec.id]) delete d.deletedAtMap[rec.id];
+        syncStatus = 'updated';
+        saveDebtsState(d);
       }
     } else {
       rec = {
         id: 'sdeb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
         supplier: supName,
-        balance: Math.round(balNum * 100) / 100,
+        balance: balNum,
         invoiceDate: invDate,
-        invoiceNo: String(invoiceNo || '').trim(),
+        invoiceNo: invNoClean,
         source: 'pdf_invoice',
+        sourceApp: srcApp,
         note: String(note || '').trim(),
         payments: [],
+        invoiceHistory: [{
+          date: invDate,
+          invoiceNo: invNoClean,
+          balance: balNum,
+          sourceApp: srcApp,
+          recordedAt: now
+        }],
         updatedAt: now
       };
       d.supplierDebts.unshift(rec);
+      saveDebtsState(d);
     }
-    saveDebtsState(d);
-    return rec;
+    return Object.assign({}, rec, { _syncStatus: syncStatus, _previousBalance: previousBalance });
   }
 
   // Push Supplier Debt Payment OR Settled Extra Receivable -> Vision Board «⚡ Γρήγορη» (quickItems)
@@ -2502,6 +2631,7 @@ window.TNSync = (function () {
     renameProjectInVisionBoard,
     getDebtsState,
     saveDebtsState,
+    extractInvoiceAccountBalanceFromText,
     recordSupplierInvoiceBalance,
     pushDebtPaymentToVisionBoardQuick,
     getPendingOffersState,

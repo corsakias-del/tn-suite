@@ -1312,6 +1312,22 @@ window.RenderEpimetrisi = (function () {
       try {
         const ab = await file.arrayBuffer();
         const textLines = await extractPdfLinesOffline(ab);
+        if (window.TNSync && typeof window.TNSync.extractInvoiceAccountBalanceFromText === 'function') {
+          const invMeta = window.TNSync.extractInvoiceAccountBalanceFromText(textLines.join('\n'), file.name);
+          if (invMeta && invMeta.accountBalance > 0) {
+            const bRec = window.TNSync.recordSupplierInvoiceBalance({
+              supplier: invMeta.supplier,
+              balance: invMeta.accountBalance,
+              invoiceDate: invMeta.invoiceDate,
+              invoiceNo: invMeta.invoiceNo,
+              note: `PDF: ${file.name}`,
+              sourceApp: 'imerologio'
+            });
+            if (bRec && (bRec._syncStatus === 'created' || bRec._syncStatus === 'updated')) {
+              window.App.toast(`🔔 Ενημερώθηκε υπόλοιπο ${invMeta.supplier} (${S.formatMoney(invMeta.accountBalance)}) στις Υποχρεώσεις!`);
+            }
+          }
+        }
         let parsed = parseEpimetrisiLinesFromPdfText(textLines);
 
         if (!parsed.length) {

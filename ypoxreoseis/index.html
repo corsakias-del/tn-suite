@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>ΝΤ Υποχρεώσεις &amp; Οφειλές</title>
+  <link rel="icon" type="image/svg+xml" href="../icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #1e293b;
+      --card-2: #0f172a;
+      --border: rgba(255, 255, 255, 0.11);
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font);
+      background: radial-gradient(circle at top right, #1e293b 0%, #0b1120 62%);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 14px 12px 44px; }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #0f172a; font-weight: 900; font-size: 1rem;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 1.08rem; letter-spacing: -0.01em; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .brand p { margin: 2px 0 0; font-size: 0.74rem; color: var(--muted); }
+    .ver-pill {
+      font-size: 0.66rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35);
+    }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 8px 12px; border-radius: 10px; border: 1px solid transparent;
+      font-weight: 700; font-size: 0.8rem; cursor: pointer; font-family: inherit;
+      text-decoration: none; white-space: nowrap;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-amber { background: var(--amber); color: #0f172a; }
+    .btn-emerald { background: var(--emerald); color: #052e16; }
+    .btn-rose { background: rgba(244,63,94,0.2); border-color: rgba(244,63,94,0.45); color: #fda4af; }
+    .btn-outline { background: rgba(255,255,255,0.06); border-color: var(--border); color: var(--ink); }
+    .btn-sm { padding: 5px 9px; font-size: 0.74rem; border-radius: 8px; }
+    .inp, .sel {
+      padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--card-2); color: #fff; font-size: 0.82rem; font-family: inherit;
+    }
+
+    /* KPIs */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 640px) { .kpi-grid { grid-template-columns: 1fr; gap: 8px; } }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.72rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+    .kpi-val { font-size: 1.32rem; font-weight: 900; }
+    .kpi-sub { font-size: 0.72rem; color: var(--muted); }
+    .c-amber { color: #fcd34d; }
+    .c-rose { color: #fda4af; }
+    .c-emerald { color: #6ee7b7; }
+    .c-blue { color: #93c5fd; }
+
+    /* Zero-scroll 3-Tab Nav */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 5px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 9px 6px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 800;
+      font-size: 0.78rem;
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      text-align: center;
+    }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--ink);
+      border-color: rgba(245, 158, 11, 0.45);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    }
+    .tab-badge {
+      font-size: 0.66rem; padding: 1px 6px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.2); color: #fcd34d;
+    }
+    .tab-badge.rose { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+    .tab-badge.emerald { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+
+    /* Cards & Lists */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 0.96rem; }
+    .panel-head p { margin: 2px 0 0; font-size: 0.74rem; color: var(--muted); }
+
+    .item-list { display: grid; gap: 8px; }
+    .row-card {
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 11px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .row-card.urgent { border-color: rgba(244, 63, 94, 0.5); background: rgba(244, 63, 94, 0.08); }
+    .row-card.due-today { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.08); }
+    .row-card.done { opacity: 0.72; border-color: rgba(16, 185, 129, 0.3); }
+    .row-main { flex: 1; min-width: 190px; }
+    .row-title { font-weight: 800; font-size: 0.88rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .row-meta { font-size: 0.73rem; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+    .row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .pill {
+      font-size: 0.67rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08); color: #cbd5e1;
+    }
+    .pill.rose { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+    .pill.amber { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .pill.emerald { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .pill.blue { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+
+    .add-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+      padding-top: 10px;
+      margin-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .efka-banner {
+      background: linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(245, 158, 11, 0.14));
+      border: 1px solid rgba(244, 63, 94, 0.45);
+      border-radius: 12px;
+      padding: 11px 14px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+      z-index: 999;
+      max-width: 92vw;
+    }
+    .empty { font-size: 0.8rem; color: var(--muted); padding: 12px 4px; text-align: center; }
+    .hist-box {
+      width: 100%;
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px dashed rgba(255,255,255,0.08);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">ΝΤ</div>
+        <div>
+          <h1>
+            Υποχρεώσεις &amp; Οφειλές
+            <span class="ver-pill">v1.0 • 31/12/2026</span>
+          </h1>
+          <p id="period-subtitle">Νεκτάριος Τομπούδης • Ενιαία διαχείριση υποχρεώσεων, προμηθευτών &amp; απαιτήσεων</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a href="../index.html" class="btn btn-outline btn-sm">← Σουίτα</a>
+        <a href="../vision%20board%202027%20cash%20code/index.html" class="btn btn-outline btn-sm">📊 Vision Board</a>
+        <button type="button" id="btn-sync-now" class="btn btn-emerald btn-sm">🔄 Sync</button>
+        <button type="button" id="btn-cloud-auth" class="btn btn-outline btn-sm">☁️ Cloud</button>
+      </div>
+    </header>
+
+    <!-- Top KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-lbl">🔔 Εκκρεμείς Υποχρεώσεις</span>
+        <span class="kpi-val c-amber" id="kpi-rem-pending">0</span>
+        <span class="kpi-sub" id="kpi-rem-sub">Αυτόματος έλεγχος από Vision Board</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">🏭 Οφειλές σε Προμηθευτές</span>
+        <span class="kpi-val c-rose" id="kpi-sup-total">0,00 €</span>
+        <span class="kpi-sub" id="kpi-sup-sub">Από PDF τιμολόγια &amp; χειροκίνητα</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">💚 Οφειλές προς Εμένα</span>
+        <span class="kpi-val c-emerald" id="kpi-rec-total">0,00 €</span>
+        <span class="kpi-sub" id="kpi-rec-sub">Ανοιχτά έργα &amp; πρόσθετα έσοδα</span>
+      </div>
+    </section>
+
+    <!-- 3 Clean Tabs -->
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="obligations">
+        🔔 Υποχρεώσεις <span class="tab-badge" id="badge-tab-ob">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="suppliers">
+        🏭 Προμηθευτές <span class="tab-badge rose" id="badge-tab-sup">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="receivables">
+        💚 Προς Εμένα <span class="tab-badge emerald" id="badge-tab-rec">0</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: Monthly / Quarterly / Yearly Obligations + EFKA 1st of month -->
+    <section id="pane-obligations">
+      <!-- Dedicated 1st-of-month EFKA alert banner when unpaid -->
+      <div id="efka-banner" class="efka-banner" hidden>
+        <div>
+          <div style="font-weight:900;font-size:0.92rem;color:#fda4af;" id="efka-banner-title">🧾 Μηνιαία Οφειλή ΕΦΚΑ — 1η του μήνα</div>
+          <div style="font-size:0.76rem;color:#cbd5e1;margin-top:2px;" id="efka-banner-sub">Εμφανίζεται αυτόματα κάθε 1η του μήνα μέχρι να πληρωθεί ή να καταχωρηθεί στο Vision Board.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="btn-efka-vb" class="btn btn-amber btn-sm">⚡ Πληρωμή → Γρήγορη VB</button>
+          <button type="button" id="btn-efka-done" class="btn btn-emerald btn-sm">✓ Σήμανση Πληρωμένου</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>🔔 Μηνιαίες &amp; Περιοδικές Υποχρεώσεις</h2>
+            <p id="ob-period-desc">Αυτόματος έλεγχος από Vision Board • 1 κλικ για ολοκλήρωση ή αποστολή στη Γρήγορη VB</p>
+          </div>
+          <span class="pill blue" id="ob-month-pill"></span>
+        </div>
+        <div id="obligations-list" class="item-list"></div>
+
+        <form id="ob-add-form" class="add-form">
+          <input id="ob-new-title" class="inp" type="text" placeholder="+ Νέα υποχρέωση (π.χ. Ασφάλεια βαν, ΔΕΗ)" style="flex:1;min-width:170px;" required />
+          <input id="ob-new-amt" class="inp" type="number" step="0.01" min="0" placeholder="Ποσό € (προαιρ.)" style="width:125px;" />
+          <select id="ob-new-freq" class="sel" title="Συχνότητα">
+            <option value="monthly">Μηνιαία</option>
+            <option value="quarterly">Τριμηνιαία (ΦΠΑ)</option>
+            <option value="yearly">Ετήσια</option>
+          </select>
+          <input id="ob-new-day" class="inp" type="number" min="1" max="31" value="1" style="width:74px;" title="Ημέρα μήνα (1-31)" />
+          <button type="submit" class="btn btn-primary btn-sm">+ Προσθήκη</button>
+        </form>
+      </div>
+
+      <!-- Quick Mirror of Supplier Balances synced from Invoices -->
+      <div class="panel" id="ob-sup-mirror-panel">
+        <div class="panel-head">
+          <div>
+            <h2>🏭 Εκκρεμή Υπόλοιπα Προμηθευτών (από Τιμολόγια)</h2>
+            <p>Ενημερώνονται αυτόματα μόλις διαβαστεί PDF τιμολόγιο σε Αποθήκη, Πορτοφόλι ή Ημερολόγιο.</p>
+          </div>
+          <button type="button" id="btn-goto-sup" class="btn btn-outline btn-sm">Διαχείριση Προμηθευτών →</button>
+        </div>
+        <div id="ob-sup-mirror-list" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Supplier Payables (from PDF Invoices + Manual) -->
+    <section id="pane-suppliers" hidden>
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>🏭 Οφειλές μου σε Προμηθευτές Υλικών</h2>
+            <p>Κάθε μερική ή ολική πληρωμή (έμβασμα) μειώνει το υπόλοιπο και στέλνει αυτόματα έξοδο <strong>«Υλικά»</strong> στη Γρήγορη του Vision Board.</p>
+          </div>
+          <label class="btn btn-amber btn-sm" style="cursor:pointer;" title="Διαβάζει offline το Νέο Υπόλοιπο από PDF τιμολόγιο">
+            📄 Έλεγχος PDF Τιμολογίου
+            <input id="sup-pdf-input" type="file" accept=".pdf,application/pdf" hidden />
+          </label>
+        </div>
+
+        <div id="sup-pdf-msg" style="font-size:0.78rem;color:#fcd34d;margin-bottom:8px;" hidden></div>
+        <div id="suppliers-list" class="item-list"></div>
+
+        <form id="sup-add-form" class="add-form">
+          <input id="sup-new-name" class="inp" type="text" placeholder="+ Προμηθευτής (π.χ. Μυλωνάς, Καυκάς)" style="flex:1;min-width:160px;" required />
+          <input id="sup-new-bal" class="inp" type="number" step="0.01" min="0.01" placeholder="Υπόλοιπο €" style="width:115px;" required />
+          <input id="sup-new-inv" class="inp" type="text" placeholder="Αρ. τιμολ. (προαιρ.)" style="width:140px;" />
+          <button type="submit" class="btn btn-amber btn-sm">+ Προσθήκη</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: Receivables (Open Projects + Extra Project Debts + Manual) -->
+    <section id="pane-receivables" hidden>
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>🏗️ Υπόλοιπα Ανοιχτών Έργων (Προϋπολογισμός − Εισπράξεις)</h2>
+            <p>Αυτόματος υπολογισμός από το Ημερολόγιο Έργου — πατήστε 📒 για άμεση ενημέρωση έργου.</p>
+          </div>
+          <span class="pill emerald" id="rec-projects-sum">0,00 €</span>
+        </div>
+        <div id="rec-projects-list" class="item-list"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>💳 Ανεξάρτητες &amp; Χειροκίνητες Οφειλές προς Εμένα</h2>
+            <p>Δεν μετρούν στα υπόλοιπα έργου — με την εξόφληση πηγαίνουν στη Γρήγορη του VB ως <strong>Έσοδα → Πρόσθετα έσοδα</strong>.</p>
+          </div>
+          <span class="pill amber" id="rec-extras-sum">0,00 €</span>
+        </div>
+        <div id="rec-extras-list" class="item-list"></div>
+
+        <form id="rec-add-form" class="add-form">
+          <input id="rec-new-title" class="inp" type="text" placeholder="+ Χειροκίνητη οφειλή (π.χ. Έκτακτη εργασία)" style="flex:1;min-width:165px;" required />
+          <input id="rec-new-amt" class="inp" type="number" step="0.01" min="0.01" placeholder="Ποσό €" style="width:105px;" required />
+          <select id="rec-new-prj" class="sel" style="max-width:180px;"><option value="">Χωρίς έργο</option></select>
+          <input id="rec-new-note" class="inp" type="text" placeholder="Σημείωση (προαιρ.)" style="flex:1;min-width:130px;" />
+          <button type="submit" class="btn btn-emerald btn-sm">+ Προσθήκη</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="../shared/tn-sync.js"></script>
+  <script>
+    (function () {
+      const TS = window.TNSync;
+      const REM_KEY = 'tn_suite_reminders_v1';
+      let activeTab = 'obligations';
+      let toastTimer = null;
+
+      // Built-in recurring obligations — ΕΦΚΑ explicitly appears every 1st of the month!
+      const DEFAULT_REMINDERS = [
+        { id: 'rem_efka', title: 'ΕΦΚΑ (1η του μήνα)', icon: '🧾', freq: 'monthly', day: 1, matchType: 'expense', matchRe: 'εφκα|efka', builtin: true },
+        { id: 'rem_payroll', title: 'Μισθοδοσία βοηθού', icon: '👷', freq: 'monthly', day: 28, matchType: 'helper_monthly', builtin: true },
+        { id: 'rem_hlp_ins', title: 'Εισφορές βοηθού', icon: '🛡️', freq: 'monthly', day: 28, matchType: 'helper_ins', matchRe: 'εισφορ.*βοηθ', builtin: true },
+        { id: 'rem_pos_mob', title: 'POS & Κινητό', icon: '📱', freq: 'monthly', day: 25, matchType: 'expense', matchRe: '\\bpos\\b|κινητ|τηλεφ', builtin: true },
+        { id: 'rem_accountant', title: 'Λογιστής', icon: '👨‍💼', freq: 'monthly', day: 28, matchType: 'expense', matchRe: 'λογιστ', builtin: true },
+        { id: 'rem_fpa', title: 'ΦΠΑ τριμήνου', icon: '🏛️', freq: 'quarterly', day: 26, matchType: 'expense', matchRe: 'φπα', builtin: true },
+        { id: 'rem_tax', title: 'Εφορία / Δόση', icon: '📄', freq: 'monthly', day: 28, matchType: 'expense', matchRe: 'εφορι|φορος', builtin: true }
+      ];
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.hidden = false;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
+      }
+
+      function readKey(k) {
+        try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; }
+        catch (e) { return null; }
+      }
+
+      function fmtEur(v) {
+        return (Number(v) || 0).toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+      }
+
+      function escH(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function normGr(s) {
+        return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ');
+      }
+
+      function isManualDoneEntry(val) {
+        if (val && typeof val === 'object') return Boolean(val.done);
+        return Boolean(val);
+      }
+
+      function loadRemCfg() {
+        let cfg = null;
+        let migrated = false;
+        try {
+          const raw = localStorage.getItem(REM_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && Array.isArray(p.items)) cfg = p;
+          }
+        } catch (e) {}
+        if (!cfg) {
+          cfg = { items: DEFAULT_REMINDERS.map((d) => Object.assign({}, d)), manualDone: {}, deletedIds: [], updatedAt: Date.now() };
+          return cfg;
+        }
+        if (!cfg.manualDone || typeof cfg.manualDone !== 'object') cfg.manualDone = {};
+        if (!Array.isArray(cfg.deletedIds)) cfg.deletedIds = [];
+        const delSet = new Set(cfg.deletedIds.map(String));
+        const existingIds = new Set(cfg.items.map((x) => x.id));
+        DEFAULT_REMINDERS.forEach((d) => {
+          if (!existingIds.has(d.id) && !delSet.has(d.id)) {
+            cfg.items.push(Object.assign({}, d));
+            migrated = true;
+          }
+        });
+        // Auto-migrate builtin EFKA to day 1 (1st of every month)
+        const efka = cfg.items.find((x) => x && x.id === 'rem_efka');
+        if (efka && efka.builtin && Number(efka.day) !== 1 && !efka.customDaySet) {
+          efka.day = 1;
+          efka.title = 'ΕΦΚΑ (1η του μήνα)';
+          efka.updatedAt = Date.now();
+          migrated = true;
+        }
+        if (migrated) saveRemCfg(cfg, false);
+        return cfg;
+      }
+
+      function saveRemCfg(cfg, pushCloud) {
+        cfg.updatedAt = Date.now();
+        try { localStorage.setItem(REM_KEY, JSON.stringify(cfg)); } catch (e) {}
+        if (pushCloud !== false && TS) {
+          TS.markDirty('reminders');
+          if (TS.getCurrentUser && TS.getCurrentUser()) {
+            TS.syncAppDoc('reminders').catch(() => {});
+          }
+        }
+      }
+
+      function currentPeriodKey(freq, now) {
+        const y = now.getFullYear();
+        const m = now.getMonth() + 1;
+        if (freq === 'quarterly') return `${y}-Q${Math.ceil(m / 3)}`;
+        if (freq === 'yearly') return String(y);
+        return `${y}-${String(m).padStart(2, '0')}`;
+      }
+
+      function isReminderDueNow(r, now) {
+        const m = now.getMonth() + 1;
+        if (r.freq === 'quarterly') return [1, 4, 7, 10].includes(m);
+        return true;
+      }
+
+      function checkAutoDoneInVB(r, vb, now) {
+        if (!vb || typeof vb !== 'object') return false;
+        const y = String(now.getFullYear());
+        const ym = `${y}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const inPeriod = (dateStr) => {
+          const d = String(dateStr || '').slice(0, 10);
+          if (!d) return false;
+          if (r.freq === 'yearly') return d.startsWith(y);
+          if (r.freq === 'quarterly') {
+            if (!d.startsWith(y)) return false;
+            return Math.ceil(Number(d.slice(5, 7)) / 3) === Math.ceil((now.getMonth() + 1) / 3);
+          }
+          return d.startsWith(ym);
+        };
+        if (r.matchType === 'helper_monthly') {
+          return (vb.helper || []).some((h) => inPeriod(h.date) && /μηνιαι|μισθ/i.test(normGr((h.kind || '') + ' ' + (h.notes || ''))));
+        }
+        if (r.matchType === 'helper_ins') {
+          const inHlp = (vb.helper || []).some((h) => inPeriod(h.date) && /εισφορ|ασφαλ|εφκα/i.test(normGr((h.kind || '') + ' ' + (h.notes || ''))));
+          if (inHlp) return true;
+        }
+        const re = r.matchRe ? new RegExp(r.matchRe, 'i') : new RegExp(normGr(r.title).split(/\s+/).filter((w) => w.length >= 3)[0] || '^$', 'i');
+        return (vb.expenses || []).some((e) => inPeriod(e.date) && re.test(normGr((e.category || '') + ' ' + (e.notes || '') + ' ' + (e.note || ''))));
+      }
+
+      function pushObligationToVisionBoardQuick(r, amount) {
+        const amt = Math.round((Number(amount) || 0) * 100) / 100;
+        if (!(amt > 0)) return false;
+        const vb = readKey(TS.STORAGE_KEYS.visionBoard) || { payments: [], expenses: [], helper: [], materials: [], projectExtras: [], quickItems: [], deletedIds: [], deletedAtMap: {} };
+        if (!Array.isArray(vb.quickItems)) vb.quickItems = [];
+        const dt = new Date().toISOString().slice(0, 10);
+        const ref = `ob_pay:${r.id}:${dt}:${amt}`;
+        let expCat = r.title;
+        if (r.id === 'rem_efka') expCat = 'ΕΦΚΑ';
+        else if (r.id === 'rem_fpa') expCat = 'ΦΠΑ πληρωμή';
+        else if (r.id === 'rem_accountant') expCat = 'Λογιστής';
+        else if (r.id === 'rem_tax') expCat = 'Εφορία';
+        vb.quickItems.unshift({
+          id: ref,
+          tnSyncRef: ref,
+          sourceApp: 'suite_obligations',
+          date: dt,
+          category: r.matchType === 'helper_monthly' ? 'helper' : 'expense',
+          amount: amt,
+          expCategory: expCat,
+          note: `[Υποχρέωση: ${r.title}]`,
+          updatedAt: Date.now()
+        });
+        vb.pendingSync = true;
+        vb.updatedAt = Date.now();
+        localStorage.setItem(TS.STORAGE_KEYS.visionBoard, JSON.stringify(vb));
+        if (TS.pushVisionBoardQuickItemsToCloud) TS.pushVisionBoardQuickItemsToCloud();
+        return true;
+      }
+
+      /* ---------------- Offline PDF Text Decoder (for direct supplier PDF check right in this app) ---------------- */
+      function bytesToLatin1(u8) {
+        let out = '';
+        for (let i = 0; i < u8.length; i += 8192) {
+          out += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+        }
+        return out;
+      }
+      async function inflateZlib(u8) {
+        if (typeof DecompressionStream === 'undefined') return null;
+        for (const fmt of ['deflate', 'deflate-raw']) {
+          try {
+            const ds = new DecompressionStream(fmt);
+            const ab = await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer();
+            if (ab && ab.byteLength > 0) return new Uint8Array(ab);
+          } catch (_) {}
+        }
+        return null;
+      }
+      async function extractPdfPlainTextOffline(arrayBuffer) {
+        const u8 = new Uint8Array(arrayBuffer);
+        const raw = bytesToLatin1(u8);
+        const chunks = [];
+        const objRe = /(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g;
+        let m;
+        const cmapMaps = [];
+        const streamTexts = [];
+        while ((m = objRe.exec(raw)) !== null) {
+          const body = m[2];
+          const sIdx = body.indexOf('stream');
+          if (sIdx < 0) continue;
+          const dict = body.slice(0, sIdx);
+          let start = sIdx + 6;
+          if (body[start] === '\r' && body[start + 1] === '\n') start += 2;
+          else if (body[start] === '\n' || body[start] === '\r') start += 1;
+          const endIdx = body.lastIndexOf('endstream');
+          if (endIdx <= start) continue;
+          const rawStart = m.index + m[0].indexOf(body) + start;
+          const slice = u8.subarray(rawStart, rawStart + (endIdx - start));
+          let decoded = /FlateDecode/.test(dict) ? await inflateZlib(slice) : slice;
+          if (!decoded) continue;
+          const str = bytesToLatin1(decoded);
+          if (str.includes('beginbfchar') || str.includes('beginbfrange')) {
+            const map = {};
+            const bfCharRe = /beginbfchar([\s\S]*?)endbfchar/g;
+            let bm;
+            while ((bm = bfCharRe.exec(str)) !== null) {
+              const pRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+              let pm;
+              while ((pm = pRe.exec(bm[1])) !== null) {
+                let txt = '';
+                for (let k = 0; k < pm[2].length; k += 4) txt += String.fromCharCode(parseInt(pm[2].slice(k, k + 4), 16));
+                map[pm[1].toUpperCase()] = txt;
+              }
+            }
+            const bfRangeRe = /beginbfrange([\s\S]*?)endbfrange/g;
+            while ((bm = bfRangeRe.exec(str)) !== null) {
+              const rRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+              let rm;
+              while ((rm = rRe.exec(bm[1])) !== null) {
+                const a = parseInt(rm[1], 16), b = parseInt(rm[2], 16), base = parseInt(rm[3], 16);
+                const len = rm[1].length;
+                for (let c = a; c <= b && c - a < 512; c++) {
+                  map[c.toString(16).toUpperCase().padStart(len, '0')] = String.fromCharCode(base + (c - a));
+                }
+              }
+            }
+            if (Object.keys(map).length > 0) cmapMaps.push(map);
+          } else if (str.includes('BT') && str.includes('ET')) {
+            streamTexts.push(str);
+          }
+        }
+        const mergedCmap = Object.assign({}, ...cmapMaps);
+        const keyLen = Object.keys(mergedCmap)[0] ? Object.keys(mergedCmap)[0].length : 4;
+        function decodeHex(hex) {
+          let out = '';
+          const h = hex.replace(/\s+/g, '').toUpperCase();
+          for (let i = 0; i < h.length; i += keyLen) {
+            const g = h.slice(i, i + keyLen);
+            if (mergedCmap[g]) out += mergedCmap[g];
+            else {
+              const v = parseInt(g, 16);
+              if (v >= 32 && v < 127) out += String.fromCharCode(v);
+            }
+          }
+          return out;
+        }
+        streamTexts.forEach((st) => {
+          const lines = [];
+          const tokRe = /<([0-9A-Fa-f\s]+)>|\(([^()]*)\)|\b(T\*|TD|Td|Tm)\b/g;
+          let tm, cur = '';
+          while ((tm = tokRe.exec(st)) !== null) {
+            if (tm[1]) cur += decodeHex(tm[1]);
+            else if (tm[2]) cur += tm[2];
+            else if (tm[3]) {
+              if (cur.trim()) lines.push(cur.trim());
+              cur = '';
+            }
+          }
+          if (cur.trim()) lines.push(cur.trim());
+          if (lines.length) chunks.push(lines.join('\n'));
+        });
+        return chunks.join('\n');
+      }
+
+      /* ---------------- Main Render ---------------- */
+      function renderAll() {
+        const now = new Date();
+        const todayDay = now.getDate();
+        const monthsGr = ['Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Ιούνιος', 'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος', 'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'];
+        const curMonthLabel = `${monthsGr[now.getMonth()]} ${now.getFullYear()}`;
+        document.getElementById('ob-month-pill').textContent = curMonthLabel;
+        document.getElementById('period-subtitle').textContent = `Νεκτάριος Τομπούδης • ${curMonthLabel} • 100% Offline-First`;
+
+        const cfg = loadRemCfg();
+        const vb = readKey(TS.STORAGE_KEYS.visionBoard);
+        const imer = readKey(TS.STORAGE_KEYS.imerologio);
+        const debts = TS.getDebtsState();
+
+        // 1. Evaluate Obligations (EFKA on 1st of month appears FIRST!)
+        const evaluated = (cfg.items || []).map((r) => {
+          const pKey = currentPeriodKey(r.freq || 'monthly', now);
+          const doneKey = `${r.id}@${pKey}`;
+          const dueNow = isReminderDueNow(r, now);
+          const autoDone = dueNow && checkAutoDoneInVB(r, vb, now);
+          const manualDone = Boolean(cfg.manualDone && isManualDoneEntry(cfg.manualDone[doneKey]));
+          const isDone = autoDone || manualDone;
+          const dueDay = Number(r.day) || 28;
+          // EFKA (day 1) is active & prominent from day 1 of every month until paid!
+          const isEfka = r.id === 'rem_efka';
+          const isUrgent = dueNow && !isDone && (isEfka ? todayDay >= 1 : todayDay >= Math.max(1, dueDay - 3));
+          return { r, pKey, doneKey, dueNow, autoDone, manualDone, isDone, isUrgent, isEfka, dueDay };
+        }).sort((a, b) => {
+          if (a.isEfka && !a.isDone) return -1;
+          if (b.isEfka && !b.isDone) return 1;
+          if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
+          return a.dueDay - b.dueDay;
+        });
+
+        const pendingObs = evaluated.filter((x) => x.dueNow && !x.isDone);
+        document.getElementById('kpi-rem-pending').textContent = String(pendingObs.length);
+        document.getElementById('kpi-rem-sub').textContent = pendingObs.length === 0
+          ? `Όλες οι υποχρεώσεις (${monthsGr[now.getMonth()]}) πληρωμένες!`
+          : `Εκκρεμούν για ${curMonthLabel}`;
+        document.getElementById('badge-tab-ob').textContent = String(pendingObs.length);
+
+        // EFKA 1st-of-month highlight banner
+        const efkaItem = evaluated.find((x) => x.isEfka);
+        const efkaBanner = document.getElementById('efka-banner');
+        if (efkaItem && !efkaItem.isDone) {
+          efkaBanner.hidden = false;
+          document.getElementById('efka-banner-title').textContent =
+            `🧾 Μηνιαία Οφειλή ΕΦΚΑ — ${curMonthLabel}${efkaItem.r.defaultAmount > 0 ? ' (' + fmtEur(efkaItem.r.defaultAmount) + ')' : ''}`;
+          document.getElementById('efka-banner-sub').textContent =
+            `Ενεργή από 1/${now.getMonth() + 1}/${now.getFullYear()} • Μόλις πληρωθεί, στείλε στη Γρήγορη VB ή πάτησε «Πληρωμένο».`;
+        } else {
+          efkaBanner.hidden = true;
+        }
+
+        // Render Obligations list
+        const obList = document.getElementById('obligations-list');
+        obList.innerHTML = evaluated.map((x) => {
+          const freqTxt = x.r.freq === 'quarterly' ? 'Τριμηνιαία' : (x.r.freq === 'yearly' ? 'Ετήσια' : 'Μηνιαία');
+          const dayTxt = x.isEfka ? '1η κάθε μήνα' : `έως ${x.dueDay}/${now.getMonth() + 1}`;
+          const amtPill = Number(x.r.defaultAmount) > 0 ? `<span class="pill amber">${fmtEur(x.r.defaultAmount)}</span>` : '';
+          const statusBadge = !x.dueNow
+            ? '<span class="pill">Εκτός μήνα</span>'
+            : (x.autoDone ? '<span class="pill emerald">✓ Πληρωμένο (VB)</span>'
+              : (x.manualDone ? '<span class="pill emerald">✓ Πληρωμένο</span>'
+                : `<span class="pill ${x.isUrgent ? 'rose' : 'amber'}">${x.isEfka ? 'Εκκρεμεί (1η μήνα)' : 'Εκκρεμεί'}</span>`));
+          const cardCls = x.isDone ? 'row-card done' : (x.isUrgent ? 'row-card urgent' : 'row-card');
+          return `
+            <div class="${cardCls}">
+              <div class="row-main">
+                <div class="row-title">${x.r.icon || '🔔'} ${escH(x.r.title)} ${amtPill} ${statusBadge}</div>
+                <div class="row-meta">${freqTxt} • ${dayTxt} • Περίοδος: ${escH(x.pKey)}</div>
+              </div>
+              <div class="row-actions">
+                ${x.dueNow && !x.isDone ? `<button type="button" class="btn btn-amber btn-sm" data-ob-vb="${escH(x.r.id)}" data-ob-dk="${escH(x.doneKey)}" title="Πληρωμή &amp; αποστολή στη Γρήγορη του Vision Board">⚡ VB</button>` : ''}
+                ${x.dueNow && !x.autoDone ? `<button type="button" class="btn ${x.manualDone ? 'btn-outline' : 'btn-emerald'} btn-sm" data-ob-toggle="${escH(x.doneKey)}">${x.manualDone ? '↩ Αναίρεση' : '✓ Πληρώθηκε'}</button>` : ''}
+                <button type="button" class="btn btn-outline btn-sm" data-ob-edit="${escH(x.r.id)}" title="Ρύθμιση ποσού/ημέρας">✏️</button>
+                ${!x.r.builtin ? `<button type="button" class="btn btn-rose btn-sm" data-ob-del="${escH(x.r.id)}" title="Διαγραφή">✕</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // 2. Suppliers (auto-detected from PDF invoices + manual)
+        const supList = (debts.supplierDebts || []).filter((s) => s && Number(s.balance) > 0.01);
+        const supTotal = supList.reduce((acc, s) => acc + (Number(s.balance) || 0), 0);
+        document.getElementById('kpi-sup-total').textContent = fmtEur(supTotal);
+        document.getElementById('kpi-sup-sub').textContent = supList.length
+          ? `${supList.length} προμηθευτές με ενεργό υπόλοιπο`
+          : 'Καμία εκκρεμής οφειλή προμηθευτή';
+        document.getElementById('badge-tab-sup').textContent = String(supList.length);
+
+        const srcLabel = (s) => {
+          if (s.source !== 'pdf_invoice') return '✏️ Χειροκίνητο';
+          if (s.sourceApp === 'portofoli') return '📄 PDF Πορτοφόλι';
+          if (s.sourceApp === 'imerologio') return '📄 PDF Ημερολόγιο';
+          if (s.sourceApp === 'ypoxreoseis') return '📄 PDF Υποχρεώσεις';
+          return '📄 PDF Αποθήκη';
+        };
+
+        // Mirror inside Obligations tab
+        const mirrorList = document.getElementById('ob-sup-mirror-list');
+        if (!supList.length) {
+          mirrorList.innerHTML = '<div class="empty">Δεν υπάρχουν εκκρεμή υπόλοιπα προμηθευτών από τιμολόγια.</div>';
+        } else {
+          mirrorList.innerHTML = supList.map((s) => `
+            <div class="row-card" style="border-color:rgba(244,63,94,0.3);">
+              <div class="row-main">
+                <div class="row-title">🏭 ${escH(s.supplier)} <span class="pill rose">${fmtEur(s.balance)}</span> <span class="pill blue">${srcLabel(s)}</span></div>
+                <div class="row-meta">${s.invoiceNo ? 'Τιμολόγιο ' + escH(s.invoiceNo) + ' • ' : ''}${s.invoiceDate ? 'Ημ/νία: ' + escH(s.invoiceDate) : ''}</div>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-amber btn-sm" data-pay-sup="${escH(s.id)}">💸 Πληρωμή → VB</button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        // Full Suppliers Tab
+        const supEl = document.getElementById('suppliers-list');
+        if (!supList.length) {
+          supEl.innerHTML = '<div class="empty">Καμία εκκρεμής οφειλή σε προμηθευτές. Όταν ανεβάσεις PDF τιμολόγιο με «Νέο Υπόλοιπο» στην Αποθήκη, στο Πορτοφόλι ή εδώ, εμφανίζεται αυτόματα!</div>';
+        } else {
+          supEl.innerHTML = supList.map((s) => {
+            const payHist = (s.payments || []).slice(0, 3).map((p) => `${escH(p.date)}: −${fmtEur(p.amount)}`).join(' · ');
+            const invHist = (s.invoiceHistory || []).slice(0, 3).map((h) => `${escH(h.date)} ${escH(h.invoiceNo || '')} (${fmtEur(h.balance)})`).join(' · ');
+            return `
+              <div class="row-card" style="border-color:rgba(244,63,94,0.32);">
+                <div class="row-main">
+                  <div class="row-title">🏭 ${escH(s.supplier)} <span class="pill rose" style="font-size:0.78rem;">${fmtEur(s.balance)}</span> <span class="pill blue">${srcLabel(s)}</span></div>
+                  <div class="row-meta">
+                    ${s.invoiceNo ? 'Τελευταίο παραστατικό: <strong>' + escH(s.invoiceNo) + '</strong> • ' : ''}
+                    ${s.invoiceDate ? 'Ημ/νία: ' + escH(s.invoiceDate) : ''}
+                    ${s.note ? ' • ' + escH(s.note) : ''}
+                  </div>
+                </div>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-amber btn-sm" data-pay-sup="${escH(s.id)}">💸 Έμβασμα / Πληρωμή</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-edit-sup="${escH(s.id)}" title="Διόρθωση υπολοίπου">✏️</button>
+                  <button type="button" class="btn btn-rose btn-sm" data-del-sup="${escH(s.id)}" title="Διαγραφή">✕</button>
+                </div>
+                ${(payHist || invHist) ? `<div class="hist-box">${invHist ? '📄 Τιμολόγια: ' + invHist : ''}${invHist && payHist ? '<br/>' : ''}${payHist ? '💸 Πληρωμές: ' + payHist : ''}</div>` : ''}
+              </div>
+            `;
+          }).join('');
+        }
+
+        // 3. Receivables (Open Projects + Extra Project Debts + Manual)
+        const openProjects = (imer && Array.isArray(imer.projects))
+          ? imer.projects.filter((p) => p && p.status !== 'completed')
+          : [];
+
+        const prjSel = document.getElementById('rec-new-prj');
+        const prevSelVal = prjSel.value;
+        prjSel.innerHTML = '<option value="">Χωρίς έργο</option>' +
+          openProjects.map((p) => `<option value="${escH(p.id)}">${escH(p.name)}</option>`).join('');
+        if (prevSelVal) prjSel.value = prevSelVal;
+
+        const projRows = [];
+        let projTotal = 0;
+        const extraRows = [];
+        let extraTotal = 0;
+
+        openProjects.forEach((p) => {
+          const budget = Number(p.budget) || 0;
+          const income = (p.transactions || []).filter((t) => t && t.kind === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          const rem = Math.round((budget - income) * 100) / 100;
+          if (budget > 0 && rem > 0.01) {
+            projTotal += rem;
+            projRows.push(`
+              <div class="row-card" style="border-color:rgba(16,185,129,0.28);">
+                <div class="row-main">
+                  <div class="row-title">🏗️ ${escH(p.name)} <span class="pill emerald">${fmtEur(rem)}</span></div>
+                  <div class="row-meta">Προϋπολογισμός: ${fmtEur(budget)} • Εισπράξεις: ${fmtEur(income)}${p.employer ? ' • Πελάτης: ' + escH(p.employer) : ''}</div>
+                </div>
+                <div class="row-actions">
+                  <a href="../imerologio-ergou/index.html" class="btn btn-outline btn-sm">📒 Ενημέρωση Έργου</a>
+                </div>
+              </div>
+            `);
+          }
+          (p.extraDebts || []).filter((ed) => ed && ed.status !== 'paid' && Number(ed.amount) > 0).forEach((ed) => {
+            const amt = Number(ed.amount) || 0;
+            extraTotal += amt;
+            extraRows.push(`
+              <div class="row-card" style="border-color:rgba(245,158,11,0.35);">
+                <div class="row-main">
+                  <div class="row-title">💳 ${escH(ed.title)} <span class="pill amber">${fmtEur(amt)}</span> <span class="pill blue">${escH(p.name)}</span></div>
+                  <div class="row-meta">Ανεξάρτητη οφειλή έργου • Πρόσθετο έσοδο${ed.note ? ' • ' + escH(ed.note) : ''}</div>
+                </div>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-emerald btn-sm" data-pay-pextra="${escH(p.id)}" data-edid="${escH(ed.id)}">✓ Εξόφληση → VB</button>
+                </div>
+              </div>
+            `);
+          });
+        });
+
+        (debts.manualReceivables || []).filter((mr) => mr && mr.status !== 'paid' && Number(mr.amount) > 0).forEach((mr) => {
+          const rem = Math.max(0, (Number(mr.amount) || 0) - (Number(mr.paidAmount) || 0));
+          if (!(rem > 0.01)) return;
+          extraTotal += rem;
+          extraRows.push(`
+            <div class="row-card" style="border-color:rgba(56,189,248,0.32);">
+              <div class="row-main">
+                <div class="row-title">✏️ ${escH(mr.title)} <span class="pill blue">${fmtEur(rem)}</span>${mr.projectName ? ` <span class="pill">${escH(mr.projectName)}</span>` : ''}</div>
+                <div class="row-meta">${escH(mr.date || '')}${mr.paidAmount > 0 ? ' • Εισπρ: ' + fmtEur(mr.paidAmount) : ''}${mr.note ? ' • ' + escH(mr.note) : ''}</div>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-emerald btn-sm" data-pay-mrec="${escH(mr.id)}">✓ Εξόφληση → VB</button>
+                <button type="button" class="btn btn-rose btn-sm" data-del-mrec="${escH(mr.id)}">✕</button>
+              </div>
+            </div>
+          `);
+        });
+
+        const recTotal = projTotal + extraTotal;
+        const recCount = projRows.length + extraRows.length;
+        document.getElementById('kpi-rec-total').textContent = fmtEur(recTotal);
+        document.getElementById('kpi-rec-sub').textContent = `${projRows.length} ανοιχτά έργα • ${extraRows.length} έκτακτες/πρόσθετες`;
+        document.getElementById('badge-tab-rec').textContent = String(recCount);
+        document.getElementById('rec-projects-sum').textContent = fmtEur(projTotal);
+        document.getElementById('rec-extras-sum').textContent = fmtEur(extraTotal);
+        document.getElementById('rec-projects-list').innerHTML = projRows.length ? projRows.join('') : '<div class="empty">Όλα τα ανοιχτά έργα είναι εξοφλημένα ή χωρίς προϋπολογισμό.</div>';
+        document.getElementById('rec-extras-list').innerHTML = extraRows.length ? extraRows.join('') : '<div class="empty">Δεν υπάρχουν εκκρεμείς ανεξάρτητες ή χειροκίνητες οφειλές.</div>';
+      }
+
+      /* ---------------- Tab Switching ---------------- */
+      function setTab(tab) {
+        activeTab = tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
+        document.getElementById('pane-obligations').hidden = tab !== 'obligations';
+        document.getElementById('pane-suppliers').hidden = tab !== 'suppliers';
+        document.getElementById('pane-receivables').hidden = tab !== 'receivables';
+      }
+      document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => setTab(b.getAttribute('data-tab'))));
+      document.getElementById('btn-goto-sup').addEventListener('click', () => setTab('suppliers'));
+
+      /* ---------------- EFKA Banner Actions ---------------- */
+      document.getElementById('btn-efka-done').addEventListener('click', () => {
+        const cfg = loadRemCfg();
+        const dk = `rem_efka@${currentPeriodKey('monthly', new Date())}`;
+        cfg.manualDone[dk] = { done: true, at: Date.now() };
+        saveRemCfg(cfg, true);
+        renderAll();
+        toast('✓ Ο ΕΦΚΑ του μήνα σημειώθηκε ως πληρωμένος!');
+      });
+
+      document.getElementById('btn-efka-vb').addEventListener('click', () => {
+        const cfg = loadRemCfg();
+        const efka = cfg.items.find((x) => x.id === 'rem_efka');
+        const defAmt = (efka && efka.defaultAmount > 0) ? String(efka.defaultAmount) : '';
+        const raw = prompt('Ποσό μηνιαίας πληρωμής ΕΦΚΑ (€) — θα σταλεί στη «⚡ Γρήγορη» του Vision Board:', defAmt);
+        if (raw === null) return;
+        const amt = Number(String(raw).replace(',', '.')) || 0;
+        if (!(amt > 0)) return;
+        if (efka) efka.defaultAmount = amt;
+        const dk = `rem_efka@${currentPeriodKey('monthly', new Date())}`;
+        cfg.manualDone[dk] = { done: true, at: Date.now() };
+        saveRemCfg(cfg, true);
+        pushObligationToVisionBoardQuick(efka || { id: 'rem_efka', title: 'ΕΦΚΑ' }, amt);
+        renderAll();
+        toast(`⚡ Ο ΕΦΚΑ (${fmtEur(amt)}) στάλθηκε στη Γρήγορη του Vision Board!`);
+      });
+
+      /* ---------------- Delegated Click Actions ---------------- */
+      document.body.addEventListener('click', (ev) => {
+        // 1. Toggle obligation done
+        const obTog = ev.target.closest('[data-ob-toggle]');
+        if (obTog) {
+          const dk = obTog.getAttribute('data-ob-toggle');
+          const cfg = loadRemCfg();
+          const wasDone = isManualDoneEntry(cfg.manualDone[dk]);
+          cfg.manualDone[dk] = { done: !wasDone, at: Date.now() };
+          saveRemCfg(cfg, true);
+          renderAll();
+          toast(!wasDone ? '✓ Σημειώθηκε ως πληρωμένο!' : '↩ Επανήλθε σε εκκρεμότητα.');
+          return;
+        }
+
+        // 2. Push obligation payment -> VB Quick
+        const obVb = ev.target.closest('[data-ob-vb]');
+        if (obVb) {
+          const rid = obVb.getAttribute('data-ob-vb');
+          const dk = obVb.getAttribute('data-ob-dk');
+          const cfg = loadRemCfg();
+          const r = cfg.items.find((x) => x.id === rid);
+          if (!r) return;
+          const raw = prompt(`Ποσό πληρωμής για «${r.title}» (€) — αποστολή στη «⚡ Γρήγορη» του Vision Board:`, r.defaultAmount > 0 ? String(r.defaultAmount) : '');
+          if (raw === null) return;
+          const amt = Number(String(raw).replace(',', '.')) || 0;
+          if (!(amt > 0)) return;
+          r.defaultAmount = amt;
+          cfg.manualDone[dk] = { done: true, at: Date.now() };
+          saveRemCfg(cfg, true);
+          pushObligationToVisionBoardQuick(r, amt);
+          renderAll();
+          toast(`⚡ Στάλθηκε «${r.title}» (${fmtEur(amt)}) στη Γρήγορη VB!`);
+          return;
+        }
+
+        // 3. Edit obligation amount/day
+        const obEd = ev.target.closest('[data-ob-edit]');
+        if (obEd) {
+          const rid = obEd.getAttribute('data-ob-edit');
+          const cfg = loadRemCfg();
+          const r = cfg.items.find((x) => x.id === rid);
+          if (!r) return;
+          const newAmt = prompt(`Ενδεικτικό ποσό (€) για «${r.title}» (άφησε 0 αν δεν έχει σταθερό ποσό):`, String(r.defaultAmount || 0));
+          if (newAmt === null) return;
+          const newDay = prompt(`Ημέρα εμφάνισης στον μήνα (1-31) για «${r.title}»:`, String(r.day || 1));
+          if (newDay === null) return;
+          r.defaultAmount = Math.max(0, Number(String(newAmt).replace(',', '.')) || 0);
+          r.day = Math.max(1, Math.min(31, Number(newDay) || 1));
+          r.customDaySet = true;
+          r.updatedAt = Date.now();
+          saveRemCfg(cfg, true);
+          renderAll();
+          toast('✓ Ενημερώθηκε η υποχρέωση.');
+          return;
+        }
+
+        // 4. Delete custom obligation
+        const obDel = ev.target.closest('[data-ob-del]');
+        if (obDel) {
+          const rid = obDel.getAttribute('data-ob-del');
+          if (!confirm('Να διαγραφεί αυτή η υποχρέωση;')) return;
+          const cfg = loadRemCfg();
+          cfg.items = cfg.items.filter((x) => x.id !== rid);
+          if (!cfg.deletedIds.includes(rid)) cfg.deletedIds.push(rid);
+          saveRemCfg(cfg, true);
+          renderAll();
+          return;
+        }
+
+        // 5. Pay supplier (partial/full -> VB Quick expense Υλικά)
+        const paySup = ev.target.closest('[data-pay-sup]');
+        if (paySup) {
+          const id = paySup.getAttribute('data-pay-sup');
+          const d = TS.getDebtsState();
+          const sup = d.supplierDebts.find((x) => x.id === id);
+          if (!sup) return;
+          const rawAmt = prompt(`Μερική ή ολική πληρωμή (έμβασμα) προς «${sup.supplier}» (υπόλοιπο ${fmtEur(sup.balance)}):\nΘα σταλεί αυτόματα στη «⚡ Γρήγορη» του Vision Board (Υλικά)!`, String(sup.balance));
+          if (rawAmt === null) return;
+          const payAmt = Number(String(rawAmt).replace(',', '.')) || 0;
+          if (!(payAmt > 0)) return;
+          sup.balance = Math.max(0, Math.round((sup.balance - payAmt) * 100) / 100);
+          if (!Array.isArray(sup.payments)) sup.payments = [];
+          sup.payments.unshift({ id: 'sp_' + Date.now().toString(36), date: new Date().toISOString().slice(0, 10), amount: payAmt });
+          sup.updatedAt = new Date().toISOString();
+          TS.saveDebtsState(d);
+          TS.pushDebtPaymentToVisionBoardQuick({
+            kind: 'supplier_payment',
+            title: sup.supplier,
+            amount: payAmt,
+            date: new Date().toISOString().slice(0, 10),
+            note: sup.balance <= 0.01 ? 'Εξόφληση προμηθευτή' : 'Έναντι / Μερική πληρωμή προμηθευτή',
+            refId: `sup_pay:${sup.id}:${Date.now()}`
+          });
+          renderAll();
+          toast(`💸 Πληρωμή ${fmtEur(payAmt)} σε ${sup.supplier} → στάλθηκε στη Γρήγορη VB!`);
+          return;
+        }
+
+        // 6. Edit supplier balance manually
+        const editSup = ev.target.closest('[data-edit-sup]');
+        if (editSup) {
+          const id = editSup.getAttribute('data-edit-sup');
+          const d = TS.getDebtsState();
+          const sup = d.supplierDebts.find((x) => x.id === id);
+          if (!sup) return;
+          const raw = prompt(`Νέο υπόλοιπο (€) για «${sup.supplier}»:`, String(sup.balance));
+          if (raw === null) return;
+          const val = Math.max(0, Math.round((Number(String(raw).replace(',', '.')) || 0) * 100) / 100);
+          sup.balance = val;
+          sup.updatedAt = new Date().toISOString();
+          TS.saveDebtsState(d);
+          renderAll();
+          toast('✓ Ενημερώθηκε το υπόλοιπο προμηθευτή.');
+          return;
+        }
+
+        // 7. Delete supplier
+        const delSup = ev.target.closest('[data-del-sup]');
+        if (delSup) {
+          const id = delSup.getAttribute('data-del-sup');
+          if (!confirm('Να διαγραφεί αυτή η οφειλή προμηθευτή;')) return;
+          const d = TS.getDebtsState();
+          d.supplierDebts = d.supplierDebts.filter((x) => x.id !== id);
+          d.deletedAtMap[id] = Date.now();
+          TS.saveDebtsState(d);
+          renderAll();
+          return;
+        }
+
+        // 8. Settle project extraDebt -> VB Quick (Πρόσθετα έσοδα)
+        const payPex = ev.target.closest('[data-pay-pextra]');
+        if (payPex) {
+          const pid = payPex.getAttribute('data-pay-pextra');
+          const edid = payPex.getAttribute('data-edid');
+          const im = readKey(TS.STORAGE_KEYS.imerologio);
+          const prj = im && (im.projects || []).find((p) => p.id === pid);
+          const ed = prj && (prj.extraDebts || []).find((x) => x.id === edid);
+          if (!ed) return;
+          if (!confirm(`Εξόφληση «${ed.title}» (${fmtEur(ed.amount)});\nΘα σταλεί στη «⚡ Γρήγορη» του Vision Board ως Πρόσθετο Έσοδο!`)) return;
+          const now = new Date().toISOString();
+          ed.status = 'paid';
+          ed.paidAt = now;
+          ed.updatedAt = now;
+          prj.updatedAt = now;
+          im.updatedAt = now;
+          localStorage.setItem(TS.STORAGE_KEYS.imerologio, JSON.stringify(im));
+          TS.markDirty('imerologio');
+          if (TS.getCurrentUser && TS.getCurrentUser()) TS.syncAppDoc('imerologio').catch(() => {});
+          TS.pushDebtPaymentToVisionBoardQuick({
+            kind: 'extra_receivable',
+            title: ed.title,
+            client: prj.employer || prj.name,
+            projectName: prj.name,
+            amount: ed.amount,
+            date: now.slice(0, 10),
+            note: ed.note || '',
+            refId: `edbt_paid:${prj.id}:${ed.id}`
+          });
+          renderAll();
+          toast(`✓ Εξοφλήθηκε & στάλθηκε στη Γρήγορη VB (Πρόσθετα έσοδα)!`);
+          return;
+        }
+
+        // 9. Settle manual receivable -> VB Quick (Πρόσθετα έσοδα)
+        const payMrec = ev.target.closest('[data-pay-mrec]');
+        if (payMrec) {
+          const id = payMrec.getAttribute('data-pay-mrec');
+          const d = TS.getDebtsState();
+          const mr = d.manualReceivables.find((x) => x.id === id);
+          if (!mr) return;
+          const rem = Math.max(0, (Number(mr.amount) || 0) - (Number(mr.paidAmount) || 0));
+          const rawAmt = prompt(`Ποσό εξόφλησης για «${mr.title}» (υπόλοιπο ${fmtEur(rem)}):\nΘα σταλεί στη Γρήγορη VB ως Πρόσθετο Έσοδο!`, String(rem));
+          if (rawAmt === null) return;
+          const payAmt = Number(String(rawAmt).replace(',', '.')) || 0;
+          if (!(payAmt > 0)) return;
+          mr.paidAmount = Math.round(((Number(mr.paidAmount) || 0) + payAmt) * 100) / 100;
+          if (mr.paidAmount >= (Number(mr.amount) || 0) - 0.01) mr.status = 'paid';
+          mr.updatedAt = new Date().toISOString();
+          TS.saveDebtsState(d);
+          TS.pushDebtPaymentToVisionBoardQuick({
+            kind: 'extra_receivable',
+            title: mr.title,
+            client: mr.client || mr.projectName || mr.title,
+            projectName: mr.projectName || '',
+            amount: payAmt,
+            date: new Date().toISOString().slice(0, 10),
+            note: mr.note || '',
+            refId: `mrec_pay:${mr.id}:${Date.now()}`
+          });
+          renderAll();
+          toast(`✓ Εξοφλήθηκε ${fmtEur(payAmt)} → Γρήγορη VB (Πρόσθετα έσοδα)!`);
+          return;
+        }
+
+        // 10. Delete manual receivable
+        const delMrec = ev.target.closest('[data-del-mrec]');
+        if (delMrec) {
+          const id = delMrec.getAttribute('data-del-mrec');
+          if (!confirm('Να διαγραφεί αυτή η οφειλή;')) return;
+          const d = TS.getDebtsState();
+          d.manualReceivables = d.manualReceivables.filter((x) => x.id !== id);
+          d.deletedAtMap[id] = Date.now();
+          TS.saveDebtsState(d);
+          renderAll();
+        }
+      });
+
+      /* ---------------- Forms ---------------- */
+      document.getElementById('ob-add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('ob-new-title').value.trim();
+        if (!title) return;
+        const amt = Math.max(0, Number(document.getElementById('ob-new-amt').value) || 0);
+        const freq = document.getElementById('ob-new-freq').value || 'monthly';
+        const day = Math.max(1, Math.min(31, Number(document.getElementById('ob-new-day').value) || 1));
+        const cfg = loadRemCfg();
+        cfg.items.push({ id: 'rem_' + Date.now().toString(36), title, icon: '📌', freq, day, defaultAmount: amt, matchType: 'expense', builtin: false, updatedAt: Date.now() });
+        saveRemCfg(cfg, true);
+        document.getElementById('ob-new-title').value = '';
+        document.getElementById('ob-new-amt').value = '';
+        renderAll();
+        toast('✓ Προστέθηκε νέα υποχρέωση!');
+      });
+
+      document.getElementById('sup-add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('sup-new-name').value.trim();
+        const bal = Number(document.getElementById('sup-new-bal').value) || 0;
+        const invNo = document.getElementById('sup-new-inv').value.trim();
+        if (!name || !(bal > 0)) return;
+        const d = TS.getDebtsState();
+        const now = new Date().toISOString();
+        d.supplierDebts.unshift({
+          id: 'sdeb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+          supplier: name,
+          balance: Math.round(bal * 100) / 100,
+          invoiceDate: now.slice(0, 10),
+          invoiceNo: invNo,
+          source: 'manual',
+          sourceApp: 'ypoxreoseis',
+          note: '',
+          payments: [],
+          updatedAt: now
+        });
+        TS.saveDebtsState(d);
+        document.getElementById('sup-new-name').value = '';
+        document.getElementById('sup-new-bal').value = '';
+        document.getElementById('sup-new-inv').value = '';
+        renderAll();
+        toast('✓ Καταχωρήθηκε οφειλή προμηθευτή!');
+      });
+
+      document.getElementById('rec-add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('rec-new-title').value.trim();
+        const amt = Number(document.getElementById('rec-new-amt').value) || 0;
+        const pid = document.getElementById('rec-new-prj').value;
+        const note = document.getElementById('rec-new-note').value.trim();
+        if (!title || !(amt > 0)) return;
+        const imer = readKey(TS.STORAGE_KEYS.imerologio);
+        const prj = pid && imer ? (imer.projects || []).find((p) => p.id === pid) : null;
+        const d = TS.getDebtsState();
+        const now = new Date().toISOString();
+        d.manualReceivables.unshift({
+          id: 'mrec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+          title,
+          client: prj ? (prj.employer || prj.name) : '',
+          projectId: prj ? prj.id : '',
+          projectName: prj ? prj.name : '',
+          amount: Math.round(amt * 100) / 100,
+          paidAmount: 0,
+          date: now.slice(0, 10),
+          status: 'open',
+          note,
+          updatedAt: now
+        });
+        TS.saveDebtsState(d);
+        document.getElementById('rec-new-title').value = '';
+        document.getElementById('rec-new-amt').value = '';
+        document.getElementById('rec-new-note').value = '';
+        renderAll();
+        toast('✓ Προστέθηκε οφειλή προς εσάς!');
+      });
+
+      // Direct PDF Supplier Invoice Balance Scanner
+      document.getElementById('sup-pdf-input').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const msgEl = document.getElementById('sup-pdf-msg');
+        msgEl.hidden = false;
+        msgEl.textContent = `⏳ Ανάγνωση PDF «${file.name}» (Offline)…`;
+        try {
+          const ab = await file.arrayBuffer();
+          const txt = await extractPdfPlainTextOffline(ab);
+          const meta = TS.extractInvoiceAccountBalanceFromText(txt, file.name);
+          if (meta && meta.accountBalance > 0) {
+            const res = TS.recordSupplierInvoiceBalance({
+              supplier: meta.supplier,
+              balance: meta.accountBalance,
+              invoiceDate: meta.invoiceDate,
+              invoiceNo: meta.invoiceNo,
+              sourceApp: 'ypoxreoseis'
+            });
+            if (res && res._syncStatus === 'unchanged') {
+              msgEl.textContent = `ℹ️ Το τιμολόγιο ${meta.invoiceNo || ''} (${meta.supplier} • ${fmtEur(meta.accountBalance)}) είναι ήδη ενημερωμένο.`;
+            } else if (res && res._syncStatus === 'older_ignored') {
+              msgEl.textContent = `ℹ️ Το PDF είναι παλαιότερης ημερομηνίας (${meta.invoiceDate}) — διατηρήθηκε το νεότερο υπόλοιπο του ${meta.supplier}.`;
+            } else {
+              msgEl.textContent = `✅ Εντοπίστηκε & συγχρονίστηκε: ${meta.supplier} — Νέο Υπόλοιπο ${fmtEur(meta.accountBalance)}${meta.invoiceNo ? ' (' + meta.invoiceNo + ')' : ''}`;
+            }
+            renderAll();
+          } else {
+            msgEl.textContent = '⚠️ Δεν εντοπίστηκε πεδίο «Νέο Υπόλοιπο / Υπόλοιπο Λογαριασμού» στο PDF.';
+          }
+        } catch (err) {
+          msgEl.textContent = '⚠️ Σφάλμα ανάγνωσης PDF: ' + (err.message || '');
+        } finally {
+          e.target.value = '';
+        }
+      });
+
+      /* ---------------- Cloud Sync ---------------- */
+      async function runSyncNow(showToast) {
+        if (!TS.getCurrentUser || !TS.getCurrentUser()) {
+          if (showToast) toast('Συνδεθείτε πρώτα στο ☁️ Cloud.');
+          return;
+        }
+        await Promise.all([
+          TS.syncAppDoc('reminders'),
+          TS.syncAppDoc('debts'),
+          TS.syncAppDoc('imerologio'),
+          TS.pullVisionBoardFromCloud()
+        ]);
+        renderAll();
+        if (showToast) toast('✓ Όλες οι υποχρεώσεις & οφειλές συγχρονίστηκαν με το Cloud!');
+      }
+
+      document.getElementById('btn-sync-now').addEventListener('click', () => runSyncNow(true));
+
+      TS.mountCloudButton(document.getElementById('btn-cloud-auth'), {
+        appKey: 'debts',
+        appTitle: 'ΝΤ Υποχρεώσεις & Οφειλές',
+        onSynced: () => renderAll()
+      });
+
+      let liveStarted = false;
+      TS.onAuthChange((user) => {
+        if (user && !liveStarted) {
+          liveStarted = true;
+          runSyncNow(false);
+          TS.subscribeAppDoc('reminders', () => renderAll());
+          TS.subscribeAppDoc('debts', () => renderAll());
+          TS.subscribeAppDoc('imerologio', () => renderAll());
+        } else if (!user) {
+          liveStarted = false;
+        }
+      });
+
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+
+      // Open specific tab via ?tab=suppliers or ?tab=receivables if requested
+      try {
+        const t = new URLSearchParams(location.search).get('tab');
+        if (t === 'suppliers' || t === 'receivables' || t === 'obligations') setTab(t);
+      } catch (_) {}
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

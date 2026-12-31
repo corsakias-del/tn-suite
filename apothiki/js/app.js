@@ -1583,6 +1583,24 @@ window.ApothikiApp = (function () {
       photoStatus.textContent = `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (100% Offline)…`;
       try {
         const res = await Scanner.analyzeInvoicePdf(file, liveKey);
+        let balMsg = '';
+        if (res.invoiceMeta && Number(res.invoiceMeta.accountBalance) > 0 && window.TNSync && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
+          const balRec = window.TNSync.recordSupplierInvoiceBalance({
+            supplier: res.invoiceMeta.supplier,
+            balance: res.invoiceMeta.accountBalance,
+            invoiceDate: res.invoiceMeta.invoiceDate,
+            invoiceNo: res.invoiceMeta.invoiceNo,
+            note: `PDF: ${file.name}`,
+            sourceApp: 'apothiki'
+          });
+          if (balRec && balRec._syncStatus === 'unchanged') {
+            balMsg = ` • 💰 Υπόλοιπο ${res.invoiceMeta.supplier} (${S.formatMoney(res.invoiceMeta.accountBalance)}) ήδη ενημερωμένο στις Υποχρεώσεις`;
+          } else if (balRec && balRec._syncStatus === 'older_ignored') {
+            balMsg = ` • ℹ️ Παλαιότερο τιμολόγιο ${res.invoiceMeta.supplier} (κρατήθηκε νεότερο υπόλοιπο)`;
+          } else if (balRec) {
+            balMsg = ` • 🔔 Υποχρεώσεις & Cloud Sync: ${res.invoiceMeta.supplier} ${S.formatMoney(res.invoiceMeta.accountBalance)}`;
+          }
+        }
         if (res.items && res.items.length > 0) {
           res.items.forEach((d) => {
             S.enqueuePendingReceipt({
@@ -1597,24 +1615,13 @@ window.ApothikiApp = (function () {
             });
           });
           render();
-          let balMsg = '';
-          if (res.invoiceMeta && Number(res.invoiceMeta.accountBalance) > 0 && window.TNSync && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
-            window.TNSync.recordSupplierInvoiceBalance({
-              supplier: res.invoiceMeta.supplier,
-              balance: res.invoiceMeta.accountBalance,
-              invoiceDate: res.invoiceMeta.invoiceDate,
-              invoiceNo: res.invoiceMeta.invoiceNo,
-              note: `PDF: ${file.name}`
-            });
-            balMsg = ` • 💰 Υπόλοιπο ${res.invoiceMeta.supplier}: ${S.formatMoney(res.invoiceMeta.accountBalance)}`;
-          }
           toast(`✓ Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!${balMsg}`);
         } else {
           // NEVER insert the PDF filename itself as a material item!
-          photoStatus.textContent = liveKey
+          photoStatus.textContent = (liveKey
             ? `⚠️ Δεν εντοπίστηκαν γραμμές υλικών στο «${file.name}» — ελέγξτε αν το PDF είναι καθαρό.`
-            : `⚠️ Το «${file.name}» δεν περιείχε αναγνώσιμο πίνακα κειμένου (πιθανώς σκαναρισμένη εικόνα). Για σκαναρισμένα PDF βάλτε προαιρετικά Gemini API Key ή ανεβάστε το ως φωτογραφία.`;
-          toast('Δεν εντοπίστηκαν υλικά στο PDF (δεν προστέθηκε το αρχείο ως είδος).');
+            : `⚠️ Το «${file.name}» δεν περιείχε αναγνώσιμο πίνακα κειμένου (πιθανώς σκαναρισμένη εικόνα). Για σκαναρισμένα PDF βάλτε προαιρετικά Gemini API Key ή ανεβάστε το ως φωτογραφία.`) + balMsg;
+          toast(balMsg ? `Ενημερώθηκε υπόλοιπο προμηθευτή${balMsg}` : 'Δεν εντοπίστηκαν υλικά στο PDF (δεν προστέθηκε το αρχείο ως είδος).');
         }
       } catch (err) {
         photoStatus.textContent = '⚠️ Σφάλμα PDF: ' + (err.message || '');
