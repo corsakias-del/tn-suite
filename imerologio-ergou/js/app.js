@@ -27,18 +27,35 @@ window.App = (function () {
     const lampLabel = document.getElementById('task-lamp-label');
     const notesBadge = document.getElementById('notes-pending-badge');
 
-    // Populate quick project switcher (Active projects by default, or all when Archive toggled)
-    const visibleProjects = st.projects.filter((p) =>
-      st.showArchivedProjects || p.status !== 'completed' || p.id === project.id
-    );
+    // Populate quick project switcher (Pinned active projects ALWAYS first, then active, then archived)
+    const visibleProjects = st.projects
+      .filter((p) => st.showArchivedProjects || p.status !== 'completed' || p.id === project.id)
+      .slice()
+      .sort((a, b) => {
+        const aArch = a.status === 'completed' ? 1 : 0;
+        const bArch = b.status === 'completed' ? 1 : 0;
+        if (aArch !== bArch) return aArch - bArch;
+        const aPin = a.pinned ? 0 : 1;
+        const bPin = b.pinned ? 0 : 1;
+        return aPin - bPin;
+      });
 
     select.innerHTML = visibleProjects.map((p) => {
       const pend = S.getProjectPendingCount(p);
       const marker = pend > 0 ? ` 🔴(${pend})` : '';
+      const pinPrefix = p.pinned && p.status !== 'completed' ? '⭐ ' : '';
       const prefix = p.status === 'completed' ? '📦 ' : (p.projectType === 'quick_job' ? '⚡ ' : '');
       const loc = p.location ? ` — ${p.location}` : '';
-      return `<option value="${p.id}" ${p.id === project.id ? 'selected' : ''}>${prefix}${S.escapeHtml(p.name)}${S.escapeHtml(loc)}${marker}</option>`;
+      return `<option value="${p.id}" ${p.id === project.id ? 'selected' : ''}>${pinPrefix}${prefix}${S.escapeHtml(p.name)}${S.escapeHtml(loc)}${marker}</option>`;
     }).join('');
+
+    const pinBtn = document.getElementById('btn-pin-project');
+    if (pinBtn) {
+      const isPin = Boolean(project.pinned);
+      pinBtn.textContent = isPin ? '⭐' : '☆';
+      pinBtn.title = isPin ? 'Ξεκαρφίτσωμα έργου από την κορυφή' : 'Καρφίτσωμα έργου στην κορυφή της λίστας';
+      pinBtn.style.color = isPin ? '#fbbf24' : '';
+    }
 
     // Project subtitle
     const parts = [];
@@ -269,6 +286,20 @@ window.App = (function () {
       S.persist();
       render();
     });
+
+    // Pin / Unpin active project to top of list (⭐)
+    const pinProjectBtn = document.getElementById('btn-pin-project');
+    if (pinProjectBtn) {
+      pinProjectBtn.addEventListener('click', () => {
+        const prj = S.getActiveProject();
+        if (!prj) return;
+        prj.pinned = !prj.pinned;
+        prj.updatedAt = new Date().toISOString();
+        S.persist();
+        render();
+        toast(prj.pinned ? `⭐ Καρφιτσώθηκε στην κορυφή: ${prj.name}` : `Ξεκαρφιτσώθηκε: ${prj.name}`);
+      });
+    }
 
     // Compact Project Menu (⋮ Έργο)
     document.getElementById('btn-project-menu').addEventListener('click', () => {

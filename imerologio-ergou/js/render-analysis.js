@@ -51,6 +51,9 @@ window.RenderAnalysis = (function () {
           <button type="button" class="btn btn-primary" data-print-mode="all">
             🖨️ Print Όλα
           </button>
+          <button type="button" id="analysis-copy-client-summary" class="btn btn-emerald" title="Αντιγραφή καθαρής σύνοψης υπολοίπου για αποστολή σε πελάτη (Viber/WhatsApp) — χωρίς δικά σου κόστη">
+            📲 Σύνοψη Viber/SMS
+          </button>
         </div>
       </section>
 
@@ -369,6 +372,56 @@ window.RenderAnalysis = (function () {
         window.AppPrint.printReport(project, mode);
       });
     });
+
+    const copySummaryBtn = container.querySelector('#analysis-copy-client-summary');
+    if (copySummaryBtn) {
+      copySummaryBtn.addEventListener('click', () => {
+        const lines = [];
+        lines.push(`📋 Οικονομική Ενημέρωση Έργου: ${project.name}`);
+        if (project.employer) lines.push(`Πελάτης / Εργοδότης: ${project.employer}`);
+        lines.push(`Ημερομηνία: ${S.formatDateGR(S.todayISO())}`);
+        lines.push('────────────────────');
+        if (stats.budget != null) lines.push(`• Συμφωνημένος Προϋπολογισμός: ${S.formatMoney(stats.budget)}`);
+        lines.push(`• Συνολικές Εισπράξεις: ${S.formatMoney(stats.totalIncome)}`);
+        if (stats.remainingFromBudget != null) {
+          lines.push(`• Υπόλοιπο Κύριου Έργου: ${S.formatMoney(Math.max(0, stats.remainingFromBudget))}`);
+        }
+        if (stats.subUnitStats && stats.subUnitStats.length > 0) {
+          const withBal = stats.subUnitStats.filter((u) => u.budget != null || u.income > 0 || u.extraOpen > 0);
+          if (withBal.length > 0) {
+            lines.push('');
+            lines.push('👥 Ανάλυση ανά Τμήμα / Ιδιοκτήτη:');
+            withBal.forEach((u) => {
+              const title = `${u.label}${u.ownerName ? ' (' + u.ownerName + ')' : ''}`;
+              const parts = [];
+              if (u.budget != null) parts.push(`Υποέργο ${S.formatMoney(u.budget)}`);
+              if (u.income > 0) parts.push(`Εισπρ. ${S.formatMoney(u.income)}`);
+              if (u.remaining != null) parts.push(`Υπόλ. ${S.formatMoney(Math.max(0, u.remaining))}`);
+              if (u.extraOpen > 0) parts.push(`Πρόσθετα +${S.formatMoney(u.extraOpen)}`);
+              lines.push(`  - ${title}: ${parts.join(' | ')}`);
+            });
+          }
+        }
+        const openExtras = (project.extraDebts || []).filter((d) => d && d.status !== 'paid' && Number(d.amount) > 0);
+        if (openExtras.length > 0) {
+          lines.push('');
+          lines.push('💳 Εκκρεμείς Πρόσθετες Εργασίες / Οφειλές (εκτός κύριου έργου):');
+          openExtras.forEach((d) => {
+            lines.push(`  - ${d.title}${d.debtorLabel ? ' [' + d.debtorLabel + ']' : ''}: ${S.formatMoney(d.amount)}`);
+          });
+        }
+        lines.push('────────────────────');
+        lines.push('Νεκτάριος Τομπούδης • Ηλεκτρολογικές Εγκαταστάσεις');
+        const msg = lines.join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(msg)
+            .then(() => window.App.toast('📲 Αντιγράφηκε καθαρή σύνοψη (χωρίς δικά σου κόστη) — έτοιμη για Viber/WhatsApp!'))
+            .catch(() => prompt('Αντιγράψτε το κείμενο για αποστολή:', msg));
+        } else {
+          prompt('Αντιγράψτε το κείμενο για αποστολή:', msg);
+        }
+      });
+    }
 
     container.querySelector('#analysis-add-amount').addEventListener('click', () => {
       window.AppModals.openAmountModal();

@@ -1440,6 +1440,37 @@ window.TNSync = (function () {
     return renameProjectEverywhere(oldName, newName, { newClient: newClient || '', skipImerologio: true });
   }
 
+  // Sync an active/open project's budget change from Ημερολόγιο -> Vision Board (updates open/unreleased payments only!)
+  function syncProjectBudgetToVisionBoard(projectName, newBudget) {
+    const pName = String(projectName || '').trim();
+    const bud = Number(newBudget);
+    if (!pName || !isFinite(bud) || bud < 0) return { ok: false, updated: 0 };
+    const vb = readJson(STORAGE_KEYS.visionBoard, null);
+    if (!vb || !Array.isArray(vb.payments)) return { ok: false, updated: 0 };
+    const normTarget = normGr(cleanVbProjectBaseName(pName));
+    if (normTarget.length < 2) return { ok: false, updated: 0 };
+    const nowTs = Date.now();
+    let updated = 0;
+    vb.payments.forEach((row) => {
+      if (!row || !row.project) return;
+      // Never touch already closed/settled historical cycles!
+      if (row.kind === 'final' || row.released) return;
+      const rn = normGr(cleanVbProjectBaseName(row.project));
+      if (rn && (rn === normTarget || rn.includes(normTarget) || normTarget.includes(rn))) {
+        row.quoteTotal = Math.round(bud * 100) / 100;
+        row.updatedAt = nowTs;
+        updated++;
+      }
+    });
+    if (updated > 0) {
+      vb.pendingSync = true;
+      vb.updatedAt = nowTs;
+      writeJson(STORAGE_KEYS.visionBoard, vb);
+      pushVisionBoardQuickItemsToCloud();
+    }
+    return { ok: true, updated };
+  }
+
   /* ---------------- Suite Debts & Pending Offers Helpers (100% Offline-First + Cloud Sync) ---------------- */
   function getDebtsState() {
     const d = readJson(STORAGE_KEYS.debts, null);
@@ -2883,6 +2914,7 @@ window.TNSync = (function () {
     syncVisionBoardToImerologio,
     renameProjectEverywhere,
     renameProjectInVisionBoard,
+    syncProjectBudgetToVisionBoard,
     getDebtsState,
     saveDebtsState,
     extractInvoiceAccountBalanceFromText,

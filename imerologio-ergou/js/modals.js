@@ -187,8 +187,9 @@ window.AppModals = (function () {
           if (existingProject.employer !== employer) {
             S.recordHistory(existingProject, 'Εργοδότης', existingProject.employer, employer, '');
           }
-          if (existingProject.budget !== budget) {
-            S.recordHistory(existingProject, 'Προϋπολογισμός', existingProject.budget != null ? existingProject.budget + ' €' : '—', budget != null ? budget + ' €' : '—', '');
+          const oldBudget = existingProject.budget;
+          if (oldBudget !== budget) {
+            S.recordHistory(existingProject, 'Προϋπολογισμός', oldBudget != null ? oldBudget + ' €' : '—', budget != null ? budget + ' €' : '—', '');
           }
           existingProject.name = name;
           existingProject.employer = employer;
@@ -196,7 +197,22 @@ window.AppModals = (function () {
           existingProject.startDate = startDate;
           existingProject.budget = budget;
           existingProject.updatedAt = new Date().toISOString();
-          window.App.toast('Τα στοιχεία έργου ενημερώθηκαν (καταγράφηκε ιστορικό)');
+
+          // Bidirectional Budget Sync (with confirmation, active projects ONLY!)
+          if (oldBudget !== budget && existingProject.status !== 'completed' && budget != null && budget > 0 && window.TNSync && typeof window.TNSync.syncProjectBudgetToVisionBoard === 'function') {
+            if (confirm(`Άλλαξες τον προϋπολογισμό του έργου «${name}» σε ${S.formatMoney(budget)}.\n\nΝα ενημερωθεί αυτόματα και στις ανοιχτές πληρωμές του Vision Board & Cloud;`)) {
+              const bRes = window.TNSync.syncProjectBudgetToVisionBoard(name, budget);
+              if (bRes && bRes.updated > 0) {
+                window.App.toast(`✓ Ενημερώθηκε ο προϋπολογισμός (${S.formatMoney(budget)}) & στο Vision Board (${bRes.updated} ανοιχτές πληρωμές)!`);
+              } else {
+                window.App.toast('✓ Ο προϋπολογισμός αποθηκεύτηκε (δεν βρέθηκαν ανοιχτές πληρωμές στο VB)');
+              }
+            } else {
+              window.App.toast('Τα στοιχεία έργου ενημερώθηκαν (καταγράφηκε ιστορικό)');
+            }
+          } else {
+            window.App.toast('Τα στοιχεία έργου ενημερώθηκαν (καταγράφηκε ιστορικό)');
+          }
         } else {
           const created = S.createProject({ name, employer, location, startDate, budget });
           st.projects.unshift(created);

@@ -410,16 +410,20 @@ window.ApothikiState = (function () {
 
     let carriedForward = 0;
     if (mode === 'keep_positive') {
+      const openYr = cutoffDate.slice(0, 4);
       prevStock.rows.forEach((r) => {
         if (!r.isCatalogBase && r.balance > 0.0001) {
+          const isAnnual = Boolean(opts && opts.isAnnualRollover);
           addMovement({
+            customId: isAnnual ? `mov_open_${openYr}_${r.item.id}` : '',
             itemId: r.item.id,
             type: 'manual_adjust',
             qtyDelta: r.balance,
             date: cutoffDate,
             sourceApp: 'apothiki',
-            note: (opts && opts.isAnnualRollover)
-              ? `Υπόλοιπο έναρξης έτους ${cutoffDate.slice(0, 4)}`
+            sourceRef: isAnnual ? `annual_open_${openYr}_${r.item.id}` : '',
+            note: isAnnual
+              ? `Υπόλοιπο έναρξης έτους ${openYr}`
               : `Μεταφορά θετικού υπολοίπου (${formatDateGR(cutoffDate)})`
           });
           carriedForward++;
@@ -841,7 +845,7 @@ window.ApothikiState = (function () {
     return created;
   }
 
-  function addMovement({ itemId, type, qtyDelta, date, sourceApp, sourceRef, note }) {
+  function addMovement({ customId, itemId, type, qtyDelta, date, sourceApp, sourceRef, note }) {
     const delta = Number(qtyDelta) || 0;
     if (!itemId || delta === 0) return null;
 
@@ -850,7 +854,7 @@ window.ApothikiState = (function () {
       if (Array.isArray(state.deletedIds) && state.deletedIds.includes('sourceRef:' + sourceRef)) {
         return null; // User intentionally deleted this synced movement earlier
       }
-      const existing = state.movements.find((m) => m.sourceRef === sourceRef);
+      const existing = state.movements.find((m) => m.sourceRef === sourceRef || (customId && m.id === customId));
       if (existing) {
         if (existing.qtyDelta !== delta || existing.note !== (note || '')) {
           existing.qtyDelta = delta;
@@ -865,7 +869,7 @@ window.ApothikiState = (function () {
     const item = state.items.find((i) => i.id === itemId);
     const now = new Date().toISOString();
     const mv = {
-      id: uid('mov'),
+      id: customId || uid('mov'),
       itemId,
       code: item ? item.code : '',
       description: item ? item.description : '',
