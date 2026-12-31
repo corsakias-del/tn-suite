@@ -906,10 +906,18 @@ window.ApothikiState = (function () {
   }
 
   function deleteItem(itemId) {
+    const target = state.items.find((i) => i.id === itemId);
     state.items = state.items.filter((i) => i.id !== itemId);
     const removedMovs = state.movements.filter((m) => m.itemId === itemId).map((m) => m.id);
     state.movements = state.movements.filter((m) => m.itemId !== itemId);
     [itemId, ...removedMovs].forEach((id) => markDeleted(id));
+    // Also suppress matching virtual Master Catalog row so deleted catalog items NEVER resurrect at 0 qty!
+    if (target) {
+      const nc = target.code ? Xlsx.normalizeText(target.code) : '';
+      const nd = target.description ? Xlsx.normalizeText(target.description) : '';
+      if (nc) markDeleted('catdel:code:' + nc);
+      if (nd) markDeleted('catdel:desc:' + nd);
+    }
     persist();
   }
 
@@ -974,11 +982,17 @@ window.ApothikiState = (function () {
     });
 
     // Include ALL Master Catalog materials at 0 balance (virtual rows — auto-materialize on first edit/movement/PDF!)
+    // Respect explicit user deletions (catdel:code:* / catdel:desc:*) so deleted items NEVER come back!
+    const delMapObj = (state.deletedAtMap && typeof state.deletedAtMap === 'object') ? state.deletedAtMap : {};
+    const delArrSet = new Set(Array.isArray(state.deletedIds) ? state.deletedIds : []);
+    const isCatHidden = (key) => Boolean((Number(delMapObj[key]) || 0) > 0 || delArrSet.has(key));
+
     const catItems = (state.catalog && state.catalog.items) || [];
     catItems.forEach((c, idx) => {
       if (!c || (!c.code && !c.description)) return;
       const nc = c.code ? Xlsx.normalizeText(c.code) : '';
       const nd = c.description ? Xlsx.normalizeText(c.description) : '';
+      if ((nc && isCatHidden('catdel:code:' + nc)) || (nd && isCatHidden('catdel:desc:' + nd))) return;
       if ((nc && existingNormCodes.has(nc)) || (nd && existingNormDescs.has(nd))) return;
       if (nc) existingNormCodes.add(nc);
       if (nd) existingNormDescs.add(nd);
