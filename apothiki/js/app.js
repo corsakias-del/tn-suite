@@ -1304,11 +1304,11 @@ window.ApothikiApp = (function () {
           </form>
         </section>
 
-        <!-- B. In-App Camera Capture, Photo Upload & Invoice PDF -->
+        <!-- B. In-App Camera Capture, Photo Upload & Invoices (PDF / Photo / Excel) -->
         <section class="card">
-          <h2 class="card-title">📸 2. Φωτογράφιση Υλικού &amp; Τιμολόγια (PDF / Φωτό)</h2>
+          <h2 class="card-title">📸 2. Φωτογράφιση Υλικού &amp; Τιμολόγια (PDF / Φωτό / Excel)</h2>
           <p class="card-subtitle" style="margin-bottom:10px;">
-            <strong>Υλικό με 1 κλικ:</strong> ανοίξτε κάμερα εντός εφαρμογής ή επιλέξτε φωτογραφία — διαβάζει περιγραφή, κωδικό, προτείνει κατηγορία, ελέγχει για παρόμοιο είδος &amp; βάζετε ποσότητα χειροκίνητα!
+            <strong>Όλοι οι τρόποι παραλαβής σε 1 σημείο:</strong> κάμερα/φωτό υλικού, <strong>PDF</strong>, <strong>Φωτό Τιμολογίου</strong> ή <strong>Excel (.xlsx/.csv)</strong>!
           </p>
 
           <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px;">
@@ -1325,8 +1325,23 @@ window.ApothikiApp = (function () {
               🧾 Φωτό Τιμολογίου
               <input id="invoice-photo-input" type="file" accept="image/*" hidden />
             </label>
+            <label class="btn btn-emerald btn-sm" style="cursor:pointer;" title="Εισαγωγή αγορών/τιμολογίου από Excel (.xlsx / .csv)">
+              📊 Excel Τιμολογίου (.xlsx)
+              <input id="invoice-excel-input" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden />
+            </label>
             <input id="photo-vision-input" type="file" accept="image/*" capture="environment" hidden />
           </div>
+
+          <details style="font-size:0.78rem; margin-bottom:8px; background:var(--surface-alt); border:1px solid var(--border); border-radius:8px; padding:6px 10px;">
+            <summary style="cursor:pointer; font-weight:700; color:#92400e;">🚚 Επιλογή για Excel: Παράδοση απευθείας σε έργο (προαιρετικό)</summary>
+            <div style="margin-top:7px; display:flex; flex-direction:column; gap:6px;">
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600;">
+                <input id="rec-inv-direct-chk" type="checkbox" />
+                Είσοδος τιμολογίου Excel (+) &amp; άμεση αφαίρεση (−) προς έργο
+              </label>
+              <input id="rec-inv-prj-name" class="form-input" placeholder="Όνομα έργου (μόνο αν τικάρατε απευθείας σε έργο)" />
+            </div>
+          </details>
 
           <div id="photo-cam-wrap" hidden style="margin-bottom:10px; border-radius:10px; overflow:hidden; background:#000; border:2px solid var(--primary);">
             <video id="photo-cam-video" playsinline muted style="width:100%; max-height:290px; object-fit:cover; display:block;"></video>
@@ -1886,6 +1901,71 @@ window.ApothikiApp = (function () {
       await processInvoicePhotoFile(f);
       e.target.value = '';
     });
+    const invExcelInp = main.querySelector('#invoice-excel-input');
+    if (invExcelInp) {
+      invExcelInp.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const rows = await Xlsx.parseInvoiceRows(file);
+          if (!rows.length) {
+            toast('Δεν βρέθηκαν γραμμές με Ποσότητα > 0 στο Excel');
+            return;
+          }
+          const dirChk = main.querySelector('#rec-inv-direct-chk');
+          const dirPrjEl = main.querySelector('#rec-inv-prj-name');
+          const isDirect = Boolean(dirChk && dirChk.checked);
+          const directPrj = dirPrjEl ? dirPrjEl.value.trim() : '';
+          let added = 0;
+          let skipped = 0;
+          rows.forEach((r) => {
+            const item = S.findOrCreateItem({
+              code: r.code,
+              description: r.description,
+              category: r.category,
+              unit: r.unit,
+              unitNetPrice: r.unitNetPrice
+            });
+            const refBase = `invoice_xlsx:${file.name}:${r.rowNum}:${r.code || Xlsx.normalizeText(r.description)}`;
+            if (isDirect) {
+              const res = S.receiveDirectToProject({
+                itemId: item.id,
+                qty: r.qty,
+                date: S.todayISO(),
+                projectName: directPrj || file.name,
+                sourceApp: 'excel_invoice',
+                sourceRefBase: refBase,
+                note: `Excel: ${file.name}`
+              });
+              if (res.addedIn || res.addedOut) added++;
+              else skipped++;
+            } else {
+              const mv = S.addMovement({
+                itemId: item.id,
+                type: 'invoice_in',
+                qtyDelta: r.qty,
+                date: S.todayISO(),
+                sourceApp: 'excel_invoice',
+                sourceRef: refBase,
+                note: `Τιμολόγιο Excel: ${file.name}`
+              });
+              if (mv) added++;
+              else skipped++;
+            }
+          });
+          S.persist();
+          render();
+          toast(isDirect
+            ? `Απευθείας σε έργο: +${added} είσοδος & άμεση αφαίρεση (${skipped} ήδη υπάρχουσες)`
+            : `Εισήχθησαν +${added} υλικά από Excel τιμολόγιο (${skipped} ήδη υπάρχουσες)`);
+        } catch (err) {
+          console.error(err);
+          toast('Σφάλμα ανάγνωσης Excel: ' + (err.message || ''));
+        } finally {
+          e.target.value = '';
+        }
+      });
+    }
     main.querySelector('#photo-vision-input').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0];
       await processMaterialPhotoData(f, '📸 Κάμερα συσκευής');
@@ -3009,11 +3089,31 @@ window.ApothikiApp = (function () {
     }
 
     const main = document.getElementById('main-content');
+    if (st.activeTab === 'sync') st.activeTab = 'stock';
     if (st.activeTab === 'stock') renderStockTab(main);
     else if (st.activeTab === 'lowstock') renderLowStockTab(main);
     else if (st.activeTab === 'receive') renderReceiveTab(main);
     else if (st.activeTab === 'ledger') renderLedgerTab(main);
-    else if (st.activeTab === 'sync') renderSyncTab(main);
+    else renderStockTab(main);
+  }
+
+  function openApothikiToolsModal() {
+    openModal(`
+      <div class="modal-header">
+        <div>
+          <h2>⚙️ Εργαλεία Αποθήκης (Συγχρονισμός &amp; Backup)</h2>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">Χειροκίνητος συγχρονισμός Ημερολογίου/myTimologio, Excel &amp; Backup JSON</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+      </div>
+      <div id="apothiki-tools-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal>Κλείσιμο</button>
+      </div>
+    `, (dialog) => {
+      const body = dialog.querySelector('#apothiki-tools-body');
+      if (body) renderSyncTab(body);
+    });
   }
 
   /* ---------------- Reset Counters / Annual 1st January Rollover Modal ---------------- */
@@ -3126,6 +3226,8 @@ window.ApothikiApp = (function () {
 
     document.getElementById('btn-quick-add').addEventListener('click', () => openAddMovementModal(null));
     document.getElementById('btn-print-stock').addEventListener('click', printStockReport);
+    const toolsBtn = document.getElementById('btn-apothiki-tools');
+    if (toolsBtn) toolsBtn.addEventListener('click', openApothikiToolsModal);
 
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -336,7 +336,7 @@
         <div>
           <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ΝΤ Web Suite
-            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.11 • 31/12/2026</span>
+            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.12 • 31/12/2026</span>
           </h1>
           <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
         </div>
@@ -374,7 +374,7 @@
         <div>
           <div class="app-head">
             <div class="app-ico">📒</div>
-            <span class="app-tag amber">Οικοδομή • v3.8</span>
+            <span class="app-tag amber">Οικοδομή • v3.9</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Ημερολόγιο Έργου</h3>
           <p class="app-desc">Εργασίες, βοηθοί, υλικά, επιμέτρηση, παραγγελίες, πρίζες-διακόπτες, σχέδια, ΥΔΕ &amp; Geek Info.</p>
@@ -394,23 +394,11 @@
         <div class="app-kpi" id="kpi-vb"><span>Φόρτωση...</span><span>→</span></div>
       </a>
 
-      <a class="app-card" href="./ypoxreoseis/index.html">
-        <div>
-          <div class="app-head">
-            <div class="app-ico">🔔</div>
-            <span class="app-tag amber">Οικονομικά • v1.0</span>
-          </div>
-          <h3 class="app-title" style="margin-top:10px;">Υποχρεώσεις &amp; Οφειλές</h3>
-          <p class="app-desc">Μηνιαίος ΕΦΚΑ (1η μήνα), ΦΠΑ, εφορία, υπόλοιπα προμηθευτών από PDF τιμολόγια &amp; οφειλές έργων.</p>
-        </div>
-        <div class="app-kpi" id="kpi-ypoxreoseis"><span>Φόρτωση...</span><span>Άνοιγμα →</span></div>
-      </a>
-
       <a class="app-card" href="./apothiki/index.html">
         <div>
           <div class="app-head">
             <div class="app-ico">📦</div>
-            <span class="app-tag">Έδρα • v3.4</span>
+            <span class="app-tag">Έδρα • v3.5</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Αποθήκη Έδρας</h3>
           <p class="app-desc">Ενδεικτικό υπόλοιπο υλικών, υποείδη/χρώματα, επιστροφές από έργα, παραλαβή με PDF/AI &amp; QR.</p>
@@ -455,27 +443,9 @@
       </a>
     </section>
 
-    <!-- Control Panels: Cross-App Sync, Cloud Firebase, Master Backup -->
+    <!-- Control Panels: Cloud Firebase, Master Backup & Collapsible Manual Bridges -->
     <section class="panels-grid">
-      <!-- 1. Cross-App Data Flow -->
-      <div class="panel">
-        <h2>⚡ Διασύνδεση Εφαρμογών (2-Way, 1 Κλικ)</h2>
-        <p>Μεταφορά δεδομένων και στις 2 κατευθύνσεις χωρίς διπλοκαταχωρήσεις (έξυπνο ταίριασμα έργων &amp; εισαγωγή ανοιχτών έργων).</p>
-        <div class="btn-row">
-          <button type="button" id="btn-bridge-vb-to-imer" class="btn btn-primary">📊 → 📒 Vision Board σε Ημερολόγιο</button>
-          <button type="button" id="btn-bridge-vb" class="btn btn-amber">📒 → 📊 Ημερολόγιο σε Vision Board</button>
-          <button type="button" id="btn-bridge-ap" class="btn btn-emerald">📒 → 📦 Ημερολόγιο σε Αποθήκη</button>
-        </div>
-        <div style="margin-top:8px;">
-          <label class="btn btn-outline" style="cursor:pointer; font-size:0.78rem; padding:6px 10px;">
-            📂 Ή εισαγωγή από Backup JSON Vision Board → Ημερολόγιο
-            <input id="inp-vb-json-to-imer" type="file" accept=".json,application/json" hidden />
-          </label>
-        </div>
-        <div id="bridge-msg" class="msg"></div>
-      </div>
-
-      <!-- 2. Shared Firebase Cloud Sync (cashflowv2026) -->
+      <!-- 1. Shared Firebase Cloud Sync (cashflowv2026) -->
       <div class="panel">
         <h2>☁️ Cloud Sync Κινητό ↔ PC (cashflowv2026)</h2>
         <p>Συνδεθείτε με το ίδιο Email/Password του Vision Board για 2-Way Merge σε Ημερολόγιο, Αποθήκη, myTimologio &amp; Προσφορές.</p>
@@ -496,7 +466,7 @@
         <div id="fb-msg" class="msg"></div>
       </div>
 
-      <!-- 3. Master Backup All Apps -->
+      <!-- 2. Master Backup All Apps -->
       <div class="panel">
         <h2>💾 Ενιαίο Master Backup Όλης της Σουίτας</h2>
         <p>Κατεβάστε σε <strong>1 μόνο αρχείο .json</strong> όλα τα δεδομένα μαζί (Vision Board, Ημερολόγιο, Αποθήκη, myTimologio) ή κάντε επαναφορά/συγχώνευση.</p>
@@ -511,8 +481,28 @@
       </div>
     </section>
 
+    <!-- Collapsible Advanced Manual Bridges (kept intact, hidden until needed) -->
+    <details class="panel" style="margin-top:14px;">
+      <summary style="cursor:pointer;font-weight:800;font-size:0.88rem;color:var(--muted);">⚙️ Προχωρημένα: Χειροκίνητος Συγχρονισμός Εφαρμογών (3 Γέφυρες &amp; JSON VB)</summary>
+      <div style="margin-top:12px;">
+        <p>Ο συγχρονισμός τρέχει πλέον αυτόματα — χρησιμοποιήστε τα παρακάτω μόνο για χειροκίνητο έλεγχο ή εισαγωγή παλιού JSON Vision Board.</p>
+        <div class="btn-row">
+          <button type="button" id="btn-bridge-vb-to-imer" class="btn btn-primary">📊 → 📒 Vision Board σε Ημερολόγιο</button>
+          <button type="button" id="btn-bridge-vb" class="btn btn-amber">📒 → 📊 Ημερολόγιο σε Vision Board</button>
+          <button type="button" id="btn-bridge-ap" class="btn btn-emerald">📒 → 📦 Ημερολόγιο σε Αποθήκη</button>
+        </div>
+        <div style="margin-top:8px;">
+          <label class="btn btn-outline" style="cursor:pointer; font-size:0.78rem; padding:6px 10px;">
+            📂 Ή εισαγωγή από Backup JSON Vision Board → Ημερολόγιο
+            <input id="inp-vb-json-to-imer" type="file" accept=".json,application/json" hidden />
+          </label>
+        </div>
+        <div id="bridge-msg" class="msg"></div>
+      </div>
+    </details>
+
       <footer class="footer">
-      ΝΤ Web Suite <strong>v2.11</strong> (31/12/2026) • Νεκτάριος Τομπούδης • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+      ΝΤ Web Suite <strong>v2.12</strong> (31/12/2026) • Νεκτάριος Τομπούδης • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
     </footer>
   </div>
 
@@ -678,7 +668,6 @@
 
       function renderObligationsSummary() {
         const pillsEl = document.getElementById('rem-pills');
-        const kpiEl = document.getElementById('kpi-ypoxreoseis');
         const cfg = loadRemCfg();
         const vb = readKey(TS.STORAGE_KEYS.visionBoard);
         const imer = readKey(TS.STORAGE_KEYS.imerologio);
@@ -723,15 +712,6 @@
           if (recTotal > 0) pills.push(`<span class="rem-pill ok">💚 Προς εμένα: +${fmtEurShort(recTotal)}</span>`);
           if (!pills.length) pills.push(`<span class="rem-pill ok">✅ Όλες οι υποχρεώσεις &amp; οφειλές εντάξει</span>`);
           pillsEl.innerHTML = pills.join('');
-        }
-
-        if (kpiEl) {
-          const parts = [];
-          if (pending.length > 0) parts.push(`<strong style="color:#fcd34d;">${pending.length}</strong> εκκρεμή`);
-          else parts.push('<strong style="color:#6ee7b7;">Όλα OK</strong>');
-          if (supTotal > 0) parts.push(`🏭 −${fmtEurShort(supTotal)}`);
-          if (recTotal > 0) parts.push(`💚 +${fmtEurShort(recTotal)}`);
-          kpiEl.innerHTML = `<span>${parts.join(' • ')}</span><span>Άνοιγμα →</span>`;
         }
       }
 

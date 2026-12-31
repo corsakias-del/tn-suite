@@ -1273,7 +1273,6 @@ window.AppModals = (function () {
     const st = S.get();
     const archivedCount = st.projects.filter((p) => p.status === 'completed').length;
     const suCount = (project.subUnits || []).length;
-    const openExtraDebtsCount = (project.extraDebts || []).filter((x) => x && x.status !== 'paid').length;
 
     open(`
       <div class="modal-header">
@@ -1287,9 +1286,6 @@ window.AppModals = (function () {
       <div style="display:flex; flex-direction:column; gap:9px;">
         <button type="button" id="pm-edit" class="btn btn-outline" style="justify-content:flex-start;">
           ✎ Επεξεργασία Στοιχείων Έργου (Όνομα, Εργοδότης, Προϋπολογισμός)
-        </button>
-        <button type="button" id="pm-extra-debt" class="btn btn-amber" style="justify-content:flex-start;">
-          💳 Εισαγωγή Οφειλής (Ανεξάρτητο Πρόσθετο Έσοδο${openExtraDebtsCount > 0 ? ' • ' + openExtraDebtsCount + ' ανοιχτές' : ''})
         </button>
         <button type="button" id="pm-subunits" class="btn btn-outline" style="justify-content:flex-start;">
           👥 Ιδιοκτήτες / Χρήστες / Τμήματα Έργου (${suCount})
@@ -1314,7 +1310,6 @@ window.AppModals = (function () {
       </div>
     `, (dialog) => {
       dialog.querySelector('#pm-edit').addEventListener('click', () => openProjectModal(project));
-      dialog.querySelector('#pm-extra-debt').addEventListener('click', () => openExtraDebtsModal(project));
       dialog.querySelector('#pm-subunits').addEventListener('click', () => openSubUnitsModal(project));
       dialog.querySelector('#pm-onedrive-folder').addEventListener('click', () => window.AppGuardArchive.openOneDriveFolderModal(project));
       dialog.querySelector('#pm-closeout').addEventListener('click', () => window.AppGuardArchive.openCloseoutModal(project));

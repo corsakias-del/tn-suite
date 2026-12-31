@@ -252,7 +252,7 @@
         <div>
           <h1>
             Υποχρεώσεις &amp; Οφειλές
-            <span class="ver-pill">v1.0 • 31/12/2026</span>
+            <span class="ver-pill">v1.1 • 31/12/2026</span>
           </h1>
           <p id="period-subtitle">Νεκτάριος Τομπούδης • Ενιαία διαχείριση υποχρεώσεων, προμηθευτών &amp; απαιτήσεων</p>
         </div>
@@ -260,8 +260,7 @@
       <div class="top-actions">
         <a href="../index.html" class="btn btn-outline btn-sm">← Σουίτα</a>
         <a href="../vision%20board%202027%20cash%20code/index.html" class="btn btn-outline btn-sm">📊 Vision Board</a>
-        <button type="button" id="btn-sync-now" class="btn btn-emerald btn-sm">🔄 Sync</button>
-        <button type="button" id="btn-cloud-auth" class="btn btn-outline btn-sm">☁️ Cloud</button>
+        <button type="button" id="btn-cloud-auth" class="btn btn-emerald btn-sm">☁️ Sync</button>
       </div>
     </header>
 
@@ -333,35 +332,19 @@
           <button type="submit" class="btn btn-primary btn-sm">+ Προσθήκη</button>
         </form>
       </div>
-
-      <!-- Quick Mirror of Supplier Balances synced from Invoices -->
-      <div class="panel" id="ob-sup-mirror-panel">
-        <div class="panel-head">
-          <div>
-            <h2>🏭 Εκκρεμή Υπόλοιπα Προμηθευτών (από Τιμολόγια)</h2>
-            <p>Ενημερώνονται αυτόματα μόλις διαβαστεί PDF τιμολόγιο σε Αποθήκη, Πορτοφόλι ή Ημερολόγιο.</p>
-          </div>
-          <button type="button" id="btn-goto-sup" class="btn btn-outline btn-sm">Διαχείριση Προμηθευτών →</button>
-        </div>
-        <div id="ob-sup-mirror-list" class="item-list"></div>
-      </div>
     </section>
 
-    <!-- TAB 2: Supplier Payables (from PDF Invoices + Manual) -->
+    <!-- TAB 2: Supplier Payables (synced from Apothiki PDF/Photo Invoices + Manual) -->
     <section id="pane-suppliers" hidden>
       <div class="panel">
         <div class="panel-head">
           <div>
             <h2>🏭 Οφειλές μου σε Προμηθευτές Υλικών</h2>
-            <p>Κάθε μερική ή ολική πληρωμή (έμβασμα) μειώνει το υπόλοιπο και στέλνει αυτόματα έξοδο <strong>«Υλικά»</strong> στη Γρήγορη του Vision Board.</p>
+            <p>Ενημερώνονται αυτόματα από τα τιμολόγια στην <strong>📦 Αποθήκη</strong>. Κάθε έμβασμα μειώνει το υπόλοιπο και στέλνει στη Γρήγορη VB (<strong>Υλικά → Έναντι λογαριασμού</strong>).</p>
           </div>
-          <label class="btn btn-amber btn-sm" style="cursor:pointer;" title="Διαβάζει offline το Νέο Υπόλοιπο από PDF τιμολόγιο">
-            📄 Έλεγχος PDF Τιμολογίου
-            <input id="sup-pdf-input" type="file" accept=".pdf,application/pdf" hidden />
-          </label>
+          <a href="../apothiki/index.html" class="btn btn-outline btn-sm">📦 Άνοιγμα Αποθήκης →</a>
         </div>
 
-        <div id="sup-pdf-msg" style="font-size:0.78rem;color:#fcd34d;margin-bottom:8px;" hidden></div>
         <div id="suppliers-list" class="item-list"></div>
 
         <form id="sup-add-form" class="add-form">
@@ -779,24 +762,6 @@
           return '📄 PDF Αποθήκη';
         };
 
-        // Mirror inside Obligations tab
-        const mirrorList = document.getElementById('ob-sup-mirror-list');
-        if (!supList.length) {
-          mirrorList.innerHTML = '<div class="empty">Δεν υπάρχουν εκκρεμή υπόλοιπα προμηθευτών από τιμολόγια.</div>';
-        } else {
-          mirrorList.innerHTML = supList.map((s) => `
-            <div class="row-card" style="border-color:rgba(244,63,94,0.3);">
-              <div class="row-main">
-                <div class="row-title">🏭 ${escH(s.supplier)} <span class="pill rose">${fmtEur(s.balance)}</span> <span class="pill blue">${srcLabel(s)}</span></div>
-                <div class="row-meta">${s.invoiceNo ? 'Τιμολόγιο ' + escH(s.invoiceNo) + ' • ' : ''}${s.invoiceDate ? 'Ημ/νία: ' + escH(s.invoiceDate) : ''}</div>
-              </div>
-              <div class="row-actions">
-                <button type="button" class="btn btn-amber btn-sm" data-pay-sup="${escH(s.id)}">💸 Πληρωμή → VB</button>
-              </div>
-            </div>
-          `).join('');
-        }
-
         // Full Suppliers Tab
         const supEl = document.getElementById('suppliers-list');
         if (!supList.length) {
@@ -915,7 +880,6 @@
         document.getElementById('pane-receivables').hidden = tab !== 'receivables';
       }
       document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => setTab(b.getAttribute('data-tab'))));
-      document.getElementById('btn-goto-sup').addEventListener('click', () => setTab('suppliers'));
 
       /* ---------------- EFKA Banner Actions ---------------- */
       document.getElementById('btn-efka-done').addEventListener('click', () => {
@@ -1229,43 +1193,6 @@
         toast('✓ Προστέθηκε οφειλή προς εσάς!');
       });
 
-      // Direct PDF Supplier Invoice Balance Scanner
-      document.getElementById('sup-pdf-input').addEventListener('change', async (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const msgEl = document.getElementById('sup-pdf-msg');
-        msgEl.hidden = false;
-        msgEl.textContent = `⏳ Ανάγνωση PDF «${file.name}» (Offline)…`;
-        try {
-          const ab = await file.arrayBuffer();
-          const txt = await extractPdfPlainTextOffline(ab);
-          const meta = TS.extractInvoiceAccountBalanceFromText(txt, file.name);
-          if (meta && meta.accountBalance > 0) {
-            const res = TS.recordSupplierInvoiceBalance({
-              supplier: meta.supplier,
-              balance: meta.accountBalance,
-              invoiceDate: meta.invoiceDate,
-              invoiceNo: meta.invoiceNo,
-              sourceApp: 'ypoxreoseis'
-            });
-            if (res && res._syncStatus === 'unchanged') {
-              msgEl.textContent = `ℹ️ Το τιμολόγιο ${meta.invoiceNo || ''} (${meta.supplier} • ${fmtEur(meta.accountBalance)}) είναι ήδη ενημερωμένο.`;
-            } else if (res && res._syncStatus === 'older_ignored') {
-              msgEl.textContent = `ℹ️ Το PDF είναι παλαιότερης ημερομηνίας (${meta.invoiceDate}) — διατηρήθηκε το νεότερο υπόλοιπο του ${meta.supplier}.`;
-            } else {
-              msgEl.textContent = `✅ Εντοπίστηκε & συγχρονίστηκε: ${meta.supplier} — Νέο Υπόλοιπο ${fmtEur(meta.accountBalance)}${meta.invoiceNo ? ' (' + meta.invoiceNo + ')' : ''}`;
-            }
-            renderAll();
-          } else {
-            msgEl.textContent = '⚠️ Δεν εντοπίστηκε πεδίο «Νέο Υπόλοιπο / Υπόλοιπο Λογαριασμού» στο PDF.';
-          }
-        } catch (err) {
-          msgEl.textContent = '⚠️ Σφάλμα ανάγνωσης PDF: ' + (err.message || '');
-        } finally {
-          e.target.value = '';
-        }
-      });
-
       /* ---------------- Cloud Sync ---------------- */
       async function runSyncNow(showToast) {
         if (!TS.getCurrentUser || !TS.getCurrentUser()) {
@@ -1282,12 +1209,10 @@
         if (showToast) toast('✓ Όλες οι υποχρεώσεις & οφειλές συγχρονίστηκαν με το Cloud!');
       }
 
-      document.getElementById('btn-sync-now').addEventListener('click', () => runSyncNow(true));
-
       TS.mountCloudButton(document.getElementById('btn-cloud-auth'), {
         appKey: 'debts',
         appTitle: 'ΝΤ Υποχρεώσεις & Οφειλές',
-        onSynced: () => renderAll()
+        onSynced: () => runSyncNow(true)
       });
 
       let liveStarted = false;
