@@ -148,6 +148,113 @@ window.App = (function () {
       banner.querySelector('#qj-bar-amount').addEventListener('click', () => window.AppModals.openAmountModal(st.selectedDate));
       banner.querySelector('#qj-bar-finish').addEventListener('click', () => window.AppGuardArchive.openCloseoutModal(project));
     }
+
+    // Inject Pending Offers from ΝΤ Προσφορές 2026 (awaiting user confirmation to create project + Epimetrisi!)
+    if (window.TNSync && typeof window.TNSync.getPendingOffersState === 'function') {
+      const poffSt = window.TNSync.getPendingOffersState();
+      const pendingList = (poffSt.items || []).filter((x) => x && x.status === 'pending');
+      if (pendingList.length > 0) {
+        const first = pendingList[0];
+        const offerBanner = document.createElement('div');
+        offerBanner.className = 'card';
+        offerBanner.style.cssText = 'background:#eff6ff; border:2px solid #3b82f6; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;';
+        offerBanner.innerHTML = `
+          <div>
+            <span class="pill pill-blue">📋 ΝΕΑ ΠΡΟΣΦΟΡΑ ΠΡΟΣ ΕΠΙΒΕΒΑΙΩΣΗ${pendingList.length > 1 ? ' (' + pendingList.length + ')' : ''}</span>
+            <div style="font-weight:800; font-size:0.9rem; margin-top:4px; color:#1e3a8a;">
+              ${S.escapeHtml(first.clientName)}${first.clientProject && first.clientProject !== first.clientName ? ' — ' + S.escapeHtml(first.clientProject) : ''}
+              <span style="color:#047857; margin-left:6px;">${S.formatMoney(first.totalNet)}</span>
+              <span style="font-size:0.76rem; color:#475569; font-weight:600;">(${(first.lines || []).length} εργασίες • ${S.formatDateGR(first.offerDate)})</span>
+            </div>
+            <div style="font-size:0.76rem; color:#1e40af; margin-top:2px;">Δημιουργεί νέο έργο με έτοιμο Προϋπολογισμό &amp; μεταφέρει τις εργασίες στην καρτέλα <strong>📐 Επιμέτρηση</strong>!</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="poff-accept-new" class="btn btn-emerald btn-xs">✓ Δημιουργία Νέου Έργου</button>
+            <button type="button" id="poff-attach-cur" class="btn btn-primary btn-xs">🔗 Στο Τρέχον Έργο</button>
+            <button type="button" id="poff-dismiss" class="btn btn-danger-soft btn-xs">✕ Απόρριψη</button>
+          </div>
+        `;
+        main.prepend(offerBanner);
+
+        const buildEpItems = (lines) => {
+          const now = new Date().toISOString();
+          return (lines || []).map((l) => ({
+            id: S.uid('ep'),
+            code: String(l.code || ''),
+            category: String(l.category || 'Εργασίες Προσφοράς'),
+            description: String(l.description || ''),
+            unit: String(l.unit || 'τεμάχιο'),
+            plannedQty: Math.max(0, Number(l.qty) || 0),
+            executedQty: 0,
+            unitPrice: Math.max(0, Number(l.unitPrice) || 0),
+            source: 'prosfores',
+            note: '',
+            updatedAt: now
+          })).filter((x) => x.description);
+        };
+
+        offerBanner.querySelector('#poff-accept-new').addEventListener('click', () => {
+          const prjName = first.clientProject && first.clientProject !== first.clientName
+            ? `${first.clientName} — ${first.clientProject}`
+            : (first.clientProject || first.clientName || 'Νέο Έργο από Προσφορά');
+          if (!confirm(`Να δημιουργηθεί το νέο έργο «${prjName}» με Προϋπολογισμό ${S.formatMoney(first.totalNet)} και ${(first.lines || []).length} εργασίες στην Επιμέτρηση;`)) return;
+          const created = S.createProject({
+            name: prjName,
+            employer: first.clientName || '',
+            location: first.clientProject || '',
+            startDate: first.offerDate || S.todayISO(),
+            budget: first.totalNet > 0 ? first.totalNet : null
+          });
+          created.epimetrisi = {
+            sourceLabel: `Προσφορά ΝΤ (${S.formatDateGR(first.offerDate)})`,
+            vatRate: 0.24,
+            includeVat: Boolean(first.vatIncluded),
+            notes: '',
+            items: buildEpItems(first.lines),
+            updatedAt: new Date().toISOString()
+          };
+          st.projects.unshift(created);
+          st.activeProjectId = created.id;
+          st.activeTab = 'epimetrisi';
+          S.persist();
+
+          first.status = 'accepted';
+          first.acceptedProjectId = created.id;
+          first.updatedAt = new Date().toISOString();
+          window.TNSync.savePendingOffersState(poffSt);
+          render();
+          toast(`✓ Δημιουργήθηκε το έργο «${created.name}» & φορτώθηκε η Επιμέτρηση!`);
+        });
+
+        offerBanner.querySelector('#poff-attach-cur').addEventListener('click', () => {
+          if (!confirm(`Να προστεθούν οι ${(first.lines || []).length} εργασίες της προσφοράς στην Επιμέτρηση του έργου «${project.name}»;`)) return;
+          if (!project.epimetrisi || !Array.isArray(project.epimetrisi.items)) project.epimetrisi = S.createEmptyEpimetrisi();
+          const newItems = buildEpItems(first.lines);
+          project.epimetrisi.items.push(...newItems);
+          project.epimetrisi.sourceLabel = `Προσφορά ΝΤ (${S.formatDateGR(first.offerDate)})`;
+          project.epimetrisi.updatedAt = new Date().toISOString();
+          if ((!project.budget || project.budget <= 0) && first.totalNet > 0) project.budget = first.totalNet;
+          project.updatedAt = new Date().toISOString();
+          st.activeTab = 'epimetrisi';
+          S.persist();
+
+          first.status = 'accepted';
+          first.acceptedProjectId = project.id;
+          first.updatedAt = new Date().toISOString();
+          window.TNSync.savePendingOffersState(poffSt);
+          render();
+          toast(`✓ Η προσφορά μεταφέρθηκε στην Επιμέτρηση του «${project.name}»!`);
+        });
+
+        offerBanner.querySelector('#poff-dismiss').addEventListener('click', () => {
+          first.status = 'dismissed';
+          first.updatedAt = new Date().toISOString();
+          window.TNSync.savePendingOffersState(poffSt);
+          render();
+          toast('Η πρόταση νέου έργου απορρίφθηκε.');
+        });
+      }
+    }
   }
 
   function bindGlobalEvents() {
@@ -167,6 +274,14 @@ window.App = (function () {
     document.getElementById('btn-project-menu').addEventListener('click', () => {
       window.AppModals.openProjectMenuModal(S.getActiveProject());
     });
+
+    // Independent Project Extra Debt button (💳 Οφειλή)
+    const extraDebtBtn = document.getElementById('btn-extra-debt');
+    if (extraDebtBtn) {
+      extraDebtBtn.addEventListener('click', () => {
+        window.AppModals.openExtraDebtsModal(S.getActiveProject());
+      });
+    }
 
     // Quick 1-2 Day Companion Job
     document.getElementById('btn-quick-job').addEventListener('click', () => {
@@ -223,6 +338,7 @@ window.App = (function () {
       if (cloudBtn && typeof window.TNSync.mountCloudButton === 'function') {
         let pendingLiveReload = false;
         const applySyncedReload = (res, silent) => {
+          const prevY = window.scrollY;
           const prevPrj = S.get() ? S.get().activeProjectId : '';
           const prevTab = S.get() ? S.get().activeTab : 'diary';
           const prevDate = S.get() ? S.get().selectedDate : S.todayISO();
@@ -233,6 +349,7 @@ window.App = (function () {
             S.get().selectedDate = prevDate || S.todayISO();
           }
           render();
+          window.scrollTo(0, prevY);
           if (!silent) toast('☁️ Συγχρονισμός Ημερολογίου ολοκληρώθηκε!');
           else if (res && res.live) toast('☁️ Ενημερώθηκε αυτόματα από άλλη συσκευή');
         };
@@ -263,6 +380,14 @@ window.App = (function () {
       } else {
         window.TNSync.initCloud();
       }
+      // Also pull pending offers from Prosfores in background when online
+      window.TNSync.onAuthChange((user) => {
+        if (user && typeof window.TNSync.syncAppDoc === 'function') {
+          window.TNSync.syncAppDoc('pendingOffers').then((r) => {
+            if (r && r.ok) render();
+          });
+        }
+      });
     }
     render();
   }

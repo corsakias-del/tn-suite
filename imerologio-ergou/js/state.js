@@ -222,6 +222,7 @@ window.AppState = (function () {
       materials: [],   // { id, date, origin: 'edra'|'emporos', description, qty, unit, unitNetPrice, unitGrossPrice, vatRate, catalogCode, catalogDesc, priceMonthYear, priceLocked, priceLockedAt, subUnitId, note }
       materialOrder: { supplierName: '', deliveryNote: '', aneuChecked: false, aneuText: 'Άνευ ...', items: [] },
       epimetrisi: createEmptyEpimetrisi(),
+      extraDebts: [],  // Independent extra receivables (NOT counted in project budget/balance; settled -> VB Γρήγορη -> Πρόσθετα έσοδα!)
       socketSheets: null,
       oneDriveFolderPath: '',
       notes: [],
@@ -305,6 +306,7 @@ window.AppState = (function () {
       changeHistory: [],
       projects: [sampleProject],
       deletedIds: [],
+      deletedAtMap: {},
       syncQueue: []
     };
   }
@@ -623,6 +625,7 @@ window.AppState = (function () {
         } else if (!Array.isArray(p.epimetrisi.items)) {
           p.epimetrisi.items = [];
         }
+        if (!Array.isArray(p.extraDebts)) p.extraDebts = [];
         if (!Array.isArray(p.plans)) p.plans = [];
         if (!Array.isArray(p.ydeRecords)) p.ydeRecords = [];
       });
@@ -637,6 +640,7 @@ window.AppState = (function () {
       }
       if (!Array.isArray(state.helpers)) state.helpers = [];
       if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+      if (!state.deletedAtMap || typeof state.deletedAtMap !== 'object') state.deletedAtMap = {};
       if (!Array.isArray(state.syncQueue)) state.syncQueue = [];
     } else {
       state = createInitialState();
@@ -711,6 +715,8 @@ window.AppState = (function () {
     if (!state || !id) return;
     if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
     if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
+    if (!state.deletedAtMap || typeof state.deletedAtMap !== 'object') state.deletedAtMap = {};
+    state.deletedAtMap[id] = Date.now();
     if (project) project.updatedAt = new Date().toISOString();
   }
 

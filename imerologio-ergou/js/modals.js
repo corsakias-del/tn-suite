@@ -168,9 +168,18 @@ window.AppModals = (function () {
 
         const st = S.get();
         if (isEdit) {
-          if (existingProject.name !== name) {
-            S.recordHistory(existingProject, 'Όνομα Έργου', existingProject.name, name, '');
-            S.recordGlobalHistory('Μετονομασία Έργου', existingProject.name, name, '');
+          const oldName = existingProject.name;
+          if (oldName !== name) {
+            S.recordHistory(existingProject, 'Όνομα Έργου', oldName, name, '');
+            S.recordGlobalHistory('Μετονομασία Έργου', oldName, name, '');
+            if (window.TNSync && typeof window.TNSync.renameProjectInVisionBoard === 'function') {
+              if (confirm(`Άλλαξες το όνομα έργου από «${oldName}» σε «${name}».\n\nΝα ενημερωθεί αυτόματα το νέο όνομα και στις εγγραφές του Vision Board;`)) {
+                const renRes = window.TNSync.renameProjectInVisionBoard(oldName, name, employer);
+                if (renRes && renRes.updated > 0) {
+                  window.App.toast(`✓ Μετονομάστηκαν και ${renRes.updated} εγγραφές στο Vision Board!`);
+                }
+              }
+            }
           }
           if (existingProject.employer !== employer) {
             S.recordHistory(existingProject, 'Εργοδότης', existingProject.employer, employer, '');
@@ -1108,11 +1117,160 @@ window.AppModals = (function () {
   /* -------------------------------------------------------
      7. Compact Project Action Menu (⋮ Έργο — Mobile Tidy-Up)
      ------------------------------------------------------- */
+  /* ---------------- Independent Project Extra Debts Modal (Πρόσθετο Έσοδο -> VB Γρήγορη) ---------------- */
+  function openExtraDebtsModal(project) {
+    if (!project) return;
+    if (!Array.isArray(project.extraDebts)) project.extraDebts = [];
+
+    function draw() {
+      const list = (project.extraDebts || []).slice().sort((a, b) => {
+        if ((a.status || 'open') !== (b.status || 'open')) return (a.status === 'paid' ? 1 : -1);
+        return String(b.date || '').localeCompare(String(a.date || ''));
+      });
+      const openSum = list.filter((x) => x.status !== 'paid').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+
+      open(`
+        <div class="modal-header">
+          <div>
+            <h2>💳 Ανεξάρτητες Οφειλές Έργου (Πρόσθετα Έσοδα)</h2>
+            <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(project.name)} • ΔΕΝ μετρούν στο υπόλοιπο του έργου — με την εξόφληση πάνε στη Γρήγορη VB ως <strong>Πρόσθετα έσοδα</strong></div>
+          </div>
+          <button type="button" class="btn btn-outline btn-xs" data-close-modal>✕</button>
+        </div>
+
+        <form id="edebt-add-form" class="card card-highlight-amber" style="padding:12px; margin-bottom:12px;">
+          <div style="font-weight:700; font-size:0.84rem; margin-bottom:8px;">+ Νέα Ανεξάρτητη Οφειλή</div>
+          <div class="form-row" style="margin-bottom:8px;">
+            <label class="form-label" for="edebt-title">Περιγραφή Οφειλής *</label>
+            <input id="edebt-title" class="form-input" required placeholder="π.χ. Έξτρα εργασία κήπου / τοποθέτηση φωτιστικών εκτός προσφοράς" />
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row" style="margin-bottom:8px;">
+              <label class="form-label" for="edebt-amt">Ποσό (€) *</label>
+              <input id="edebt-amt" type="number" step="0.01" min="0.01" required class="form-input" style="font-weight:800;" placeholder="0.00" />
+            </div>
+            <div class="form-row" style="margin-bottom:8px;">
+              <label class="form-label" for="edebt-date">Ημερομηνία</label>
+              <input id="edebt-date" type="date" class="form-input" value="${S.todayISO()}" />
+            </div>
+          </div>
+          <div class="form-row" style="margin-bottom:8px;">
+            <label class="form-label" for="edebt-note">Σημείωση / Υπόχρεος (προαιρ.)</label>
+            <input id="edebt-note" class="form-input" placeholder="π.χ. Ιδιοκτήτης Β2 / τηλ." />
+          </div>
+          <button type="submit" class="btn btn-amber btn-sm" style="width:100%;">💾 Καταχώρηση Οφειλής (με επιβεβαίωση &amp; Sync)</button>
+        </form>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:0.82rem;">
+          <strong>Καταγεγραμμένες Οφειλές (${list.length})</strong>
+          <span class="pill ${openSum > 0 ? 'pill-amber' : 'pill-green'}">Ανοιχτές: ${S.formatMoney(openSum)}</span>
+        </div>
+
+        ${list.length === 0 ? '<div class="empty-state" style="padding:14px;">Δεν υπάρχουν καταγεγραμμένες ανεξάρτητες οφειλές για αυτό το έργο.</div>' : `
+          <div style="display:grid; gap:8px; max-height:290px; overflow-y:auto;">
+            ${list.map((d) => {
+              const isPaid = d.status === 'paid';
+              return `
+                <div style="border:1px solid ${isPaid ? '#a7f3d0' : '#fde68a'}; background:${isPaid ? '#ecfdf5' : '#fffbeb'}; border-radius:10px; padding:9px 11px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <div style="flex:1; min-width:170px;">
+                    <div style="font-weight:700; font-size:0.85rem;">${S.escapeHtml(d.title)} ${isPaid ? '<span class="pill pill-green" style="font-size:0.68rem;">✓ Εξοφλήθηκε</span>' : '<span class="pill pill-amber" style="font-size:0.68rem;">⏳ Ανοιχτή</span>'}</div>
+                    <div style="font-size:0.74rem; color:var(--ink-secondary);">${S.formatDateGR(d.date)}${d.note ? ' • ' + S.escapeHtml(d.note) : ''}${isPaid && d.paidAt ? ' • Εξοφλ.: ' + S.formatDateGR(String(d.paidAt).slice(0, 10)) : ''}</div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <strong style="font-size:0.95rem; color:${isPaid ? 'var(--emerald)' : '#b45309'};">${S.formatMoney(d.amount)}</strong>
+                    ${!isPaid ? `<button type="button" class="btn btn-emerald btn-xs" data-edebt-pay="${d.id}">✓ Εξόφληση → VB</button>` : ''}
+                    <button type="button" class="btn btn-danger-soft btn-xs" data-edebt-del="${d.id}" title="Διαγραφή">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" data-close-modal>Κλείσιμο</button>
+        </div>
+      `, (dialog) => {
+        dialog.querySelector('#edebt-add-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const title = dialog.querySelector('#edebt-title').value.trim();
+          const amount = Number(dialog.querySelector('#edebt-amt').value) || 0;
+          const date = dialog.querySelector('#edebt-date').value || S.todayISO();
+          const note = dialog.querySelector('#edebt-note').value.trim();
+          if (!title || !(amount > 0)) return;
+          if (!confirm(`Επιβεβαίωση καταχώρησης ανεξάρτητης οφειλής:\n«${title}» — ${S.formatMoney(amount)}\n(Δεν θα προστεθεί στο υπόλοιπο του έργου.)`)) return;
+          const now = new Date().toISOString();
+          project.extraDebts.unshift({
+            id: S.uid('edbt'),
+            title,
+            amount: Math.round(amount * 100) / 100,
+            date,
+            note,
+            status: 'open',
+            paidAt: '',
+            createdAt: now,
+            updatedAt: now
+          });
+          project.updatedAt = now;
+          S.persist();
+          window.App.render();
+          window.App.toast(`💳 Καταχωρήθηκε οφειλή ${S.formatMoney(amount)}!`);
+          draw();
+        });
+
+        dialog.querySelectorAll('[data-edebt-pay]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const id = b.getAttribute('data-edebt-pay');
+            const item = project.extraDebts.find((x) => x.id === id);
+            if (!item) return;
+            if (!confirm(`Εξόφληση οφειλής «${item.title}» (${S.formatMoney(item.amount)});\nΘα σταλεί στη «⚡ Γρήγορη» του Vision Board ως Έσοδο → «Πρόσθετα έσοδα»!`)) return;
+            const now = new Date().toISOString();
+            item.status = 'paid';
+            item.paidAt = now;
+            item.updatedAt = now;
+            project.updatedAt = now;
+            S.persist();
+            if (window.TNSync && typeof window.TNSync.pushDebtPaymentToVisionBoardQuick === 'function') {
+              window.TNSync.pushDebtPaymentToVisionBoardQuick({
+                kind: 'extra_receivable',
+                title: item.title,
+                client: project.employer || project.name,
+                projectName: project.name,
+                amount: item.amount,
+                date: S.todayISO(),
+                note: item.note || '',
+                refId: `edbt_paid:${project.id}:${item.id}`
+              });
+            }
+            window.App.render();
+            window.App.toast('✓ Εξοφλήθηκε & στάλθηκε στη Γρήγορη VB (Πρόσθετα έσοδα)!');
+            draw();
+          });
+        });
+
+        dialog.querySelectorAll('[data-edebt-del]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const id = b.getAttribute('data-edebt-del');
+            if (!confirm('Να διαγραφεί αυτή η ανεξάρτητη οφειλή;')) return;
+            project.extraDebts = project.extraDebts.filter((x) => x.id !== id);
+            S.markDeleted(id, project);
+            S.persist();
+            window.App.render();
+            draw();
+          });
+        });
+      });
+    }
+
+    draw();
+  }
+
   function openProjectMenuModal(project) {
     if (!project) return;
     const st = S.get();
     const archivedCount = st.projects.filter((p) => p.status === 'completed').length;
     const suCount = (project.subUnits || []).length;
+    const openExtraDebtsCount = (project.extraDebts || []).filter((x) => x && x.status !== 'paid').length;
 
     open(`
       <div class="modal-header">
@@ -1126,6 +1284,9 @@ window.AppModals = (function () {
       <div style="display:flex; flex-direction:column; gap:9px;">
         <button type="button" id="pm-edit" class="btn btn-outline" style="justify-content:flex-start;">
           ✎ Επεξεργασία Στοιχείων Έργου (Όνομα, Εργοδότης, Προϋπολογισμός)
+        </button>
+        <button type="button" id="pm-extra-debt" class="btn btn-amber" style="justify-content:flex-start;">
+          💳 Εισαγωγή Οφειλής (Ανεξάρτητο Πρόσθετο Έσοδο${openExtraDebtsCount > 0 ? ' • ' + openExtraDebtsCount + ' ανοιχτές' : ''})
         </button>
         <button type="button" id="pm-subunits" class="btn btn-outline" style="justify-content:flex-start;">
           👥 Ιδιοκτήτες / Χρήστες / Τμήματα Έργου (${suCount})
@@ -1150,6 +1311,7 @@ window.AppModals = (function () {
       </div>
     `, (dialog) => {
       dialog.querySelector('#pm-edit').addEventListener('click', () => openProjectModal(project));
+      dialog.querySelector('#pm-extra-debt').addEventListener('click', () => openExtraDebtsModal(project));
       dialog.querySelector('#pm-subunits').addEventListener('click', () => openSubUnitsModal(project));
       dialog.querySelector('#pm-onedrive-folder').addEventListener('click', () => window.AppGuardArchive.openOneDriveFolderModal(project));
       dialog.querySelector('#pm-closeout').addEventListener('click', () => window.AppGuardArchive.openCloseoutModal(project));
@@ -1169,6 +1331,7 @@ window.AppModals = (function () {
     close,
     openProjectModal,
     openProjectMenuModal,
+    openExtraDebtsModal,
     openAmountModal,
     openHelpersModal,
     openWorkButtonsModal,

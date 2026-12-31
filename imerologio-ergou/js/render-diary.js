@@ -28,12 +28,15 @@ window.RenderDiary = (function () {
       project.diaryDays[dateKey].updatedAt = Date.now();
     }
     project.updatedAt = new Date().toISOString();
-    // If this date was previously deleted, remove its tombstone so the re-logged day syncs cleanly
+    // If this date was previously deleted, remove its tombstone (both deletedIds & deletedAtMap!) so the re-logged day syncs cleanly
     const st = S.get();
+    const tomb = `diary:${project.id}:${dateKey}`;
     if (st && Array.isArray(st.deletedIds)) {
-      const tomb = `diary:${project.id}:${dateKey}`;
       const idx = st.deletedIds.indexOf(tomb);
       if (idx >= 0) st.deletedIds.splice(idx, 1);
+    }
+    if (st && st.deletedAtMap && typeof st.deletedAtMap === 'object' && tomb in st.deletedAtMap) {
+      delete st.deletedAtMap[tomb];
     }
     return project.diaryDays[dateKey];
   }
@@ -62,8 +65,10 @@ window.RenderDiary = (function () {
     const st = S.get();
     if (!st) return;
     if (!Array.isArray(st.deletedIds)) st.deletedIds = [];
+    if (!st.deletedAtMap || typeof st.deletedAtMap !== 'object') st.deletedAtMap = {};
     const tomb = `diary:${project.id}:${dateKey}`;
     if (!st.deletedIds.includes(tomb)) st.deletedIds.push(tomb);
+    st.deletedAtMap[tomb] = Date.now();
   }
 
   function cleanupEmptyDay(project, dateKey) {
@@ -334,9 +339,10 @@ window.RenderDiary = (function () {
       firstHelperBtn.addEventListener('click', () => window.AppModals.openHelpersModal());
     }
 
-    // Toggle Work Task Button
+    // Toggle Work Task Button (preserves scroll position!)
     container.querySelectorAll('[data-work-label]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const prevY = window.scrollY;
         const label = btn.getAttribute('data-work-label');
         const day = ensureDay(project, activeDate);
         const idx = day.tasks.indexOf(label);
@@ -350,12 +356,14 @@ window.RenderDiary = (function () {
         }
         S.persist();
         window.App.render();
+        window.scrollTo(0, prevY);
       });
     });
 
     // Add Custom One-off Task
     container.querySelector('#custom-work-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      const prevY = window.scrollY;
       const input = container.querySelector('#custom-work-input');
       const text = input.value.trim();
       if (!text) return;
@@ -365,13 +373,15 @@ window.RenderDiary = (function () {
         recordTaskOp(day, text, 'on');
         S.persist();
         window.App.render();
+        window.scrollTo(0, prevY);
         window.App.toast(`Καταχωρήθηκε: ${text}`);
       }
     });
 
-    // Toggle Helper Attendance Button
+    // Toggle Helper Attendance Button (preserves scroll position!)
     container.querySelectorAll('[data-helper-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const prevY = window.scrollY;
         const helperId = btn.getAttribute('data-helper-id');
         const helperObj = (st.helpers || []).find((h) => h.id === helperId);
         if (!helperObj) return;
@@ -408,6 +418,7 @@ window.RenderDiary = (function () {
         }
         S.persist();
         window.App.render();
+        window.scrollTo(0, prevY);
       });
     });
 

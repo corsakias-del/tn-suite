@@ -928,20 +928,113 @@ window.ApothikiScanner = (function () {
     return btoa(bin);
   }
 
+  function extractInvoiceAccountMeta(pages, fileName) {
+    const allLines = [];
+    (pages || []).forEach((rows) => {
+      (rows || []).forEach((r) => {
+        const txt = joinGlyphsToText(r.items, 5.0);
+        if (txt) allLines.push(txt);
+      });
+    });
+    const fullText = allLines.join('\n');
+    const normFull = Xlsx.normalizeText(fullText);
+
+    // 1. Detect Invoice Date (DD/MM/YYYY or YYYY-MM-DD)
+    let invoiceDate = '';
+    const fnDateM = String(fileName || '').match(/(20\d{2}-\d{2}-\d{2})/);
+    if (fnDateM) invoiceDate = fnDateM[1];
+    if (!invoiceDate) {
+      const dm = fullText.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\b/);
+      if (dm) invoiceDate = `${dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+    }
+
+    // 2. Detect Invoice Number (e.g. ΤΔΑ 22526)
+    let invoiceNo = '';
+    const fnNoM = String(fileName || '').match(/(?:ΤΔΑ|ΤΙΜ|ΤΠΥ)[_\-\s]*(\d{2,10})/i);
+    if (fnNoM) invoiceNo = fnNoM[0].replace(/_/g, ' ');
+    else {
+      const nm = fullText.match(/(?:Τ\.?Δ\.?Α\.?|ΤΙΜΟΛΟΓΙΟ[^\n]{0,20}?)\s*(?:ΑΡ\.?\s*)?([Α-ΩA-Z]?\s*\d{3,9})/i);
+      if (nm) invoiceNo = nm[1].trim();
+    }
+
+    // 3. Detect Supplier Name (issuer at top of invoice, ignoring recipient Νεκτάριος Τομπούδης / Στοιχεία Πελάτη)
+    let supplier = '';
+    const knownSuppliers = [
+      { re: /μυλωνασ|mylona/i, name: 'Μυλωνάς' },
+      { re: /καυκασ|kafkas/i, name: 'Καυκάς' },
+      { re: /κωνσταντακατοσ|konstantakatos/i, name: 'Κωνσταντακάτος' },
+      { re: /κουβιδησ|kouvidis/i, name: 'Κουβίδης' },
+      { re: /μεϊδανησ|μεΐδανησ|meidanis/i, name: 'Μεϊδάνης' },
+      { re: /ηλεκτρομαρκετ|electromarket/i, name: 'Electromarket' },
+      { re: /ηλεκτροαγορα|electroagora/i, name: 'Ηλεκτροαγορά' },
+      { re: /πρακτικερ|praktiker/i, name: 'Praktiker' },
+      { re: /leroy\s*merlin/i, name: 'Leroy Merlin' }
+    ];
+    for (let i = 0; i < knownSuppliers.length; i++) {
+      if (knownSuppliers[i].re.test(normFull)) {
+        supplier = knownSuppliers[i].name;
+        break;
+      }
+    }
+    if (!supplier) {
+      for (let i = 0; i < Math.min(allLines.length, 12); i++) {
+        const l = allLines[i].trim();
+        const nl = Xlsx.normalizeText(l);
+        if (l.length < 4 || l.length > 70) continue;
+        if (/τομπουδ|νεκταρ|τιμολογ|δελτιο|αποστολ|ημερομην|α\.?φ\.?μ|πελατ|παραστατ|σελιδα|https?:\/\//i.test(nl)) continue;
+        if (/(?:α\.?ε\.?|ε\.?π\.?ε\.?|ι\.?κ\.?ε\.?|ο\.?ε\.?|ε\.?ε\.?|υλικ|ηλεκτρ)/i.test(l)) {
+          supplier = l.slice(0, 48);
+          break;
+        }
+      }
+    }
+
+    // 4. Detect Account Balance («Νέο Υπόλοιπο», «Υπόλοιπο Λογαριασμού», «Συνολικό Υπόλοιπο», «Τρέχον Υπόλοιπο»)
+    let accountBalance = 0;
+    const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})/g;
+    for (let i = allLines.length - 1; i >= 0; i--) {
+      const l = allLines[i];
+      const nl = Xlsx.normalizeText(l);
+      if (/(?:νεο\s*υπολοιπ|υπολοιπ\w*\s*(?:λογαριασμ|πελατ|συνολ|τρεχ|χρεωσ)|συνολικ\w*\s*υπολοιπ)/.test(nl)) {
+        const matches = l.match(numRe);
+        if (matches && matches.length > 0) {
+          const val = parseGrNumber(matches[matches.length - 1]);
+          if (!isNaN(val) && val > 0) { accountBalance = val; break; }
+        }
+        // Check adjacent next line if value is stacked below label
+        if (i + 1 < allLines.length) {
+          const m2 = allLines[i + 1].match(numRe);
+          if (m2 && m2.length > 0) {
+            const val2 = parseGrNumber(m2[m2.length - 1]);
+            if (!isNaN(val2) && val2 > 0) { accountBalance = val2; break; }
+          }
+        }
+      }
+    }
+
+    return {
+      supplier: supplier || (fileName ? String(fileName).replace(/\.pdf$/i, '').slice(0, 32) : 'Προμηθευτής'),
+      accountBalance: Math.round(accountBalance * 100) / 100,
+      invoiceDate: invoiceDate || S.todayISO(),
+      invoiceNo
+    };
+  }
+
   async function analyzeInvoicePdf(file, apiKey) {
     const ab = await file.arrayBuffer();
 
     // Path 1: 100% Offline pure-JS Greek ERP / Impact PDF Decoder (instant, free, ZERO API Key needed!)
     try {
       const pages = await extractPdfStructuredPagesOffline(ab);
+      const invoiceMeta = extractInvoiceAccountMeta(pages, file && file.name);
       const structuredItems = parseStructuredInvoicePages(pages);
       if (structuredItems.length > 0) {
-        return { items: structuredItems, method: 'offline_pdf_table' };
+        return { items: structuredItems, method: 'offline_pdf_table', invoiceMeta };
       }
       const plainText = pages.map((rows) => rows.map((r) => joinGlyphsToText(r.items, 4)).join('\n')).join('\n');
       const fallbackItems = parseOfflineInvoiceTextToItems(plainText);
       if (fallbackItems.length > 0) {
-        return { items: fallbackItems, method: 'offline_pdf_text', extractedTextLen: plainText.length };
+        return { items: fallbackItems, method: 'offline_pdf_text', extractedTextLen: plainText.length, invoiceMeta };
       }
     } catch (offlineErr) {
       console.warn('Offline PDF parse fallback:', offlineErr);

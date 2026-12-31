@@ -1597,7 +1597,18 @@ window.ApothikiApp = (function () {
             });
           });
           render();
-          toast(`✓ Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!`);
+          let balMsg = '';
+          if (res.invoiceMeta && Number(res.invoiceMeta.accountBalance) > 0 && window.TNSync && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
+            window.TNSync.recordSupplierInvoiceBalance({
+              supplier: res.invoiceMeta.supplier,
+              balance: res.invoiceMeta.accountBalance,
+              invoiceDate: res.invoiceMeta.invoiceDate,
+              invoiceNo: res.invoiceMeta.invoiceNo,
+              note: `PDF: ${file.name}`
+            });
+            balMsg = ` • 💰 Υπόλοιπο ${res.invoiceMeta.supplier}: ${S.formatMoney(res.invoiceMeta.accountBalance)}`;
+          }
+          toast(`✓ Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!${balMsg}`);
         } else {
           // NEVER insert the PDF filename itself as a material item!
           photoStatus.textContent = liveKey

@@ -33,6 +33,8 @@ window.TNSync = (function () {
     prosforesCustom: 'tn_prosfores_2026_custom',
     prosforesSyncCfg: 'tn_prosfores_2026_sync_cfg',
     reminders: 'tn_suite_reminders_v1',
+    debts: 'tn_suite_debts_v1',
+    pendingOffers: 'tn_suite_pending_offers_v1',
     syncMeta: 'tn_suite_sync_meta_v1',
     outbox: 'tn_suite_outbox_v1'
   };
@@ -44,6 +46,8 @@ window.TNSync = (function () {
     mytimologio: 'mytimologio_v20',
     prosfores: 'prosfores_2026',
     reminders: 'suite_reminders',
+    debts: 'suite_debts',
+    pendingOffers: 'suite_pending_offers',
     outbox: 'suite_outbox'
   };
 
@@ -98,24 +102,67 @@ window.TNSync = (function () {
     return isNaN(t) ? 0 : t;
   }
 
-  function mergeArrayById(localArr, remoteArr, deletedSet) {
+  function mergeDeletedAtMaps(localObj, remoteObj) {
+    const map = {};
+    function ingest(obj) {
+      if (!obj || typeof obj !== 'object') return;
+      if (obj.deletedAtMap && typeof obj.deletedAtMap === 'object') {
+        Object.keys(obj.deletedAtMap).forEach((k) => {
+          const ts = toTs(obj.deletedAtMap[k]);
+          if (ts > (map[k] || 0)) map[k] = ts;
+        });
+      }
+      if (Array.isArray(obj.deletedIds)) {
+        obj.deletedIds.forEach((id) => {
+          const k = String(id || '');
+          if (k && !(k in map)) map[k] = 1; // legacy untimestamped tombstone (any newer edit with real ts > 1 wins!)
+        });
+      }
+    }
+    ingest(localObj);
+    ingest(remoteObj);
+    return map;
+  }
+
+  function isDeletedByMap(id, itemTs, deletedSetOrMap) {
+    if (!id) return false;
+    const k = String(id);
+    if (!deletedSetOrMap) return false;
+    if (deletedSetOrMap instanceof Set) return deletedSetOrMap.has(k);
+    if (Array.isArray(deletedSetOrMap)) return deletedSetOrMap.includes(k);
+    if (typeof deletedSetOrMap === 'object') {
+      const delTs = Number(deletedSetOrMap[k]) || 0;
+      if (!(delTs > 0)) return false;
+      // Strict timestamp rule: delete wins ONLY if delTs >= itemTs; newer edit/re-create ALWAYS wins!
+      if (itemTs > delTs) {
+        delete deletedSetOrMap[k];
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function mergeArrayById(localArr, remoteArr, deletedSetOrMap) {
     const map = new Map();
-    const del = deletedSet instanceof Set ? deletedSet : new Set(deletedSet || []);
 
     (localArr || []).forEach((item) => {
-      if (!item || !item.id || del.has(item.id)) return;
+      if (!item || !item.id) return;
+      const lTs = toTs(item.updatedAt || item.createdAt);
+      if (isDeletedByMap(item.id, lTs, deletedSetOrMap)) return;
       map.set(item.id, item);
     });
 
     (remoteArr || []).forEach((rItem) => {
-      if (!rItem || !rItem.id || del.has(rItem.id)) return;
+      if (!rItem || !rItem.id) return;
+      const rTs = toTs(rItem.updatedAt || rItem.createdAt);
+      if (isDeletedByMap(rItem.id, rTs, deletedSetOrMap)) return;
       const lItem = map.get(rItem.id);
       if (!lItem) {
         map.set(rItem.id, rItem);
       } else {
         const lTs = toTs(lItem.updatedAt || lItem.createdAt);
-        const rTs = toTs(rItem.updatedAt || rItem.createdAt);
-        if (rTs >= lTs) map.set(rItem.id, rItem);
+        if (rTs > lTs) map.set(rItem.id, rItem);
       }
     });
 
@@ -151,32 +198,43 @@ window.TNSync = (function () {
   function mergeImerologioStates(localSt, remoteSt) {
     if (!localSt) return remoteSt;
     if (!remoteSt) return localSt;
-    const delSet = new Set([...(localSt.deletedIds || []), ...(remoteSt.deletedIds || [])]);
+    const delMap = mergeDeletedAtMaps(localSt, remoteSt);
 
     // Merge projects deeply by project.id (merging nested arrays too so mobile + PC edits never overwrite!)
     const projMap = new Map();
-    (localSt.projects || []).forEach((p) => { if (p && p.id && !delSet.has(p.id)) projMap.set(p.id, Object.assign({}, p)); });
+    (localSt.projects || []).forEach((p) => {
+      if (!p || !p.id) return;
+      const pTs = toTs(p.updatedAt || p.createdAt);
+      if (isDeletedByMap(p.id, pTs, delMap)) return;
+      projMap.set(p.id, Object.assign({}, p));
+    });
 
     (remoteSt.projects || []).forEach((rp) => {
-      if (!rp || !rp.id || delSet.has(rp.id)) return;
+      if (!rp || !rp.id) return;
+      const rpTs = toTs(rp.updatedAt || rp.createdAt);
+      if (isDeletedByMap(rp.id, rpTs, delMap)) return;
       const lp = projMap.get(rp.id);
       if (!lp) {
         projMap.set(rp.id, rp);
         return;
       }
-      const newer = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rp : lp;
-      // Merge diaryDays per-TASK and per-HELPER (CRDT taskOps/helperOps) so mobile + PC edits on the SAME date NEVER overwrite each other!
+      const newer = toTs(rp.updatedAt) > toTs(lp.updatedAt) ? rp : lp;
+      // Merge diaryDays per-TASK and per-HELPER (CRDT taskOps/helperOps) with TIMESTAMPED tombstones!
       const mergedDiary = {};
       const allDKeys = new Set([...Object.keys(lp.diaryDays || {}), ...Object.keys(rp.diaryDays || {})]);
       allDKeys.forEach((dKey) => {
-        if (delSet.has(`diary:${rp.id}:${dKey}`)) return;
         const ld = lp.diaryDays && lp.diaryDays[dKey];
         const rd = rp.diaryDays && rp.diaryDays[dKey];
+        const lBaseTs = ld ? (toTs(ld.updatedAt) || 2) : 0;
+        const rBaseTs = rd ? (toTs(rd.updatedAt) || 2) : 0;
+        const maxDayTs = Math.max(lBaseTs, rBaseTs);
+        const tombKey = `diary:${rp.id}:${dKey}`;
+        const delTs = Number(delMap[tombKey]) || 0;
+        // Strict timestamp rule: if day was deleted AFTER both sides' edits, delete wins; if re-logged AFTER deletion, new day wins & clears tombstone!
+        if (delTs > 0 && delTs >= maxDayTs) return;
+        if (delTs > 0 && maxDayTs > delTs) delete delMap[tombKey];
         if (ld && !rd) { mergedDiary[dKey] = ld; return; }
         if (!ld && rd) { mergedDiary[dKey] = rd; return; }
-
-        const lBaseTs = toTs(ld.updatedAt) || 1;
-        const rBaseTs = toTs(rd.updatedAt) || 1;
 
         // Per-task CRDT merge
         const lTaskOps = Object.assign({}, ld.taskOps || {});
@@ -257,7 +315,7 @@ window.TNSync = (function () {
           else baseM = toTs(rp.updatedAt) >= toTs(lp.updatedAt) ? rm : lm;
         }
         mergedMicroscope = Object.assign({}, lm, rm, baseM, {
-          customExtras: mergeArrayById(lm.customExtras, rm.customExtras, delSet),
+          customExtras: mergeArrayById(lm.customExtras, rm.customExtras, delMap),
           updatedAt: Math.max(lmTs, rmTs) || undefined
         });
       }
@@ -280,22 +338,22 @@ window.TNSync = (function () {
         const lsTs = toTs(ls.updatedAt);
         const rsTs = toTs(rs.updatedAt);
         if (lsTs > 0 || rsTs > 0) {
-          mergedSockets = rsTs >= lsTs ? rs : ls;
+          mergedSockets = rsTs > lsTs ? rs : ls;
         } else {
           mergedSockets = (ls.sheets && ls.sheets.length) ? ls : rs;
         }
       }
 
-      // Merge epimetrisi (measurement sheet) cleanly by item id + updatedAt + deletedIds tombstones
+      // Merge epimetrisi (measurement sheet) cleanly by item id + updatedAt + timestamped tombstones
       const le = lp.epimetrisi || null;
       const re = rp.epimetrisi || null;
       let mergedEpimetrisi = le || re || null;
       if (le && re) {
         const leTs = toTs(le.updatedAt);
         const reTs = toTs(re.updatedAt);
-        const baseE = reTs >= leTs ? re : le;
+        const baseE = reTs > leTs ? re : le;
         mergedEpimetrisi = Object.assign({}, le, re, baseE, {
-          items: mergeArrayById(le.items, re.items, delSet),
+          items: mergeArrayById(le.items, re.items, delMap),
           updatedAt: new Date(Math.max(leTs, reTs, Date.now())).toISOString()
         });
       }
@@ -308,17 +366,19 @@ window.TNSync = (function () {
         status: newer.status || lp.status || rp.status || 'active',
         completedAt: newer.completedAt != null ? newer.completedAt : null,
         oneDriveFolderPath: newer.oneDriveFolderPath || lp.oneDriveFolderPath || rp.oneDriveFolderPath || '',
+        vbProjectLink: newer.vbProjectLink || lp.vbProjectLink || rp.vbProjectLink || '',
         diaryDays: mergedDiary,
         microscope: mergedMicroscope,
         materialOrder: mergedOrder,
         epimetrisi: mergedEpimetrisi,
-        materials: mergeArrayById(lp.materials, rp.materials, delSet),
-        notes: mergeArrayById(lp.notes, rp.notes, delSet),
-        photos: mergeArrayById(lp.photos, rp.photos, delSet),
-        plans: mergeArrayById(lp.plans, rp.plans, delSet),
-        ydeRecords: mergeArrayById(lp.ydeRecords, rp.ydeRecords, delSet),
-        transactions: mergeArrayById(lp.transactions, rp.transactions, delSet),
-        subUnits: mergeArrayById(lp.subUnits, rp.subUnits, delSet),
+        extraDebts: mergeArrayById(lp.extraDebts, rp.extraDebts, delMap),
+        materials: mergeArrayById(lp.materials, rp.materials, delMap),
+        notes: mergeArrayById(lp.notes, rp.notes, delMap),
+        photos: mergeArrayById(lp.photos, rp.photos, delMap),
+        plans: mergeArrayById(lp.plans, rp.plans, delMap),
+        ydeRecords: mergeArrayById(lp.ydeRecords, rp.ydeRecords, delMap),
+        transactions: mergeArrayById(lp.transactions, rp.transactions, delMap),
+        subUnits: mergeArrayById(lp.subUnits, rp.subUnits, delMap),
         socketSheets: mergedSockets,
         updatedAt: new Date(Math.max(toTs(lp.updatedAt), toTs(rp.updatedAt), Date.now())).toISOString()
       });
@@ -348,7 +408,7 @@ window.TNSync = (function () {
       if ((!match.budget || match.budget <= 0) && p.budget > 0) match.budget = p.budget;
       match.updatedAt = new Date().toISOString();
       absorbedIds.add(p.id);
-      delSet.add(p.id);
+      delMap[p.id] = Date.now();
     });
     if (absorbedIds.size > 0) {
       projects = projects.filter((p) => !absorbedIds.has(p.id));
@@ -358,7 +418,7 @@ window.TNSync = (function () {
     const nonProjCleanRe = /πορτοφολ|ταμειο|αναληψ|μεταφορ|επιστροφ.*φπα|εξοδ|προσωπικ|καρτα|κλεισιμο/;
     projects = projects.filter((p) => {
       if (String(p.id || '').startsWith('prj_vb_') && nonProjCleanRe.test(normGr(`${p.name || ''} ${p.location || ''}`))) {
-        delSet.add(p.id);
+        delMap[p.id] = Date.now();
         return false;
       }
       return true;
@@ -367,7 +427,7 @@ window.TNSync = (function () {
     // Drop untouched empty "Δείγμα Έργου" once real projects exist
     const nonSample = projects.filter((p) => !isEmptySampleProject(p));
     if (nonSample.length > 0 && nonSample.length < projects.length) {
-      projects.filter((p) => isEmptySampleProject(p)).forEach((p) => delSet.add(p.id));
+      projects.filter((p) => isEmptySampleProject(p)).forEach((p) => { delMap[p.id] = Date.now(); });
       projects = nonSample;
     }
 
@@ -378,16 +438,16 @@ window.TNSync = (function () {
     }
 
     // Drop dummy sample helper "Γιώργος" (55€) once real helpers exist
-    let mergedHelpers = mergeArrayById(localSt.helpers, remoteSt.helpers, delSet);
+    let mergedHelpers = mergeArrayById(localSt.helpers, remoteSt.helpers, delMap);
     const nonSampleHelpers = mergedHelpers.filter((h) => !(h && h.name === 'Γιώργος' && Number(h.amount) === 55 && h.payType === 'daily' && !h.phone));
     if (nonSampleHelpers.length > 0 && nonSampleHelpers.length < mergedHelpers.length) {
-      mergedHelpers.filter((h) => h && h.name === 'Γιώργος' && Number(h.amount) === 55).forEach((h) => delSet.add(h.id));
+      mergedHelpers.filter((h) => h && h.name === 'Γιώργος' && Number(h.amount) === 55).forEach((h) => { delMap[h.id] = Date.now(); });
       mergedHelpers = nonSampleHelpers;
     }
 
     const mergedAliases = Object.assign({}, remoteSt.materialAliases || {}, localSt.materialAliases || {});
     Object.keys(mergedAliases).forEach((ak) => {
-      if (delSet.has(`alias:${ak}`)) delete mergedAliases[ak];
+      if (delMap[`alias:${ak}`]) delete mergedAliases[ak];
     });
 
     return Object.assign({}, remoteSt, localSt, {
@@ -396,7 +456,8 @@ window.TNSync = (function () {
       helpers: mergedHelpers,
       workButtons: Array.from(new Set([...(localSt.workButtons || []), ...(remoteSt.workButtons || [])])),
       materialAliases: mergedAliases,
-      deletedIds: Array.from(delSet),
+      deletedAtMap: delMap,
+      deletedIds: Object.keys(delMap),
       seedVersion: Math.max(Number(localSt.seedVersion) || 0, Number(remoteSt.seedVersion) || 0),
       updatedAt: new Date().toISOString()
     });
@@ -405,7 +466,7 @@ window.TNSync = (function () {
   function mergeApothikiStates(localSt, remoteSt) {
     if (!localSt) return remoteSt;
     if (!remoteSt) return localSt;
-    const delSet = new Set([...(localSt.deletedIds || []), ...(remoteSt.deletedIds || [])]);
+    const delMap = mergeDeletedAtMaps(localSt, remoteSt);
     const lCutDate = String(localSt.syncCutoffDate || '');
     const rCutDate = String(remoteSt.syncCutoffDate || '');
     const mergedCutoffDate = lCutDate >= rCutDate ? lCutDate : rCutDate;
@@ -442,18 +503,47 @@ window.TNSync = (function () {
       autoYearlyReset: lAuto !== undefined ? lAuto : (rAuto !== undefined ? rAuto : true)
     });
     return Object.assign({}, remoteSt, localSt, {
-      items: mergeArrayById(localSt.items, remoteSt.items, delSet),
-      movements: mergeArrayById(localSt.movements, remoteSt.movements, delSet)
+      items: mergeArrayById(localSt.items, remoteSt.items, delMap),
+      movements: mergeArrayById(localSt.movements, remoteSt.movements, delMap)
         .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
-      pendingReceipts: mergeArrayById(localSt.pendingReceipts, remoteSt.pendingReceipts, delSet),
-      yearlyArchives: mergeArrayById(localSt.yearlyArchives, remoteSt.yearlyArchives, delSet).slice(0, 15),
+      pendingReceipts: mergeArrayById(localSt.pendingReceipts, remoteSt.pendingReceipts, delMap),
+      yearlyArchives: mergeArrayById(localSt.yearlyArchives, remoteSt.yearlyArchives, delMap).slice(0, 15),
       syncCutoffDate: mergedCutoffDate || '2026-12-12',
       syncCutoffAt: mergedCutoffAt,
       lastAnnualResetYear: mergedAnnualYear,
       settings: mergedSettings,
-      deletedIds: Array.from(delSet),
+      deletedAtMap: delMap,
+      deletedIds: Object.keys(delMap),
       updatedAt: new Date().toISOString()
     });
+  }
+
+  function mergeDebtsStates(localSt, remoteSt) {
+    if (!localSt && !remoteSt) return null;
+    const loc = (localSt && typeof localSt === 'object') ? localSt : {};
+    const rem = (remoteSt && typeof remoteSt === 'object') ? remoteSt : {};
+    const delMap = mergeDeletedAtMaps(loc, rem);
+    return {
+      supplierDebts: mergeArrayById(loc.supplierDebts, rem.supplierDebts, delMap),
+      manualReceivables: mergeArrayById(loc.manualReceivables, rem.manualReceivables, delMap),
+      deletedAtMap: delMap,
+      deletedIds: Object.keys(delMap),
+      updatedAt: new Date(Math.max(toTs(loc.updatedAt), toTs(rem.updatedAt), Date.now())).toISOString()
+    };
+  }
+
+  function mergePendingOffersStates(localSt, remoteSt) {
+    if (!localSt && !remoteSt) return null;
+    const loc = (localSt && typeof localSt === 'object') ? localSt : {};
+    const rem = (remoteSt && typeof remoteSt === 'object') ? remoteSt : {};
+    const delMap = mergeDeletedAtMaps(loc, rem);
+    return {
+      items: mergeArrayById(loc.items, rem.items, delMap)
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))),
+      deletedAtMap: delMap,
+      deletedIds: Object.keys(delMap),
+      updatedAt: new Date(Math.max(toTs(loc.updatedAt), toTs(rem.updatedAt), Date.now())).toISOString()
+    };
   }
 
   /* ---------------- Cross-App Bridges (Zero Double-Posting!) ---------------- */
@@ -1109,7 +1199,42 @@ window.TNSync = (function () {
       }
     });
 
-    if (importedPayments > 0 || createdProjects > 0 || importedHelpers > 0) {
+    // Pass 5: Propagate Vision Board DELETED payments -> remove matching transactions from Ημερολόγιο (strict timestamp check!)
+    let deletedPayments = 0;
+    const vbDelMap = mergeDeletedAtMaps(vb, null);
+    const activeVbPayIds = new Set((vb.payments || []).map((x) => String(x && x.id || '')).filter(Boolean));
+    if (!imer.deletedAtMap || typeof imer.deletedAtMap !== 'object') imer.deletedAtMap = {};
+    if (!Array.isArray(imer.deletedIds)) imer.deletedIds = [];
+    imer.projects.forEach((p) => {
+      if (!Array.isArray(p.transactions)) return;
+      const before = p.transactions.length;
+      p.transactions = p.transactions.filter((tx) => {
+        if (!tx) return false;
+        const vbPid = String(tx.vbPaymentId || (String(tx.id || '').startsWith('vb_pay_') ? String(tx.id).slice(7) : '')).trim();
+        const refKey = `imer_tx:${p.id}:${tx.id}`;
+        const delTs = Math.max(
+          vbPid ? (Number(vbDelMap[vbPid]) || 0) : 0,
+          Number(vbDelMap[refKey]) || 0,
+          Number(vbDelMap[tx.id]) || 0
+        );
+        const txTs = toTs(tx.updatedAt || tx.createdAt);
+        const isDeletedInVb = (delTs > 0 && delTs >= txTs) ||
+          (vbPid && tx.source === 'vision_board' && !activeVbPayIds.has(vbPid) && (vb.payments || []).length > 0);
+        if (isDeletedInVb) {
+          const tsNow = delTs > 1 ? delTs : Date.now();
+          imer.deletedAtMap[tx.id] = tsNow;
+          if (!imer.deletedIds.includes(tx.id)) imer.deletedIds.push(tx.id);
+          deletedPayments++;
+          return false;
+        }
+        return true;
+      });
+      if (p.transactions.length !== before) {
+        p.updatedAt = new Date().toISOString();
+      }
+    });
+
+    if (importedPayments > 0 || createdProjects > 0 || importedHelpers > 0 || deletedPayments > 0) {
       imer.updatedAt = new Date().toISOString();
       writeJson(STORAGE_KEYS.imerologio, imer);
       markDirty('imerologio');
@@ -1119,10 +1244,233 @@ window.TNSync = (function () {
       ok: true,
       importedPayments,
       importedHelpers,
+      deletedPayments,
       skippedPayments,
       createdProjects,
       matchedSummary
     };
+  }
+
+  // Propagate a project rename from Ημερολόγιο -> Vision Board (updates payments, expenses, helper, materials, projectExtras, quickItems!)
+  function renameProjectInVisionBoard(oldName, newName, newClient) {
+    const oldN = String(oldName || '').trim();
+    const newN = String(newName || '').trim();
+    if (!oldN || !newN || oldN === newN) return { ok: false, updated: 0 };
+    const vb = readJson(STORAGE_KEYS.visionBoard, null);
+    if (!vb || typeof vb !== 'object') return { ok: false, updated: 0 };
+    const normOld = normGr(oldN);
+    let updated = 0;
+    const nowTs = Date.now();
+
+    function matchesProj(str) {
+      const s = normGr(cleanVbProjectBaseName(str || ''));
+      return s && (s === normOld || s.includes(normOld) || normOld.includes(s));
+    }
+
+    ['payments', 'expenses', 'helper', 'materials', 'projectExtras', 'quickItems'].forEach((arrKey) => {
+      const arr = vb[arrKey];
+      if (!Array.isArray(arr)) return;
+      arr.forEach((row) => {
+        if (!row) return;
+        if (row.project && matchesProj(row.project)) {
+          const suffixM = String(row.project).match(/\s*\([^)]+\)\s*$/);
+          row.project = newN + (suffixM ? suffixM[0] : '');
+          if (newClient && !row.client) row.client = newClient;
+          row.updatedAt = nowTs;
+          updated++;
+        }
+      });
+    });
+
+    if (updated > 0) {
+      vb.pendingSync = true;
+      vb.updatedAt = nowTs;
+      writeJson(STORAGE_KEYS.visionBoard, vb);
+      pushVisionBoardQuickItemsToCloud();
+    }
+    return { ok: true, updated };
+  }
+
+  /* ---------------- Suite Debts & Pending Offers Helpers (100% Offline-First + Cloud Sync) ---------------- */
+  function getDebtsState() {
+    const d = readJson(STORAGE_KEYS.debts, null);
+    if (d && typeof d === 'object') {
+      if (!Array.isArray(d.supplierDebts)) d.supplierDebts = [];
+      if (!Array.isArray(d.manualReceivables)) d.manualReceivables = [];
+      if (!d.deletedAtMap || typeof d.deletedAtMap !== 'object') d.deletedAtMap = {};
+      if (!Array.isArray(d.deletedIds)) d.deletedIds = [];
+      return d;
+    }
+    return { supplierDebts: [], manualReceivables: [], deletedAtMap: {}, deletedIds: [], updatedAt: new Date().toISOString() };
+  }
+
+  function saveDebtsState(debtsObj) {
+    if (!debtsObj) return false;
+    debtsObj.updatedAt = new Date().toISOString();
+    debtsObj.deletedIds = Object.keys(debtsObj.deletedAtMap || {});
+    writeJson(STORAGE_KEYS.debts, debtsObj);
+    markDirty('debts');
+    return true;
+  }
+
+  function recordSupplierInvoiceBalance({ supplier, balance, invoiceDate, invoiceNo, note }) {
+    const supName = String(supplier || '').trim();
+    const balNum = Number(balance);
+    if (!supName || isNaN(balNum) || balNum < 0) return null;
+    const d = getDebtsState();
+    const normSup = normGr(supName);
+    const invDate = String(invoiceDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const now = new Date().toISOString();
+    let rec = d.supplierDebts.find((x) => x && normGr(x.supplier) === normSup);
+    if (rec) {
+      if (!rec.invoiceDate || invDate >= rec.invoiceDate) {
+        rec.balance = Math.round(balNum * 100) / 100;
+        rec.invoiceDate = invDate;
+        if (invoiceNo) rec.invoiceNo = String(invoiceNo).trim();
+        rec.source = 'pdf_invoice';
+        if (note) rec.note = String(note).trim();
+        rec.updatedAt = now;
+      }
+    } else {
+      rec = {
+        id: 'sdeb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        supplier: supName,
+        balance: Math.round(balNum * 100) / 100,
+        invoiceDate: invDate,
+        invoiceNo: String(invoiceNo || '').trim(),
+        source: 'pdf_invoice',
+        note: String(note || '').trim(),
+        payments: [],
+        updatedAt: now
+      };
+      d.supplierDebts.unshift(rec);
+    }
+    saveDebtsState(d);
+    return rec;
+  }
+
+  // Push Supplier Debt Payment OR Settled Extra Receivable -> Vision Board «⚡ Γρήγορη» (quickItems)
+  function pushDebtPaymentToVisionBoardQuick({ kind, title, client, projectName, amount, date, note, refId }) {
+    const amt = Math.round((Number(amount) || 0) * 100) / 100;
+    if (!(amt > 0)) return { ok: false };
+    const vbState = readJson(STORAGE_KEYS.visionBoard, null) || {
+      payments: [], expenses: [], helper: [], materials: [], projectExtras: [], quickItems: [], deletedIds: [], deletedAtMap: {}
+    };
+    if (!Array.isArray(vbState.quickItems)) vbState.quickItems = [];
+    const dt = String(date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const ref = refId || `debt_${kind}_${Date.now().toString(36)}`;
+    if (vbState.quickItems.some((q) => q && (q.id === ref || q.tnSyncRef === ref))) {
+      return { ok: true, duplicate: true };
+    }
+    const nowTs = Date.now();
+    let draft;
+    if (kind === 'supplier_payment') {
+      const noteText = `[Οφειλή Προμηθευτή: ${title || 'Προμηθευτής'}] ${note || 'Εξόφληση / Έμβασμα υλικών'}`.trim();
+      draft = {
+        id: ref,
+        tnSyncRef: ref,
+        sourceApp: 'suite_debts',
+        date: dt,
+        category: 'expense',
+        amount: amt,
+        expCategory: 'Υλικά',
+        note: noteText,
+        dedupKey: ['quick', dt, 'expense', amt.toFixed(2), noteText.toLowerCase()].join('|'),
+        updatedAt: nowTs
+      };
+    } else {
+      // Independent Extra Receivable -> Vision Board Γρήγορη (Έσοδα -> Πρόσθετα έσοδα!)
+      const noteText = `[Πρόσθετο Έσοδο${projectName ? ': ' + projectName : ''}] ${title || 'Εξόφληση οφειλής'}${note ? ' — ' + note : ''}`.trim();
+      draft = {
+        id: ref,
+        tnSyncRef: ref,
+        sourceApp: 'suite_debts',
+        date: dt,
+        category: 'income',
+        source: 'Πρόσθετα έσοδα',
+        payKind: 'final',
+        payMethod: 'Μετρητά',
+        vat: 'no',
+        client: client || projectName || title || 'Πρόσθετα έσοδα',
+        project: projectName || '',
+        amount: amt,
+        note: noteText,
+        dedupKey: ['quick', dt, 'income', amt.toFixed(2), noteText.toLowerCase()].join('|'),
+        updatedAt: nowTs
+      };
+    }
+    vbState.quickItems.unshift(draft);
+    vbState.pendingSync = true;
+    vbState.updatedAt = nowTs;
+    writeJson(STORAGE_KEYS.visionBoard, vbState);
+    pushVisionBoardQuickItemsToCloud();
+    return { ok: true, draft };
+  }
+
+  function getPendingOffersState() {
+    const p = readJson(STORAGE_KEYS.pendingOffers, null);
+    if (p && typeof p === 'object') {
+      if (!Array.isArray(p.items)) p.items = [];
+      if (!p.deletedAtMap || typeof p.deletedAtMap !== 'object') p.deletedAtMap = {};
+      if (!Array.isArray(p.deletedIds)) p.deletedIds = [];
+      return p;
+    }
+    return { items: [], deletedAtMap: {}, deletedIds: [], updatedAt: new Date().toISOString() };
+  }
+
+  function savePendingOffersState(obj) {
+    if (!obj) return false;
+    obj.updatedAt = new Date().toISOString();
+    obj.deletedIds = Object.keys(obj.deletedAtMap || {});
+    writeJson(STORAGE_KEYS.pendingOffers, obj);
+    markDirty('pendingOffers');
+    return true;
+  }
+
+  function enqueuePendingOfferFromProsfores(payload) {
+    if (!payload || !Array.isArray(payload.lines) || payload.lines.length === 0) return null;
+    const st = getPendingOffersState();
+    const now = new Date().toISOString();
+    const clientName = String(payload.clientName || '').trim();
+    const clientProject = String(payload.clientProject || '').trim();
+    const offerDate = String(payload.offerDate || now.slice(0, 10)).slice(0, 10);
+    const totalNet = Math.round((Number(payload.totalNet) || 0) * 100) / 100;
+    const totalGross = Math.round((Number(payload.totalGross) || totalNet) * 100) / 100;
+
+    const existing = st.items.find((x) =>
+      x && x.status === 'pending' &&
+      normGr(x.clientName) === normGr(clientName) &&
+      normGr(x.clientProject) === normGr(clientProject) &&
+      Math.abs((Number(x.totalNet) || 0) - totalNet) < 0.05
+    );
+    if (existing) {
+      existing.lines = payload.lines;
+      existing.totalNet = totalNet;
+      existing.totalGross = totalGross;
+      existing.offerDate = offerDate;
+      existing.updatedAt = now;
+      savePendingOffersState(st);
+      return existing;
+    }
+
+    const entry = {
+      id: 'poff_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      clientName: clientName || 'Νέος Πελάτης',
+      clientProject: clientProject || clientName || 'Νέο Έργο από Προσφορά',
+      offerDate,
+      totalNet,
+      totalGross,
+      vatIncluded: Boolean(payload.vatIncluded),
+      lines: payload.lines,
+      status: 'pending',
+      acceptedProjectId: '',
+      createdAt: now,
+      updatedAt: now
+    };
+    st.items.unshift(entry);
+    if (st.items.length > 30) st.items = st.items.slice(0, 30);
+    savePendingOffersState(st);
+    return entry;
   }
 
   // Bridge 2: myTimologio Quote -> Vision Board (Γρήγορη Καταχώρηση) & Αποθήκη Έδρας
@@ -1376,6 +1724,8 @@ window.TNSync = (function () {
           syncCfg: readJson(STORAGE_KEYS.prosforesSyncCfg, null)
         },
         reminders: readJson(STORAGE_KEYS.reminders, null),
+        debts: readJson(STORAGE_KEYS.debts, null),
+        pendingOffers: readJson(STORAGE_KEYS.pendingOffers, null),
         outbox: readJson(STORAGE_KEYS.outbox, [])
       }
     };
@@ -1452,6 +1802,14 @@ window.TNSync = (function () {
     if (apps.reminders && typeof apps.reminders === 'object') {
       const nextRem = isReplace ? apps.reminders : mergeRemindersStates(readJson(STORAGE_KEYS.reminders, null), apps.reminders);
       if (nextRem) { writeJson(STORAGE_KEYS.reminders, nextRem); markDirty('reminders'); }
+    }
+    if (apps.debts && typeof apps.debts === 'object') {
+      const nextDebts = isReplace ? apps.debts : mergeDebtsStates(readJson(STORAGE_KEYS.debts, null), apps.debts);
+      if (nextDebts) { writeJson(STORAGE_KEYS.debts, nextDebts); markDirty('debts'); }
+    }
+    if (apps.pendingOffers && typeof apps.pendingOffers === 'object') {
+      const nextPoff = isReplace ? apps.pendingOffers : mergePendingOffersStates(readJson(STORAGE_KEYS.pendingOffers, null), apps.pendingOffers);
+      if (nextPoff) { writeJson(STORAGE_KEYS.pendingOffers, nextPoff); markDirty('pendingOffers'); }
     }
     if (Array.isArray(apps.outbox)) { writeJson(STORAGE_KEYS.outbox, apps.outbox); markDirty('outbox'); }
     return true;
@@ -1618,6 +1976,18 @@ window.TNSync = (function () {
       if (merged) writeJson(STORAGE_KEYS.reminders, merged);
       return { changed: Boolean(merged), merged };
     }
+    if (appKey === 'debts') {
+      const localData = readJson(STORAGE_KEYS.debts, null);
+      const merged = mergeDebtsStates(localData, remoteData);
+      if (merged) writeJson(STORAGE_KEYS.debts, merged);
+      return { changed: Boolean(merged), merged };
+    }
+    if (appKey === 'pendingOffers') {
+      const localData = readJson(STORAGE_KEYS.pendingOffers, null);
+      const merged = mergePendingOffersStates(localData, remoteData);
+      if (merged) writeJson(STORAGE_KEYS.pendingOffers, merged);
+      return { changed: Boolean(merged), merged };
+    }
     return { changed: false, merged: null };
   }
 
@@ -1704,7 +2074,15 @@ window.TNSync = (function () {
           writeJson(storageKey, merged);
           const slim = Object.assign({}, merged);
           if (slim.catalog) slim.catalog = { sourceFile: slim.catalog.sourceFile || '', updatedAt: slim.catalog.updatedAt || '' };
-          if (slim.settings) slim.settings = { hasGeminiKey: Boolean(slim.settings.geminiApiKey), autoYearlyReset: slim.settings.autoYearlyReset !== false }; // Never upload API key to cloud!
+          if (slim.settings) {
+            slim.settings = {
+              geminiApiKey: String(slim.settings.geminiApiKey || '').trim(),
+              geminiModel: String(slim.settings.geminiModel || '').trim(),
+              geminiApiKeyUpdatedAt: slim.settings.geminiApiKeyUpdatedAt || '',
+              hasGeminiKey: Boolean(slim.settings.geminiApiKey),
+              autoYearlyReset: slim.settings.autoYearlyReset !== false
+            };
+          }
           await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, slim, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
         }
       } else if (appKey === 'mytimologio') {
@@ -1770,6 +2148,18 @@ window.TNSync = (function () {
           writeJson(storageKey, merged);
           await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, merged, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
         }
+      } else if (appKey === 'debts') {
+        merged = mergeDebtsStates(localData, remoteData);
+        if (merged) {
+          writeJson(storageKey, merged);
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, merged, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
+        }
+      } else if (appKey === 'pendingOffers') {
+        merged = mergePendingOffersStates(localData, remoteData);
+        if (merged) {
+          writeJson(storageKey, merged);
+          await fbFns.setDoc(ref, cleanForFirestore(Object.assign({}, merged, { _suiteSyncedAt: Date.now(), _suiteClientId: CLIENT_ID })));
+        }
       } else if (appKey === 'outbox') {
         const mergedList = mergeArrayById(localData || [], (remoteData && remoteData.items) || [], []);
         writeJson(storageKey, mergedList);
@@ -1801,24 +2191,30 @@ window.TNSync = (function () {
       const snap = await fbFns.getDoc(ref);
       const remote = snap.exists() ? (snap.data() || {}) : {};
       const local = readJson(STORAGE_KEYS.visionBoard, null) || {};
-      const delSet = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])].map(String));
-      const mergedQuick = mergeArrayById(local.quickItems || [], remote.quickItems || [], delSet);
-      const mergedHelper = mergeArrayById(local.helper || [], remote.helper || [], delSet);
+      const delMap = mergeDeletedAtMaps(local, remote);
+      const mergedQuick = mergeArrayById(local.quickItems || [], remote.quickItems || [], delMap);
+      const mergedHelper = mergeArrayById(local.helper || [], remote.helper || [], delMap);
       const mergedVb = Object.assign({}, remote, local, {
-        payments: mergeArrayById(local.payments || [], remote.payments || [], delSet),
-        expenses: mergeArrayById(local.expenses || [], remote.expenses || [], delSet),
+        payments: mergeArrayById(local.payments || [], remote.payments || [], delMap),
+        expenses: mergeArrayById(local.expenses || [], remote.expenses || [], delMap),
         helper: mergedHelper,
-        materials: mergeArrayById(local.materials || [], remote.materials || [], delSet),
-        projectExtras: mergeArrayById(local.projectExtras || [], remote.projectExtras || [], delSet),
+        materials: mergeArrayById(local.materials || [], remote.materials || [], delMap),
+        projectExtras: mergeArrayById(local.projectExtras || [], remote.projectExtras || [], delMap),
         quickItems: mergedQuick,
-        deletedIds: Array.from(delSet),
+        deletedAtMap: delMap,
+        deletedIds: Object.keys(delMap),
         updatedAt: Date.now()
       });
       writeJson(STORAGE_KEYS.visionBoard, mergedVb);
       await fbFns.setDoc(ref, cleanForFirestore({
+        payments: mergedVb.payments,
+        expenses: mergedVb.expenses,
         quickItems: mergedQuick,
         helper: mergedHelper,
-        deletedIds: Array.from(delSet),
+        materials: mergedVb.materials,
+        projectExtras: mergedVb.projectExtras,
+        deletedAtMap: delMap,
+        deletedIds: Object.keys(delMap),
         updatedAt: Date.now()
       }), { merge: true });
       return { ok: true, quickCount: mergedQuick.length, helperCount: mergedHelper.length };
@@ -1837,15 +2233,16 @@ window.TNSync = (function () {
       if (!snap.exists()) return { ok: false, message: 'Δεν βρέθηκε ακόμη έγγραφο Vision Board στο Cloud.' };
       const remote = snap.data() || {};
       const local = readJson(STORAGE_KEYS.visionBoard, null) || {};
-      const delSet = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])]);
+      const delMap = mergeDeletedAtMaps(local, remote);
       const merged = Object.assign({}, local, remote, {
-        payments: mergeArrayById(local.payments || [], remote.payments || [], delSet),
-        expenses: mergeArrayById(local.expenses || [], remote.expenses || [], delSet),
-        helper: mergeArrayById(local.helper || [], remote.helper || [], delSet),
-        materials: mergeArrayById(local.materials || [], remote.materials || [], delSet),
-        projectExtras: mergeArrayById(local.projectExtras || [], remote.projectExtras || [], delSet),
-        quickItems: mergeArrayById(local.quickItems || [], remote.quickItems || [], delSet),
-        deletedIds: Array.from(delSet)
+        payments: mergeArrayById(local.payments || [], remote.payments || [], delMap),
+        expenses: mergeArrayById(local.expenses || [], remote.expenses || [], delMap),
+        helper: mergeArrayById(local.helper || [], remote.helper || [], delMap),
+        materials: mergeArrayById(local.materials || [], remote.materials || [], delMap),
+        projectExtras: mergeArrayById(local.projectExtras || [], remote.projectExtras || [], delMap),
+        quickItems: mergeArrayById(local.quickItems || [], remote.quickItems || [], delMap),
+        deletedAtMap: delMap,
+        deletedIds: Object.keys(delMap)
       });
       writeJson(STORAGE_KEYS.visionBoard, merged);
       return { ok: true, paymentsCount: (merged.payments || []).length, data: merged };
@@ -1857,7 +2254,7 @@ window.TNSync = (function () {
   async function syncAllCloud() {
     const results = {};
     results.visionBoard = await pullVisionBoardFromCloud();
-    for (const key of ['imerologio', 'apothiki', 'mytimologio', 'prosfores', 'reminders', 'outbox']) {
+    for (const key of ['imerologio', 'apothiki', 'mytimologio', 'prosfores', 'reminders', 'debts', 'pendingOffers', 'outbox']) {
       results[key] = await syncAppDoc(key);
       if (results[key].needsAuth || results[key].offline) break;
     }
@@ -2093,12 +2490,23 @@ window.TNSync = (function () {
     getMeta,
     markDirty,
     mergeArrayById,
+    mergeDeletedAtMaps,
     mergeImerologioStates,
     mergeApothikiStates,
     mergeRemindersStates,
+    mergeDebtsStates,
+    mergePendingOffersStates,
     syncImerologioToVisionBoard,
     syncDailyHelperToVisionBoard,
     syncVisionBoardToImerologio,
+    renameProjectInVisionBoard,
+    getDebtsState,
+    saveDebtsState,
+    recordSupplierInvoiceBalance,
+    pushDebtPaymentToVisionBoardQuick,
+    getPendingOffersState,
+    savePendingOffersState,
+    enqueuePendingOfferFromProsfores,
     sendMyTimologioQuote,
     syncSuiteToApothiki,
     syncImerologioMaterialChange,

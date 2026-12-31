@@ -1198,6 +1198,7 @@ window.RenderEpimetrisi = (function () {
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:34px; text-align:center;" title="Τσεκάρισμα εκτελεσμένης εργασίας">✓</th>
                   <th>Εργασία / Κατηγορία</th>
                   <th class="num" style="width:76px;">Προσφ.</th>
                   <th class="num" style="width:155px;">Εκτελεσμένη</th>
@@ -1218,7 +1219,10 @@ window.RenderEpimetrisi = (function () {
                     ? `<span class="pill pill-rose" style="font-size:0.68rem;">+${fmtQty(e - p)} υπέρβ.</span>`
                     : (isDone ? `<span class="pill pill-green" style="font-size:0.68rem;">✓ OK</span>` : '');
                   return `
-                    <tr>
+                    <tr style="${e > 0 ? 'background:#f0fdf4;' : ''}">
+                      <td style="text-align:center;">
+                        <input type="checkbox" data-ep-chk="${it.id}" ${e > 0 ? 'checked' : ''} style="width:17px; height:17px; cursor:pointer;" title="Τσεκάρισμα: συμπληρώνει την εκτελεσμένη ποσότητα" />
+                      </td>
                       <td>
                         <div style="font-weight:700; font-size:0.84rem;">
                           ${it.code ? `<span style="color:var(--primary);">[${S.escapeHtml(it.code)}]</span> ` : ''}${S.escapeHtml(it.description)}
@@ -1347,6 +1351,24 @@ window.RenderEpimetrisi = (function () {
       b.addEventListener('click', () => {
         statusFilter = b.getAttribute('data-ep-st');
         window.App.render();
+      });
+    });
+
+    // Checkmark toggle: 1-tap marks plannedQty (or 1) as executed, or resets to 0!
+    main.querySelectorAll('[data-ep-chk]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const prevY = window.scrollY;
+        const it = ep.items.find((x) => x.id === chk.getAttribute('data-ep-chk'));
+        if (!it) return;
+        if (chk.checked) {
+          it.executedQty = (Number(it.plannedQty) || 0) > 0 ? Number(it.plannedQty) : 1;
+        } else {
+          it.executedQty = 0;
+        }
+        it.updatedAt = new Date().toISOString();
+        touchEpimetrisi(project);
+        window.App.render();
+        window.scrollTo(0, prevY);
       });
     });
 

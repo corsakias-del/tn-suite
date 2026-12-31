@@ -957,7 +957,7 @@
 
     <!-- App Version Footer (Hidden on Print / PDF) -->
     <div class="no-print mt-6 pt-3 border-t border-gray-200/80 text-center text-[11px] text-gray-400 font-medium">
-      ΝΤ Προσφορές • <span id="footer-version-text" class="font-semibold text-gray-500">Έκδοση v2.3 — 30/12/2026</span>
+      ΝΤ Προσφορές • <span id="footer-version-text" class="font-semibold text-gray-500">Έκδοση v2.4 — 31/12/2026</span>
     </div>
   </main>
 
@@ -3007,11 +3007,38 @@
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
+    function queueOfferForImerologio() {
+      if (!window.TNSync || typeof window.TNSync.enqueuePendingOfferFromProsfores !== "function") return;
+      try {
+        const totals = getOfferTotals();
+        if (!totals || !Array.isArray(totals.lines) || totals.lines.length === 0) return;
+        const mappedLines = totals.lines.map((l) => ({
+          code: l.sheetAA ? String(l.sheetAA) : (l.id ? String(l.id) : ""),
+          category: l.category || "Εργασίες Προσφοράς",
+          description: l.desc || "",
+          unit: l.unit || "τεμάχιο",
+          qty: Number(l.qty) || 0,
+          unitPrice: Number(l.unitPrice != null ? l.unitPrice : l.price) || 0
+        })).filter((x) => x.description && x.qty > 0);
+        if (!mappedLines.length) return;
+        window.TNSync.enqueuePendingOfferFromProsfores({
+          clientName: meta.clientName || "",
+          clientProject: meta.clientProject || "",
+          offerDate: meta.offerDate || new Date().toISOString().slice(0, 10),
+          totalNet: totals.roundedNet != null ? totals.roundedNet : totals.subtotal,
+          totalGross: totals.total,
+          vatIncluded: Boolean(meta.includeVat),
+          lines: mappedLines
+        });
+      } catch (e) {}
+    }
+
     async function sharePdf() {
       setPdfLoaderVisible(true);
       try {
         const blob = await generatePdfBlob();
         saveCurrentOfferToHistory(true);
+        queueOfferForImerologio();
         const pdfFile = new File([blob], PDF_FILENAME, { type: "application/pdf" });
 
         // Στέλνουμε ΜΟΝΟ το files array ώστε το Viber / WhatsApp / Gmail να το
@@ -3041,8 +3068,9 @@
       try {
         const blob = await generatePdfBlob();
         saveCurrentOfferToHistory(true);
+        queueOfferForImerologio();
         triggerBlobDownload(blob, PDF_FILENAME);
-        showToast("Το PDF αποθηκεύτηκε: " + PDF_FILENAME);
+        showToast("Το PDF αποθηκεύτηκε & στάλθηκε προς επιβεβαίωση στο Ημερολόγιο!");
       } catch (err) {
         console.error("PDF download error:", err);
         showToast("Σφάλμα κατά τη δημιουργία PDF.");
@@ -3053,6 +3081,7 @@
 
     function printOffer() {
       saveCurrentOfferToHistory(true);
+      queueOfferForImerologio();
       window.print();
     }
 
