@@ -1949,8 +1949,11 @@ window.TNSync = (function () {
       apState.updatedAt = nowIso;
       writeJson(STORAGE_KEYS.apothiki, apState);
       markDirty('apothiki');
-      if (fbReady && currentUser && canUseCloudSdk()) {
-        syncAppDoc('apothiki').catch(() => {});
+      // Ensure immediate Cloud push even if myTimologio Cloud SDK hasn't finished lazy-init yet!
+      if (canUseCloudSdk()) {
+        initCloud().then((r) => {
+          if (r && r.ok && currentUser) syncAppDoc('apothiki').catch(() => {});
+        }).catch(() => {});
       }
     }
     return deducted;
