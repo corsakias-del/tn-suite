@@ -2445,10 +2445,23 @@ window.ApothikiApp = (function () {
     });
     main.querySelectorAll('[data-del-mov]').forEach((b) => {
       b.addEventListener('click', () => {
-        if (!confirm('Να διαγραφεί αυτή η κίνηση από το ιστορικό της Αποθήκης;\n(Δεν επηρεάζει Ημερολόγιο/Vision Board και δεν θα ξαναεισαχθεί από συγχρονισμό.)')) return;
-        S.deleteMovement(b.getAttribute('data-del-mov'));
+        const movId = b.getAttribute('data-del-mov');
+        const mv = (S.get().movements || []).find((x) => x && x.id === movId);
+        const qtyAbs = mv ? S.formatQty(Math.abs(Number(mv.qtyDelta) || 0)) : '';
+        const unitLbl = mv ? (mv.unit || 'ΤΕΜ') : '';
+        const isOutMov = mv && Number(mv.qtyDelta) < 0;
+        const impactLine = mv
+          ? (isOutMov
+              ? `↩️ Η διαγραφή θα ΕΠΙΣΤΡΕΨΕΙ +${qtyAbs} ${unitLbl} πίσω στο υπόλοιπο της Αποθήκης!`
+              : `➖ Η διαγραφή θα ΑΦΑΙΡΕΣΕΙ −${qtyAbs} ${unitLbl} από το υπόλοιπο της Αποθήκης!`)
+          : 'Το υπόλοιπο του υλικού θα ενημερωθεί αυτόματα.';
+        const titleLine = mv ? `«${mv.description || mv.code || 'Υλικό'}» (${isOutMov ? '−' : '+'}${qtyAbs} ${unitLbl})` : 'αυτή η κίνηση';
+        if (!confirm(`Να διαγραφεί ${titleLine} από το ιστορικό της Αποθήκης;\n\n${impactLine}\n(Δεν επηρεάζει Ημερολόγιο/Vision Board και δεν θα ξαναεισαχθεί από συγχρονισμό.)`)) return;
+        S.deleteMovement(movId);
         render();
-        toast('Η κίνηση αφαιρέθηκε (κλειδώθηκε από επανεισαγωγή)');
+        toast(mv && isOutMov
+          ? `↩️ Διαγράφηκε — επιστράφηκαν +${qtyAbs} ${unitLbl} πίσω στην Αποθήκη!`
+          : `✓ Η κίνηση διαγράφηκε${mv ? ' (−' + qtyAbs + ' ' + unitLbl + ' από το υπόλοιπο)' : ''}`);
       });
     });
   }
