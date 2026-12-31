@@ -1573,6 +1573,80 @@ window.ApothikiApp = (function () {
       handleDetectedCode(val);
     });
 
+    // Shared Credit-vs-Cash Invoice Payment-Terms Router (used by BOTH PDF & Gemini Invoice Photo!)
+    function routeInvoicePaymentMeta(meta, fileName, sourceLabel) {
+      let balMsg = '';
+      if (!meta || !window.TNSync) return balMsg;
+      const isCredit = meta.paymentTerms === 'credit';
+      const isPaidNow = meta.paymentTerms === 'cash' || meta.paymentTerms === 'card' || meta.paymentTerms === 'bank';
+      const hasAccBal = Number(meta.accountBalance) > 0;
+      const hasInvTot = Number(meta.invoiceTotal) > 0;
+      const srcTag = sourceLabel || 'PDF';
+
+      if (isCredit) {
+        if ((hasAccBal || hasInvTot) && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
+          const balRec = window.TNSync.recordSupplierInvoiceBalance({
+            supplier: meta.supplier,
+            balance: hasAccBal ? meta.accountBalance : 0,
+            invoiceTotal: hasInvTot ? meta.invoiceTotal : 0,
+            paymentTerms: 'credit',
+            invoiceDate: meta.invoiceDate,
+            invoiceNo: meta.invoiceNo,
+            note: `Επί Πιστώσει • ${srcTag}: ${fileName}`,
+            sourceApp: 'apothiki'
+          });
+          if (balRec && balRec._syncStatus === 'unchanged') {
+            balMsg = ` • 💰 Επί Πιστώσει (${meta.supplier}): ήδη ενημερωμένο στις Υποχρεώσεις (${S.formatMoney(balRec.balance)})`;
+          } else if (balRec && balRec._syncStatus === 'older_ignored') {
+            balMsg = ` • ℹ️ Παλαιότερο τιμολόγιο ${meta.supplier} (κρατήθηκε νεότερο υπόλοιπο)`;
+          } else if (balRec && balRec._syncStatus === 'added') {
+            balMsg = ` • 🔔 Επί Πιστώσει → Υποχρεώσεις: +${S.formatMoney(meta.invoiceTotal)} στον ${meta.supplier} (νέο υπόλ. ${S.formatMoney(balRec.balance)})`;
+          } else if (balRec) {
+            balMsg = ` • 🔔 Επί Πιστώσει → Υποχρεώσεις & Cloud: ${meta.supplier} ${S.formatMoney(balRec.balance)}`;
+          }
+        }
+      } else if (isPaidNow && hasInvTot) {
+        if (typeof window.TNSync.pushPaidInvoiceToVisionBoardQuick === 'function') {
+          window.TNSync.pushPaidInvoiceToVisionBoardQuick({
+            supplier: meta.supplier,
+            invoiceNo: meta.invoiceNo,
+            invoiceTotal: meta.invoiceTotal,
+            paymentMethod: meta.paymentMethodLabel || 'Μετρητά',
+            date: meta.invoiceDate,
+            note: `${srcTag} Αποθήκης: ${fileName}`
+          });
+          balMsg = ` • ⚡ ${meta.paymentMethodLabel || 'Πληρωμένο'} (${S.formatMoney(meta.invoiceTotal)}) → στάλθηκε στη Γρήγορη VB για επιβεβαίωση`;
+        }
+        if (hasAccBal && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
+          window.TNSync.recordSupplierInvoiceBalance({
+            supplier: meta.supplier,
+            balance: meta.accountBalance,
+            invoiceDate: meta.invoiceDate,
+            invoiceNo: meta.invoiceNo,
+            note: `${srcTag}: ${fileName}`,
+            sourceApp: 'apothiki'
+          });
+        }
+      } else if (hasAccBal && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
+        const balRec = window.TNSync.recordSupplierInvoiceBalance({
+          supplier: meta.supplier,
+          balance: meta.accountBalance,
+          invoiceDate: meta.invoiceDate,
+          invoiceNo: meta.invoiceNo,
+          note: `${srcTag}: ${fileName}`,
+          sourceApp: 'apothiki'
+        });
+        if (balRec && balRec._syncStatus === 'unchanged') {
+          balMsg = ` • 💰 Υπόλοιπο ${meta.supplier} (${S.formatMoney(meta.accountBalance)}) ήδη ενημερωμένο στις Υποχρεώσεις`;
+        } else if (balRec && balRec._syncStatus === 'older_ignored') {
+          balMsg = ` • ℹ️ Παλαιότερο τιμολόγιο ${meta.supplier} (κρατήθηκε νεότερο υπόλοιπο)`;
+        } else if (balRec) {
+          balMsg = ` • 🔔 Υποχρεώσεις & Cloud Sync: ${meta.supplier} ${S.formatMoney(meta.accountBalance)}`;
+        }
+      }
+      return balMsg;
+    }
+
     // PDF Invoice Import (Gemini AI PDF Vision OR 100% Offline PDF text extractor)
     const photoStatus = main.querySelector('#photo-vision-status');
     const getLiveApiKey = () => String((S.get().settings && S.get().settings.geminiApiKey) || '').trim();
@@ -1583,78 +1657,7 @@ window.ApothikiApp = (function () {
       photoStatus.textContent = `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (100% Offline)…`;
       try {
         const res = await Scanner.analyzeInvoicePdf(file, liveKey);
-        let balMsg = '';
-        const meta = res.invoiceMeta || null;
-        if (meta && window.TNSync) {
-          const isCredit = meta.paymentTerms === 'credit';
-          const isPaidNow = meta.paymentTerms === 'cash' || meta.paymentTerms === 'card' || meta.paymentTerms === 'bank';
-          const hasAccBal = Number(meta.accountBalance) > 0;
-          const hasInvTot = Number(meta.invoiceTotal) > 0;
-
-          if (isCredit) {
-            // «Επί Πιστώσει»: NEVER send total to Vision Board Quick / Materials — ONLY update Supplier Obligations!
-            if ((hasAccBal || hasInvTot) && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
-              const balRec = window.TNSync.recordSupplierInvoiceBalance({
-                supplier: meta.supplier,
-                balance: hasAccBal ? meta.accountBalance : 0,
-                invoiceTotal: hasInvTot ? meta.invoiceTotal : 0,
-                paymentTerms: 'credit',
-                invoiceDate: meta.invoiceDate,
-                invoiceNo: meta.invoiceNo,
-                note: `Επί Πιστώσει • PDF: ${file.name}`,
-                sourceApp: 'apothiki'
-              });
-              if (balRec && balRec._syncStatus === 'unchanged') {
-                balMsg = ` • 💰 Επί Πιστώσει (${meta.supplier}): ήδη ενημερωμένο στις Υποχρεώσεις (${S.formatMoney(balRec.balance)})`;
-              } else if (balRec && balRec._syncStatus === 'older_ignored') {
-                balMsg = ` • ℹ️ Παλαιότερο τιμολόγιο ${meta.supplier} (κρατήθηκε νεότερο υπόλοιπο)`;
-              } else if (balRec && balRec._syncStatus === 'added') {
-                balMsg = ` • 🔔 Επί Πιστώσει → Υποχρεώσεις: +${S.formatMoney(meta.invoiceTotal)} στον ${meta.supplier} (νέο υπόλ. ${S.formatMoney(balRec.balance)})`;
-              } else if (balRec) {
-                balMsg = ` • 🔔 Επί Πιστώσει → Υποχρεώσεις & Cloud: ${meta.supplier} ${S.formatMoney(balRec.balance)}`;
-              }
-            }
-          } else if (isPaidNow && hasInvTot) {
-            // Paid immediately (Μετρητοίς / Κάρτα / Τράπεζα): send invoice total to Vision Board «⚡ Γρήγορη» for confirmation!
-            if (typeof window.TNSync.pushPaidInvoiceToVisionBoardQuick === 'function') {
-              window.TNSync.pushPaidInvoiceToVisionBoardQuick({
-                supplier: meta.supplier,
-                invoiceNo: meta.invoiceNo,
-                invoiceTotal: meta.invoiceTotal,
-                paymentMethod: meta.paymentMethodLabel || 'Μετρητά',
-                date: meta.invoiceDate,
-                note: `PDF Αποθήκης: ${file.name}`
-              });
-              balMsg = ` • ⚡ ${meta.paymentMethodLabel || 'Πληρωμένο'} (${S.formatMoney(meta.invoiceTotal)}) → στάλθηκε στη Γρήγορη VB για επιβεβαίωση`;
-            }
-            if (hasAccBal && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
-              window.TNSync.recordSupplierInvoiceBalance({
-                supplier: meta.supplier,
-                balance: meta.accountBalance,
-                invoiceDate: meta.invoiceDate,
-                invoiceNo: meta.invoiceNo,
-                note: `PDF: ${file.name}`,
-                sourceApp: 'apothiki'
-              });
-            }
-          } else if (hasAccBal && typeof window.TNSync.recordSupplierInvoiceBalance === 'function') {
-            const balRec = window.TNSync.recordSupplierInvoiceBalance({
-              supplier: meta.supplier,
-              balance: meta.accountBalance,
-              invoiceDate: meta.invoiceDate,
-              invoiceNo: meta.invoiceNo,
-              note: `PDF: ${file.name}`,
-              sourceApp: 'apothiki'
-            });
-            if (balRec && balRec._syncStatus === 'unchanged') {
-              balMsg = ` • 💰 Υπόλοιπο ${meta.supplier} (${S.formatMoney(meta.accountBalance)}) ήδη ενημερωμένο στις Υποχρεώσεις`;
-            } else if (balRec && balRec._syncStatus === 'older_ignored') {
-              balMsg = ` • ℹ️ Παλαιότερο τιμολόγιο ${meta.supplier} (κρατήθηκε νεότερο υπόλοιπο)`;
-            } else if (balRec) {
-              balMsg = ` • 🔔 Υποχρεώσεις & Cloud Sync: ${meta.supplier} ${S.formatMoney(meta.accountBalance)}`;
-            }
-          }
-        }
+        const balMsg = routeInvoicePaymentMeta(res.invoiceMeta || null, file.name, 'PDF');
         if (res.items && res.items.length > 0) {
           res.items.forEach((d) => {
             S.enqueuePendingReceipt({
@@ -1828,6 +1831,7 @@ window.ApothikiApp = (function () {
           photoStatus.textContent = '🤖 Ανάγνωση γραμμών τιμολογίου με Gemini AI…';
           try {
             const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, liveKey, 'invoice');
+            const balMsg = routeInvoicePaymentMeta(detected && detected.invoiceMeta ? detected.invoiceMeta : null, file.name, 'Φωτό Τιμολ.');
             if (detected.length > 0) {
               detected.forEach((d) => {
                 S.enqueuePendingReceipt({
@@ -1844,7 +1848,11 @@ window.ApothikiApp = (function () {
                 });
               });
               render();
-              toast(`AI εντόπισε ${detected.length} υλικά → Προς Παραλαβή!`);
+              toast(`AI εντόπισε ${detected.length} υλικά → Προς Παραλαβή!${balMsg}`);
+              return;
+            } else if (balMsg) {
+              render();
+              toast(`Ενημερώθηκαν στοιχεία τιμολογίου${balMsg}`);
               return;
             }
           } catch (aiErr) {

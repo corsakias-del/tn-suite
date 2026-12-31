@@ -257,6 +257,74 @@
       font-size: 0.76rem;
       font-family: inherit;
     }
+    /* Universal Suite Search & Monthly Backup Pill */
+    .suite-search-box {
+      margin-bottom: 16px;
+      position: relative;
+    }
+    .suite-search-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .suite-search-inp {
+      flex: 1;
+      min-width: 220px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(15, 23, 42, 0.88);
+      color: var(--ink);
+      font-size: 0.88rem;
+      font-family: inherit;
+    }
+    .suite-search-inp:focus {
+      outline: none;
+      border-color: rgba(245,158,11,0.6);
+      box-shadow: 0 0 0 2px rgba(245,158,11,0.18);
+    }
+    .suite-search-results {
+      margin-top: 8px;
+      background: var(--surface);
+      border: 1px solid rgba(245,158,11,0.38);
+      border-radius: 13px;
+      padding: 10px;
+      display: grid;
+      gap: 7px;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .sr-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(30,41,59,0.85);
+      border: 1px solid rgba(255,255,255,0.07);
+      text-decoration: none;
+      color: var(--ink);
+      font-size: 0.8rem;
+    }
+    .sr-row:hover { border-color: rgba(245,158,11,0.48); }
+    .backup-remind-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: rgba(245,158,11,0.16);
+      border: 1px solid rgba(245,158,11,0.45);
+      color: #fcd34d;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .backup-remind-pill:hover { background: rgba(245,158,11,0.26); }
   </style>
 </head>
 <body>
@@ -268,7 +336,7 @@
         <div>
           <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ΝΤ Web Suite
-            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.10 • 31/12/2026</span>
+            <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.35);">v2.11 • 31/12/2026</span>
           </h1>
           <p>Νεκτάριος Τομπούδης • Ενιαίος Κόμβος Εφαρμογών, Έργων, Αποθήκης &amp; Οικονομικών</p>
         </div>
@@ -291,6 +359,15 @@
       </div>
     </a>
 
+    <!-- Universal Suite Search + Subtle Monthly Master Backup Reminder -->
+    <section class="suite-search-box" aria-label="Αναζήτηση σε όλη τη Σουίτα">
+      <div class="suite-search-row">
+        <input type="search" id="suite-global-search" class="suite-search-inp" placeholder="🔍 Αναζήτηση έργου, πελάτη, προμηθευτή ή υλικού σε όλη τη Σουίτα (π.χ. Λιαμίδης, Μυλωνάς)…" />
+        <button type="button" id="btn-monthly-backup-pill" class="backup-remind-pill" hidden title="Κλικ για άμεση λήψη πλήρους Master Backup (.json)">🛡️ Ώρα για μηνιαίο Backup</button>
+      </div>
+      <div id="suite-search-results" class="suite-search-results" hidden></div>
+    </section>
+
     <!-- 6 App Cards -->
     <section class="apps-grid">
       <a class="app-card" href="./imerologio-ergou/index.html">
@@ -309,7 +386,7 @@
         <div>
           <div class="app-head">
             <div class="app-ico">📊</div>
-            <span class="app-tag emerald">Οικονομικά v16.1</span>
+            <span class="app-tag emerald">Οικονομικά v16.2</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">Vision Board 2027 <span id="vb-quick-alert-badge" hidden style="font-size:0.68rem;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.22);color:#fcd34d;border:1px solid rgba(245,158,11,0.55);"></span></h3>
           <p class="app-desc">Κεντρικός έλεγχος ταμείου, εισπράξεις, ΦΠΑ τριμήνου, πάγια, αποθεματικό, βοηθός &amp; σύνοψη.</p>
@@ -333,7 +410,7 @@
         <div>
           <div class="app-head">
             <div class="app-ico">📦</div>
-            <span class="app-tag">Έδρα • v3.3</span>
+            <span class="app-tag">Έδρα • v3.4</span>
           </div>
           <h3 class="app-title" style="margin-top:10px;">Αποθήκη Έδρας</h3>
           <p class="app-desc">Ενδεικτικό υπόλοιπο υλικών, υποείδη/χρώματα, επιστροφές από έργα, παραλαβή με PDF/AI &amp; QR.</p>
@@ -435,7 +512,7 @@
     </section>
 
       <footer class="footer">
-      ΝΤ Web Suite <strong>v2.10</strong> (31/12/2026) • Νεκτάριος Τομπούδης • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
+      ΝΤ Web Suite <strong>v2.11</strong> (31/12/2026) • Νεκτάριος Τομπούδης • 100% Offline-First PWA • Ριζικός Φάκελος Έργων OneDrive: 2026, 2027, 2028…
     </footer>
   </div>
 
@@ -803,8 +880,26 @@
         refreshKpis();
       });
 
-      // Master Backup / Restore
-      document.getElementById('btn-master-export').addEventListener('click', () => {
+      // Master Backup / Restore + Monthly (>30 days) gentle reminder
+      const BK_TS_KEY = 'tn_suite_last_master_backup_at';
+      function updateMonthlyBackupReminder() {
+        const pill = document.getElementById('btn-monthly-backup-pill');
+        if (!pill) return;
+        const lastTs = Number(localStorage.getItem(BK_TS_KEY) || 0);
+        const imer = readKey(TS.STORAGE_KEYS.imerologio);
+        const vb = readKey(TS.STORAGE_KEYS.visionBoard);
+        const hasAnyData = Boolean((imer && imer.projects && imer.projects.length) || (vb && vb.payments && vb.payments.length));
+        if (!hasAnyData) { pill.hidden = true; return; }
+        const daysSince = lastTs > 0 ? Math.floor((Date.now() - lastTs) / 86400000) : 999;
+        if (daysSince >= 30) {
+          pill.hidden = false;
+          pill.textContent = lastTs > 0 ? `🛡️ Backup (${daysSince} ημ. πριν)` : '🛡️ Λήψη 1ου Master Backup';
+        } else {
+          pill.hidden = true;
+        }
+      }
+
+      function triggerMasterBackupDownload() {
         const payload = TS.buildMasterBackup();
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -813,8 +908,121 @@
         a.download = `tn-suite-master-backup-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
-        document.getElementById('bk-msg').textContent = '✓ Κατέβηκε το Master Backup όλης της ΝΤ Suite!';
-      });
+        try { localStorage.setItem(BK_TS_KEY, String(Date.now())); } catch (_) {}
+        updateMonthlyBackupReminder();
+        document.getElementById('bk-msg').textContent = '✓ Κατέβηκε το Master Backup όλης της ΝΤ Suite! (Επόμενη υπενθύμιση σε 30 ημέρες)';
+      }
+
+      document.getElementById('btn-master-export').addEventListener('click', triggerMasterBackupDownload);
+      const pillBk = document.getElementById('btn-monthly-backup-pill');
+      if (pillBk) pillBk.addEventListener('click', triggerMasterBackupDownload);
+
+      // Universal Offline Suite Search (Ημερολόγιο, Vision Board, Υποχρεώσεις/Προμηθευτές, Αποθήκη, Προσφορές)
+      const searchInp = document.getElementById('suite-global-search');
+      const searchOut = document.getElementById('suite-search-results');
+      function escSr(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+      function fmtSrEur(v) { return (Number(v) || 0).toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
+
+      function runSuiteSearch() {
+        if (!searchInp || !searchOut) return;
+        const q = normGrRem(searchInp.value).trim();
+        if (q.length < 2) { searchOut.hidden = true; searchOut.innerHTML = ''; return; }
+        const toks = q.split(/\s+/).filter(Boolean);
+        const hitsText = (s) => {
+          const ns = normGrRem(s);
+          return toks.every((t) => ns.includes(t));
+        };
+        const rows = [];
+
+        // 1. Ημερολόγιο Έργου (Έργα)
+        const imer = readKey(TS.STORAGE_KEYS.imerologio);
+        (imer && imer.projects || []).forEach((p) => {
+          if (!p || !hitsText(`${p.name || ''} ${p.employer || ''} ${p.location || ''}`)) return;
+          const b = Number(p.budget) || 0;
+          const inc = (p.transactions || []).filter((t) => t && t.kind === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          const days = Object.keys(p.diaryDays || {}).sort();
+          const lastDay = days.length ? days[days.length - 1] : '';
+          rows.push(`<a class="sr-row" href="./imerologio-ergou/index.html">
+            <div><strong>📒 ${escSr(p.name)}</strong> <span style="color:var(--muted);font-size:0.72rem;">(${p.status === 'completed' ? 'Ολοκληρωμένο' : 'Ενεργό'}${p.employer ? ' · ' + escSr(p.employer) : ''})</span>
+              <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${b > 0 ? `Προϋπ: ${fmtSrEur(b)} • Εισπρ: ${fmtSrEur(inc)} • Υπόλ: ${fmtSrEur(Math.max(0, b - inc))}` : `Εισπρ: ${fmtSrEur(inc)}`}${lastDay ? ` • Τελευτ. μέρα: ${lastDay}` : ''}</div>
+            </div>
+            <span style="color:#fcd34d;font-weight:700;white-space:nowrap;">Ημερολόγιο →</span>
+          </a>`);
+        });
+
+        // 2. Υποχρεώσεις & Οφειλές (Προμηθευτές + Χειροκίνητες οφειλές)
+        const debts = TS.getDebtsState ? TS.getDebtsState() : { supplierDebts: [], manualReceivables: [] };
+        (debts.supplierDebts || []).forEach((s) => {
+          if (!s || !hitsText(`${s.supplier || ''} ${s.invoiceNo || ''} ${s.note || ''}`)) return;
+          rows.push(`<a class="sr-row" href="./ypoxreoseis/index.html?tab=suppliers">
+            <div><strong>🏭 ${escSr(s.supplier)}</strong> <span style="color:#fda4af;font-weight:800;">Υπόλοιπο: ${fmtSrEur(s.balance)}</span>
+              <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${s.invoiceNo ? 'Τιμολ. ' + escSr(s.invoiceNo) + ' · ' : ''}${escSr(s.invoiceDate || '')}</div>
+            </div>
+            <span style="color:#fda4af;font-weight:700;white-space:nowrap;">Προμηθευτές →</span>
+          </a>`);
+        });
+        (debts.manualReceivables || []).filter((mr) => mr && mr.status !== 'paid').forEach((mr) => {
+          if (!hitsText(`${mr.title || ''} ${mr.projectName || ''} ${mr.client || ''}`)) return;
+          const rem = Math.max(0, (Number(mr.amount) || 0) - (Number(mr.paidAmount) || 0));
+          rows.push(`<a class="sr-row" href="./ypoxreoseis/index.html?tab=receivables">
+            <div><strong>💚 ${escSr(mr.title)}</strong> <span style="color:#6ee7b7;font-weight:800;">${fmtSrEur(rem)}</span>
+              <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${escSr(mr.projectName || 'Χειροκίνητη οφειλή προς εμένα')}</div>
+            </div>
+            <span style="color:#6ee7b7;font-weight:700;white-space:nowrap;">Οφειλές →</span>
+          </a>`);
+        });
+
+        // 3. Vision Board (Εισπράξεις & Υλικά)
+        const vb = readKey(TS.STORAGE_KEYS.visionBoard);
+        if (vb) {
+          const vbHits = (vb.payments || []).filter((p) => p && hitsText(`${p.client || ''} ${p.project || ''} ${p.source || ''}`));
+          if (vbHits.length > 0) {
+            const vbSum = vbHits.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+            rows.push(`<a class="sr-row" href="./vision%20board%202027%20cash%20code/index.html">
+              <div><strong>📊 Vision Board — ${vbHits.length} εισπράξεις</strong> <span style="color:#6ee7b7;font-weight:800;">Σύνολο: ${fmtSrEur(vbSum)}</span>
+                <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Τελευταία: ${escSr(vbHits[0].date || '')} · ${escSr(vbHits[0].project || vbHits[0].client || vbHits[0].source || '')}</div>
+              </div>
+              <span style="color:#6ee7b7;font-weight:700;white-space:nowrap;">Vision Board →</span>
+            </a>`);
+          }
+        }
+
+        // 4. Αποθήκη Έδρας (Υλικά — top 5 matches)
+        const ap = readKey(TS.STORAGE_KEYS.apothiki);
+        if (ap && Array.isArray(ap.items)) {
+          const stockMap = {};
+          (ap.movements || []).forEach((mv) => { if (mv && mv.itemId) stockMap[mv.itemId] = (stockMap[mv.itemId] || 0) + (Number(mv.qtyDelta) || 0); });
+          const apHits = ap.items.filter((it) => it && hitsText(`${it.code || ''} ${it.description || ''} ${it.category || ''}`)).slice(0, 5);
+          apHits.forEach((it) => {
+            const qty = Math.round((stockMap[it.id] || 0) * 100) / 100;
+            rows.push(`<a class="sr-row" href="./apothiki/index.html">
+              <div><strong>📦 ${it.code ? '[' + escSr(it.code) + '] ' : ''}${escSr(it.description)}</strong>
+                <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Απόθεμα: <strong>${qty} ${escSr(it.unit || 'ΤΕΜ')}</strong>${it.unitNetPrice > 0 ? ' • Τιμή: ' + fmtSrEur(it.unitNetPrice) : ''}</div>
+              </div>
+              <span style="color:#93c5fd;font-weight:700;white-space:nowrap;">Αποθήκη →</span>
+            </a>`);
+          });
+        }
+
+        // 5. ΝΤ Προσφορές (Ιστορικό — top 3)
+        const pHist = readKey(TS.STORAGE_KEYS.prosforesHistory);
+        if (Array.isArray(pHist)) {
+          pHist.filter((h) => h && h.meta && hitsText(`${h.meta.clientName || ''} ${h.meta.clientProject || ''}`)).slice(0, 3).forEach((h) => {
+            rows.push(`<a class="sr-row" href="./TN%20prosfores%20sto%20kinito/netify%20gia%20sync/index.html">
+              <div><strong>📝 Προσφορά: ${escSr(h.meta.clientProject || h.meta.clientName || 'Προσφορά')}</strong>
+                <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Πελάτης: ${escSr(h.meta.clientName || '—')} • ${escSr(h.meta.offerDate || '')}</div>
+              </div>
+              <span style="color:#fda4af;font-weight:700;white-space:nowrap;">Προσφορές →</span>
+            </a>`);
+          });
+        }
+
+        searchOut.hidden = false;
+        searchOut.innerHTML = rows.length
+          ? rows.slice(0, 14).join('')
+          : '<div style="font-size:0.8rem;color:var(--muted);padding:6px;">Δεν βρέθηκαν εγγραφές για «' + escSr(searchInp.value.trim()) + '» σε καμία εφαρμογή.</div>';
+      }
+      if (searchInp) searchInp.addEventListener('input', runSuiteSearch);
 
       document.getElementById('inp-master-import').addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
@@ -858,6 +1066,7 @@
       }
 
       refreshKpis();
+      updateMonthlyBackupReminder();
     })();
   </script>
 </body>

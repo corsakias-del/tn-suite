@@ -233,11 +233,11 @@ window.ApothikiScanner = (function () {
     if (mode === 'invoice') {
       return (
         'Είσαι βοηθός ηλεκτρολόγου μηχανικού. Διαβάζεις ελληνικό Τιμολόγιο Πώλησης ή Δελτίο Αποστολής ηλεκτρολογικού υλικού ' +
-        '(από φωτογραφία ή PDF). Εξήγαγε ΟΛΕΣ τις γραμμές υλικών του πίνακα ειδών.\n' +
-        'Αγνόησε στοιχεία εκδότη/πελάτη, ΑΦΜ, IBAN, υποσύνολα, ΦΠΑ, γενικό σύνολο.\n' +
-        'Επίστρεψε ΜΟΝΟ καθαρό JSON array (χωρίς markdown fences) της μορφής:\n' +
-        '[{"code":"κωδικός είδους αν υπάρχει αλλιώς κενό","description":"περιγραφή υλικού","qty":10,"unit":"ΤΕΜ ή ΜΕΤ","unitNetPrice":0.00}]\n' +
-        'Η unitNetPrice να είναι η καθαρή τιμή μονάδας (προ ΦΠΑ, μετά την έκπτωση αν φαίνεται) ή 0 αν είναι Δελτίο Αποστολής χωρίς τιμές.'
+        '(από φωτογραφία ή PDF). Εξήγαγε ΟΛΕΣ τις γραμμές υλικών του πίνακα ειδών ΚΑΙ τα στοιχεία πληρωμής/υπολοίπου του τιμολογίου.\n' +
+        'Επίστρεψε ΜΟΝΟ καθαρό JSON object (χωρίς markdown fences) της μορφής:\n' +
+        '{"invoiceMeta":{"supplier":"όνομα προμηθευτή π.χ. Μυλωνάς ή Καυκάς","invoiceNo":"αρ. παραστατικού π.χ. ΤΔΑ 22526 ή κενό","invoiceDate":"YYYY-MM-DD ή κενό","paymentTerms":"credit αν λέει ΕΠΙ ΠΙΣΤΩΣΕΙ/ανοικτός λογαριασμός, cash αν Μετρητοίς, card αν Κάρτα/POS, bank αν Τράπεζα/Κατάθεση, αλλιώς unknown","paymentMethodLabel":"Επί Πιστώσει ή Μετρητά ή Κάρτα ή Τράπεζα ή κενό","invoiceTotal":0.00,"accountBalance":0.00},"items":[{"code":"κωδικός είδους αν υπάρχει αλλιώς κενό","description":"περιγραφή υλικού","qty":10,"unit":"ΤΕΜ ή ΜΕΤ","unitNetPrice":0.00}]}\n' +
+        'Η unitNetPrice να είναι η καθαρή τιμή μονάδας (προ ΦΠΑ, μετά την έκπτωση αν φαίνεται) ή 0 αν είναι Δελτίο Αποστολής.\n' +
+        'Το invoiceTotal είναι το τελικό πληρωτέο σύνολο του συγκεκριμένου τιμολογίου (με ΦΠΑ) και το accountBalance είναι το «Νέο Υπόλοιπο» / «Υπόλοιπο Λογαριασμού» αν αναγράφεται (αλλιώς 0).'
       );
     }
     return (
@@ -361,10 +361,42 @@ window.ApothikiScanner = (function () {
       .trim();
 
     const cleaned = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
-    const arrMatch = cleaned.match(/\[[\s\S]*\]/);
-    const parsed = JSON.parse(arrMatch ? arrMatch[0] : cleaned);
-    if (!Array.isArray(parsed)) throw new Error('Μη αναμενόμενη απάντηση AI');
-    return enrichDetectedItems(parsed);
+    let parsedObj = null;
+    try {
+      parsedObj = JSON.parse(cleaned);
+    } catch (_) {
+      const objM = cleaned.match(/\{[\s\S]*\}/);
+      const arrM = cleaned.match(/\[[\s\S]*\]/);
+      parsedObj = JSON.parse(objM ? objM[0] : (arrM ? arrM[0] : cleaned));
+    }
+
+    let rawItems = null;
+    let invoiceMeta = null;
+    if (Array.isArray(parsedObj)) {
+      rawItems = parsedObj;
+    } else if (parsedObj && Array.isArray(parsedObj.items)) {
+      rawItems = parsedObj.items;
+      if (parsedObj.invoiceMeta && typeof parsedObj.invoiceMeta === 'object') {
+        const m = parsedObj.invoiceMeta;
+        const termsRaw = String(m.paymentTerms || '').toLowerCase().trim();
+        const validTerms = ['credit', 'cash', 'card', 'bank'].includes(termsRaw) ? termsRaw : 'unknown';
+        const labelMap = { credit: 'Επί Πιστώσει', cash: 'Μετρητά', card: 'Κάρτα', bank: 'Τράπεζα' };
+        invoiceMeta = {
+          supplier: String(m.supplier || '').trim() || 'Προμηθευτής',
+          invoiceNo: String(m.invoiceNo || '').trim(),
+          invoiceDate: /^\d{4}-\d{2}-\d{2}$/.test(String(m.invoiceDate || '')) ? String(m.invoiceDate) : S.todayISO(),
+          paymentTerms: validTerms,
+          paymentMethodLabel: String(m.paymentMethodLabel || labelMap[validTerms] || '').trim(),
+          invoiceTotal: Math.max(0, Math.round((Number(String(m.invoiceTotal || 0).replace(',', '.')) || 0) * 100) / 100),
+          accountBalance: Math.max(0, Math.round((Number(String(m.accountBalance || 0).replace(',', '.')) || 0) * 100) / 100),
+          isElectricalSupplier: true
+        };
+      }
+    }
+    if (!Array.isArray(rawItems)) throw new Error('Μη αναμενόμενη απάντηση AI');
+    const enriched = enrichDetectedItems(rawItems);
+    if (invoiceMeta) enriched.invoiceMeta = invoiceMeta;
+    return enriched;
   }
 
   // Analyze photo (label or full invoice page) using Gemini Flash Vision API
@@ -1085,7 +1117,7 @@ window.ApothikiScanner = (function () {
       }
       const b64 = arrayBufferToBase64(ab);
       const items = await callGeminiInlineData('application/pdf', b64, apiKey, 'invoice');
-      return { items, method: 'gemini_pdf' };
+      return { items, method: 'gemini_pdf', invoiceMeta: items.invoiceMeta || null };
     }
 
     return { items: [], method: 'offline_pdf_empty', extractedTextLen: 0 };
