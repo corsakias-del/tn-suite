@@ -113,9 +113,10 @@ window.TNSync = (function () {
         });
       }
       if (Array.isArray(obj.deletedIds)) {
+        const fallbackTs = toTs(obj.updatedAt) || Date.now();
         obj.deletedIds.forEach((id) => {
           const k = String(id || '');
-          if (k && !(k in map)) map[k] = 1; // legacy untimestamped tombstone (any newer edit with real ts > 1 wins!)
+          if (k && !(k in map)) map[k] = fallbackTs;
         });
       }
     }

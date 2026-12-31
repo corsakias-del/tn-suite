@@ -306,7 +306,8 @@ window.ApothikiState = (function () {
       items: [],          // { id, code, barcode, description, category, unit, unitNetPrice, minThreshold, updatedAt }
       movements: [],      // { id, itemId, code, description, unit, type, qtyDelta, date, sourceApp, sourceRef, note, createdAt, updatedAt }
       pendingReceipts: [],// Future-ready queue for Photo/Barcode/AI-Vision -> «Προς Παραλαβή» confirmation
-      deletedIds: [],     // tombstones for future 2-way Firestore sync
+      deletedAtMap: {},   // timestamped tombstones for strict 2-way Cloud sync
+      deletedIds: [],     // backwards-compatible tombstone array
       catalog: defaultCatalog(),
       settings: { geminiApiKey: '', autoYearlyReset: true },
       cleanupVersion: 1,
@@ -398,14 +399,11 @@ window.ApothikiState = (function () {
     });
     if (state.yearlyArchives.length > 15) state.yearlyArchives = state.yearlyArchives.slice(0, 15);
 
-    // Tombstone EVERY old movement (& its sourceRef) so Cloud Sync / Ημερολόγιο never resurrect them
-    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
-    const delSet = new Set(state.deletedIds);
+    // Tombstone EVERY old movement (& its sourceRef) with REAL timestamp so Cloud Sync never resurrects them!
     (state.movements || []).forEach((mv) => {
-      if (mv && mv.id) delSet.add(mv.id);
-      if (mv && mv.sourceRef) delSet.add('sourceRef:' + mv.sourceRef);
+      if (mv && mv.id) markDeleted(mv.id);
+      if (mv && mv.sourceRef) markDeleted('sourceRef:' + mv.sourceRef);
     });
-    state.deletedIds = Array.from(delSet);
     state.movements = [];
 
     let carriedForward = 0;
@@ -526,6 +524,7 @@ window.ApothikiState = (function () {
       if (!state.catalog || !Array.isArray(state.catalog.items) || state.catalog.items.length === 0) {
         state.catalog = defaultCatalog();
       }
+      if (!state.deletedAtMap || typeof state.deletedAtMap !== 'object') state.deletedAtMap = {};
       if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
       if (!Array.isArray(state.pendingReceipts)) state.pendingReceipts = [];
       if (!state.settings || typeof state.settings !== 'object') state.settings = { geminiApiKey: '', autoYearlyReset: true };
@@ -887,16 +886,21 @@ window.ApothikiState = (function () {
     return mv;
   }
 
+  function markDeleted(id) {
+    if (!id) return;
+    const k = String(id);
+    if (!state.deletedAtMap || typeof state.deletedAtMap !== 'object') state.deletedAtMap = {};
+    state.deletedAtMap[k] = Date.now();
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    if (!state.deletedIds.includes(k)) state.deletedIds.push(k);
+  }
+
   function deleteMovement(movId) {
     const target = state.movements.find((m) => m.id === movId);
     if (!target) return false;
     state.movements = state.movements.filter((m) => m.id !== movId);
-    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
-    if (!state.deletedIds.includes(movId)) state.deletedIds.push(movId);
-    if (target.sourceRef) {
-      const refTomb = 'sourceRef:' + target.sourceRef;
-      if (!state.deletedIds.includes(refTomb)) state.deletedIds.push(refTomb);
-    }
+    markDeleted(movId);
+    if (target.sourceRef) markDeleted('sourceRef:' + target.sourceRef);
     persist();
     return true;
   }
@@ -905,9 +909,7 @@ window.ApothikiState = (function () {
     state.items = state.items.filter((i) => i.id !== itemId);
     const removedMovs = state.movements.filter((m) => m.itemId === itemId).map((m) => m.id);
     state.movements = state.movements.filter((m) => m.itemId !== itemId);
-    [itemId, ...removedMovs].forEach((id) => {
-      if (!state.deletedIds.includes(id)) state.deletedIds.push(id);
-    });
+    [itemId, ...removedMovs].forEach((id) => markDeleted(id));
     persist();
   }
 
@@ -1313,15 +1315,13 @@ window.ApothikiState = (function () {
 
   function deletePendingReceipt(rcpId) {
     state.pendingReceipts = (state.pendingReceipts || []).filter((r) => r.id !== rcpId);
-    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
-    if (rcpId && !state.deletedIds.includes(rcpId)) state.deletedIds.push(rcpId);
+    markDeleted(rcpId);
     persist();
   }
 
   function clearAllPendingReceipts() {
-    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
     (state.pendingReceipts || []).forEach((r) => {
-      if (r && r.id && !state.deletedIds.includes(r.id)) state.deletedIds.push(r.id);
+      if (r && r.id) markDeleted(r.id);
     });
     state.pendingReceipts = [];
     persist();
@@ -1448,8 +1448,7 @@ window.ApothikiState = (function () {
     }
 
     state.pendingReceipts = state.pendingReceipts.filter((r) => r.id !== rcpId);
-    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
-    if (rcpId && !state.deletedIds.includes(rcpId)) state.deletedIds.push(rcpId);
+    markDeleted(rcpId);
     persist();
     return {
       ok: true,

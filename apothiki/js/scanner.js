@@ -203,17 +203,15 @@ window.ApothikiScanner = (function () {
     return (parsed || []).map((entry) => {
       const rawCode = String(entry.code || '').trim();
       const rawDesc = String(entry.description || '').trim();
+      // STRICT exact code match ONLY — NEVER overwrite a new/handmade PDF item's code or description with a fuzzy catalog guess!
       let catHit = null;
       if (rawCode) {
-        catHit = catItems.find((c) => Xlsx.normalizeText(c.code) === Xlsx.normalizeText(rawCode)) || null;
-      }
-      if (!catHit && (rawCode || rawDesc)) {
-        const fuzzy = Xlsx.suggestCatalog(`${rawCode} ${rawDesc}`, catItems, 1);
-        if (fuzzy.length > 0) catHit = fuzzy[0];
+        const normCode = Xlsx.normalizeText(rawCode);
+        catHit = catItems.find((c) => c && c.code && Xlsx.normalizeText(c.code) === normCode) || null;
       }
       const parsedPrice = Number(String(entry.unitNetPrice || entry.unitPrice || 0).replace(',', '.')) || 0;
-      const finalDesc = (catHit && catHit.description) || rawDesc || rawCode || 'Υλικό Παραλαβής';
-      const finalCode = (catHit && catHit.code) || rawCode;
+      const finalDesc = rawDesc || (catHit && catHit.description) || rawCode || 'Υλικό Παραλαβής';
+      const finalCode = rawCode || (catHit && catHit.code) || '';
       const suggestedCat = String(entry.category || '').trim() ||
         (catHit && catHit.category) ||
         (S.suggestCategoryFromText ? S.suggestCategoryFromText(finalDesc, finalCode) : '');
@@ -222,7 +220,7 @@ window.ApothikiScanner = (function () {
         description: finalDesc,
         category: suggestedCat,
         qty: Number(String(entry.qty || 1).replace(',', '.')) > 0 ? Number(String(entry.qty).replace(',', '.')) : 1,
-        unit: (catHit && catHit.unit) || String(entry.unit || 'ΤΕΜ').trim() || 'ΤΕΜ',
+        unit: String(entry.unit || '').trim() || (catHit && catHit.unit) || 'ΤΕΜ',
         unitNetPrice: parsedPrice > 0 ? parsedPrice : (catHit ? Number(catHit.netPrice || 0) : 0),
         matchedCatalog: Boolean(catHit)
       };
@@ -780,23 +778,23 @@ window.ApothikiScanner = (function () {
         };
 
         const codeX = findX(/κωδικ|code/);
-        const descX = findX(/περιγραφ|ειδοσ|description/);
-        const qtyX = findX(/ποσοτητ|qty/);
-        const priceX = findX(/τιμη|μοναδα/, (qtyX || descX || 0) + 50);
-        const netX = findX(/καθαρ|αξια/, (priceX || qtyX || descX || 0) + 30);
+        const descX = findX(/περιγραφ|ειδοσ|υλικ|description/);
+        const qtyX = findX(/ποσοτητ|qty|τεμ/);
+        const priceX = findX(/τιμη|μοναδα|price|ευρω/, (qtyX || descX || 0) + 35);
+        const netX = findX(/καθαρ|αξια|συνολ|amount/, (priceX || qtyX || descX || 0) + 30);
 
-        if (descX !== null && (qtyX !== null || netX !== null)) {
+        if (descX !== null && (qtyX !== null || priceX !== null || netX !== null)) {
           headerIdx = i;
           // Find optional secondary qty2 column between qtyX and priceX
-          const qty2Hit = hClusters.find((c) =>
-            c.x > (qtyX || descX) + 70 &&
+          const qty2Hit = qtyX !== null ? hClusters.find((c) =>
+            c.x > qtyX + 70 &&
             c.x < (priceX || 9999) - 20 &&
             /ποσοτητ|μ\.?μ|2/.test(normNoSp(c.text))
-          );
-          const afterNetHit = hClusters.find((c) =>
-            c.x > (netX || 0) + 35 &&
+          ) : null;
+          const afterNetHit = netX !== null ? hClusters.find((c) =>
+            c.x > netX + 35 &&
             /συνολ|εκπτ|φ\.?π\.?α|κατηγορ/.test(normNoSp(c.text))
-          );
+          ) : null;
           cols = {
             codeX,
             descX,
@@ -821,19 +819,21 @@ window.ApothikiScanner = (function () {
         const fullNorm = Xlsx.normalizeText(fullText);
         if (!fullText || STOP_ROW_RE.test(fullNorm)) break;
 
-        // Partition glyphs strictly by column X ranges
+        // Partition glyphs strictly by column X ranges (supports BOTH full ERP tables AND handmade 3-column Code | Desc | Price PDFs!)
         const descStart = cols.descX - 5;
-        const qtyStart = cols.qtyX !== null ? cols.qtyX - 6 : (cols.descX + 190);
+        const hasQtyCol = cols.qtyX !== null;
+        const priceStart = cols.priceX !== null ? (cols.priceX - 10) : (hasQtyCol ? (cols.qtyX + 95) : (cols.netX !== null ? cols.netX - 10 : cols.descX + 200));
+        const descEnd = hasQtyCol ? (cols.qtyX - 6) : priceStart;
+        const qtyStart = hasQtyCol ? (cols.qtyX - 6) : priceStart;
         const qtyEnd = cols.qty2X !== null ? (cols.qty2X - 4) : (cols.priceX !== null ? (cols.priceX - 10) : (qtyStart + 100));
-        const priceStart = cols.priceX !== null ? (cols.priceX - 8) : qtyEnd;
-        const netStart = cols.netX !== null ? (cols.netX - 10) : (priceStart + 110);
-        const netEnd = cols.afterNetX !== null ? (cols.afterNetX - 8) : (netStart + 80);
+        const netStart = cols.netX !== null ? (cols.netX - 10) : (priceStart + 140);
+        const netEnd = cols.afterNetX !== null ? (cols.afterNetX - 8) : (netStart + 90);
 
         const codeItems = cols.codeX !== null ? row.items.filter((it) => it.x < descStart) : [];
-        const descItems = row.items.filter((it) => it.x >= descStart && it.x < qtyStart);
-        const qtyItems = row.items.filter((it) => it.x >= qtyStart && it.x < qtyEnd);
-        const priceItems = row.items.filter((it) => it.x >= priceStart && it.x < netStart);
-        const netItems = row.items.filter((it) => it.x >= netStart && it.x < netEnd);
+        const descItems = row.items.filter((it) => it.x >= descStart && it.x < descEnd);
+        const qtyItems = hasQtyCol ? row.items.filter((it) => it.x >= qtyStart && it.x < qtyEnd) : [];
+        const priceItems = row.items.filter((it) => it.x >= priceStart && it.x < (cols.netX !== null ? netStart : 99999));
+        const netItems = cols.netX !== null ? row.items.filter((it) => it.x >= netStart && it.x < netEnd) : [];
 
         const codeStr = joinGlyphsToText(codeItems, 8).replace(/\s+/g, '');
         const descStr = joinGlyphsToText(descItems, 5.2);
@@ -841,7 +841,7 @@ window.ApothikiScanner = (function () {
         const priceStr = joinGlyphsToText(priceItems, 5.2);
         const netStr = joinGlyphsToText(netItems, 5.2);
 
-        // Parse qty + unit from qtyStr (e.g. "36,00 ΤΕΜ" or "100,00 ΜΕΤ")
+        // Parse qty + unit from qtyStr (e.g. "36,00 ΤΕΜ" or "100,00 ΜΕΤ"), OR default qty=1 for handmade Code|Desc|Price tables!
         const qtyTokens = qtyStr.split(/\s+/).filter(Boolean);
         let qtyVal = NaN;
         let unitVal = '';
@@ -852,45 +852,45 @@ window.ApothikiScanner = (function () {
             unitVal = tok.replace(/\.$/, '').toUpperCase();
           }
         }
+        const pNumsPreview = (priceStr.match(/\d[\d.,]*/g) || []).map(parseGrNumber).filter((n) => !isNaN(n) && n >= 0);
+        if (!hasQtyCol && isNaN(qtyVal) && (pNumsPreview.length > 0 || codeStr)) {
+          qtyVal = 1;
+        }
 
         const isContinuation = !codeStr && isNaN(qtyVal) && descStr && lastItem && Math.abs(row.y - lastItemY) <= 22;
         if (isContinuation) {
           lastItem.rawDesc = (lastItem.rawDesc + ' ' + descStr).trim();
-          if (!lastItem.matchedCatalog) lastItem.description = lastItem.rawDesc;
+          lastItem.description = lastItem.rawDesc;
           lastItemY = row.y;
           continue;
         }
 
         if (!(qtyVal > 0) || (!codeStr && !descStr)) continue;
 
-        // Determine discounted net unit price: prefer Καθαρή Αξία / Ποσότητα (exact after discounts!)
+        // Determine discounted net unit price: prefer Καθαρή Αξία / Ποσότητα (exact after discounts!), else Price column
         let unitNetPrice = 0;
         const netNums = (netStr.match(/\d[\d.,]*/g) || []).map(parseGrNumber).filter((n) => !isNaN(n) && n >= 0);
-        if (netNums.length > 0 && netNums[0] > 0) {
+        if (netNums.length > 0 && netNums[0] > 0 && hasQtyCol) {
           unitNetPrice = Math.round((netNums[0] / qtyVal) * 10000) / 10000;
         } else {
-          const pNums = (priceStr.match(/\d[\d.,]*/g) || []).map(parseGrNumber).filter((n) => !isNaN(n) && n >= 0);
-          if (pNums.length >= 2 && pNums[1] > 0 && pNums[1] < 100) {
+          const pNums = pNumsPreview;
+          if (pNums.length >= 2 && pNums[1] > 0 && pNums[1] < 100 && hasQtyCol) {
             unitNetPrice = Math.round(pNums[0] * (1 - pNums[1] / 100) * 10000) / 10000;
           } else if (pNums.length >= 1) {
             unitNetPrice = Math.round(pNums[0] * 10000) / 10000;
           }
         }
 
-        // Cross-check against Master Price Catalog for cleaner description (while preserving invoice code, qty & discounted price!)
+        // Cross-check against Master Price Catalog ONLY by EXACT code match — NEVER overwrite description/code with fuzzy catalog items!
         let catHit = codeStr ? (catByCode.get(Xlsx.normalizeText(codeStr)) || null) : null;
         if (!catHit && codeStr.startsWith('V') && codeStr.length >= 5) {
           catHit = catByCode.get(Xlsx.normalizeText(codeStr.slice(1))) || null;
-        }
-        if (!catHit && descStr) {
-          const sug = Xlsx.suggestCatalog(`${codeStr} ${descStr}`, catItems, 1);
-          if (sug.length > 0 && sug[0]._score >= 34) catHit = sug[0];
         }
 
         const entry = {
           code: codeStr || (catHit && catHit.code) || '',
           rawDesc: descStr,
-          description: (catHit && catHit.description) || descStr || codeStr,
+          description: descStr || (catHit && catHit.description) || codeStr,
           qty: qtyVal,
           unit: unitVal || (catHit && catHit.unit) || 'ΤΕΜ',
           unitNetPrice: unitNetPrice > 0 ? unitNetPrice : (catHit ? Number(catHit.netPrice || 0) : 0),
@@ -906,44 +906,74 @@ window.ApothikiScanner = (function () {
   }
 
   function parseOfflineInvoiceTextToItems(text) {
+    // Parse ACTUAL line items directly from plain PDF text (e.g. handmade PDF: "CODE  DESCRIPTION  12,50 €" or "DESCRIPTION  3  4,20").
+    // NEVER replace an item's code/description with a fuzzy-matched existing warehouse item!
     const st = S.get();
     const catItems = (st.catalog && st.catalog.items) || [];
-    const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 3);
+    const catByCode = new Map();
+    catItems.forEach((c) => {
+      if (c && c.code) catByCode.set(Xlsx.normalizeText(c.code), c);
+    });
+
+    const lines = String(text || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l.length >= 4);
     const results = [];
     const seen = new Set();
-
-    const codeList = catItems.filter((c) => c.code && c.code.length >= 3);
+    const SKIP_RE = /(?:^|\s)(?:συνολο|υποσυνολο|πληρωτεο|φ\.?π\.?α\.?|α\.?φ\.?μ\.?|iban|σελιδα|ημερομηνια|τιμολογιο|δελτιο|παραστατικο|εκδοση|προηγουμεν|νεο\s*υπολ|υπολοιπο|κωδικοσ\s+περιγραφ|περιγραφη\s+τιμη|https?:\/\/)/i;
+    const UNIT_TOK = /^(?:ΤΕΜ|ΤΕΜ\.|ΜΕΤ|ΜΕΤ\.|Μ|Μ\.|ΚΟΥ|ΤΜΧ|ΣΕΤ|ΚΙΒ|ΖΕΥΓ|ΠΚΤ|ΡΛ|ΡΟΛ|PCS|SET|BOX)$/i;
 
     lines.forEach((line) => {
       const normLine = Xlsx.normalizeText(line);
-      if (/συνολο|φπα|αφμ|iban|υποσυνολο|πληρωτεο|εκδοση/.test(normLine)) return;
-      let hit = codeList.find((c) => {
-        const nc = Xlsx.normalizeText(c.code);
-        return nc.length >= 3 && new RegExp(`(^|\\s)${nc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(normLine);
-      }) || null;
+      if (SKIP_RE.test(normLine)) return;
 
-      if (!hit && normLine.length >= 8) {
-        const sug = Xlsx.suggestCatalog(line, catItems, 1);
-        if (sug.length > 0 && sug[0]._score >= 28) hit = sug[0];
+      // Must end with a price/number (optionally followed by € or unit)
+      const tailPriceM = line.match(/^(.*?)\s+(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{1,4})\s*€?\s*$/);
+      if (!tailPriceM) return;
+
+      const unitPrice = parseGrNumber(tailPriceM[2]);
+      if (isNaN(unitPrice) || unitPrice <= 0 || unitPrice > 50000) return;
+
+      let left = tailPriceM[1].trim();
+      if (left.length < 3) return;
+
+      // Optional trailing unit token or quantity right before the unit price
+      let qty = 1;
+      let unit = 'ΤΕΜ';
+      const leftToks = left.split(/\s+/);
+      if (leftToks.length >= 2 && UNIT_TOK.test(leftToks[leftToks.length - 1])) {
+        unit = leftToks.pop().replace(/\.$/, '').toUpperCase();
       }
-      if (!hit) return;
+      if (leftToks.length >= 2 && /^\d+(?:[.,]\d+)?$/.test(leftToks[leftToks.length - 1])) {
+        const qCand = parseGrNumber(leftToks[leftToks.length - 1]);
+        if (qCand > 0 && qCand <= 10000) {
+          qty = qCand;
+          leftToks.pop();
+        }
+      }
+      if (leftToks.length >= 2 && UNIT_TOK.test(leftToks[leftToks.length - 1])) {
+        unit = leftToks.pop().replace(/\.$/, '').toUpperCase();
+      }
 
-      const cleanedForQty = line.replace(/\d+\s*[xχX×]\s*\d+(?:[.,]\d+)?/g, ' ');
-      const nums = (cleanedForQty.match(/\b\d+(?:[.,]\d+)?\b/g) || [])
-        .map((n) => Number(n.replace(',', '.')))
-        .filter((n) => n > 0 && n < 50000);
-      const qty = nums.length > 0 ? nums[0] : 1;
-      const key = `${hit.code}|${qty}`;
+      // Optional leading code token (alphanumeric containing at least 1 digit, e.g. 10234, AB-123, MKN516, V10293)
+      let code = '';
+      if (leftToks.length >= 2 && /^[A-Za-zΑ-Ωα-ω0-9._\-\/]{2,20}$/.test(leftToks[0]) && /\d/.test(leftToks[0])) {
+        code = leftToks.shift();
+      }
+      const desc = leftToks.join(' ').replace(/^[\-–—|:\s]+|[\-–—|:\s]+$/g, '').trim();
+      if (desc.length < 2 && !code) return;
+      if (/^[\d.,\s€%-]+$/.test(desc) && !code) return;
+
+      const catHit = code ? (catByCode.get(Xlsx.normalizeText(code)) || null) : null;
+      const key = `${Xlsx.normalizeText(code)}|${Xlsx.normalizeText(desc)}|${unitPrice}`;
       if (seen.has(key)) return;
       seen.add(key);
 
       results.push({
-        code: hit.code,
-        description: hit.description,
+        code: code || (catHit && catHit.code) || '',
+        description: desc || (catHit && catHit.description) || code,
         qty,
-        unit: hit.unit || 'ΤΕΜ',
-        unitNetPrice: Number(hit.netPrice) || 0,
-        matchedCatalog: true
+        unit: unit || (catHit && catHit.unit) || 'ΤΕΜ',
+        unitNetPrice: Math.round(unitPrice * 10000) / 10000,
+        matchedCatalog: Boolean(catHit)
       });
     });
 
