@@ -1115,8 +1115,12 @@ window.ApothikiApp = (function () {
               : 'Δεν βρέθηκαν υλικά με αυτά τα φίλτρα.'}
           </div>
         ` : `
-          <div class="table-wrap">
-            <table class="data-table">
+          <div class="stock-mobile-sticky-bar" aria-hidden="true">
+            <span>📦 Υλικό / Περιγραφή (${filtered.length})</span>
+            <span>Ενδ. Υπόλοιπο</span>
+          </div>
+          <div class="stock-table-wrap">
+            <table class="data-table stock-table">
               <thead>
                 <tr>
                   <th>Υλικό / Κωδικός</th>
@@ -1155,7 +1159,7 @@ window.ApothikiApp = (function () {
                   ` : '';
                   return `
                     <tr>
-                      <td>
+                      <td class="st-col-desc">
                         <div style="font-weight:700;">
                           ${r.item.code ? `<span style="color:var(--primary);">[${S.escapeHtml(r.item.code)}]</span> ` : ''}
                           ${S.escapeHtml(r.item.description)}
@@ -1168,15 +1172,20 @@ window.ApothikiApp = (function () {
                         </div>
                         ${variantsChipsHtml}
                       </td>
-                      <td class="num text-emerald">+${S.formatQty(r.inQty)}</td>
-                      <td class="num text-amber">−${S.formatQty(totalOut)}</td>
-                      <td class="num">
+                      <td class="num text-emerald st-col-in">+${S.formatQty(r.inQty)}</td>
+                      <td class="num text-amber st-col-out">−${S.formatQty(totalOut)}</td>
+                      <td class="num st-col-bal">
                         <span class="pill ${balPill}" style="font-size:0.84rem; padding:3px 10px;">
                           ${S.formatQty(r.balance)} ${S.escapeHtml(r.item.unit)}
                         </span>
                       </td>
-                      <td class="num" style="color:var(--ink-secondary);">${S.formatMoney(r.indicativeValueNet)}</td>
-                      <td class="num">
+                      <td class="num st-col-val" style="color:var(--ink-secondary);">${S.formatMoney(r.indicativeValueNet)}</td>
+                      <td class="st-col-mobile-stats">
+                        <span class="text-emerald">Εισ: <strong>+${S.formatQty(r.inQty)}</strong></span>
+                        <span class="text-amber">Εξ: <strong>−${S.formatQty(totalOut)}</strong></span>
+                        <span style="color:var(--ink-secondary); margin-left:auto;">Αξία: <strong>${S.formatMoney(r.indicativeValueNet)}</strong></span>
+                      </td>
+                      <td class="num st-col-actions">
                         <div class="qty-controls">
                           <button type="button" class="btn btn-outline btn-xs" data-step-item="${r.item.id}" data-step-delta="-1" title="Αφαίρεση 1">−1</button>
                           <button type="button" class="btn btn-outline btn-xs" data-step-item="${r.item.id}" data-step-delta="1" title="Προσθήκη 1">+1</button>
@@ -3478,6 +3487,13 @@ window.ApothikiApp = (function () {
         window.TNSync.initCloud();
       }
     }
+
+    const syncHeaderHeightVar = () => {
+      const hdr = document.querySelector('.app-header');
+      if (hdr) document.documentElement.style.setProperty('--ap-header-h', Math.round(hdr.getBoundingClientRect().height) + 'px');
+    };
+    syncHeaderHeightVar();
+    window.addEventListener('resize', syncHeaderHeightVar);
 
     render();
   }
