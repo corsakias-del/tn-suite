@@ -1125,12 +1125,24 @@ window.AppModals = (function () {
     if (!project) return;
     if (!Array.isArray(project.extraDebts)) project.extraDebts = [];
 
+    function getDebtorOptions() {
+      const masterLbl = `👑 MASTER / ΕΡΓΟΛΑΒΟΣ${project.employer ? ' — ' + project.employer : ' (Κύριο Έργο)'}`;
+      const opts = [{ id: 'master', label: masterLbl, shortLabel: project.employer ? `👑 Master (${project.employer})` : '👑 Master / Εργολάβος' }];
+      (project.subUnits || []).forEach((u) => {
+        if (!u) return;
+        const lbl = `👤 ${u.label}${u.ownerName ? ' — ' + u.ownerName : ''}`;
+        opts.push({ id: u.id, label: lbl, shortLabel: lbl });
+      });
+      return opts;
+    }
+
     function draw() {
       const list = (project.extraDebts || []).slice().sort((a, b) => {
         if ((a.status || 'open') !== (b.status || 'open')) return (a.status === 'paid' ? 1 : -1);
         return String(b.date || '').localeCompare(String(a.date || ''));
       });
       const openSum = list.filter((x) => x.status !== 'paid').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      const debtorOpts = getDebtorOptions();
 
       open(`
         <div class="modal-header">
@@ -1143,6 +1155,14 @@ window.AppModals = (function () {
 
         <form id="edebt-add-form" class="card card-highlight-amber" style="padding:12px; margin-bottom:12px;">
           <div style="font-weight:700; font-size:0.84rem; margin-bottom:8px;">+ Νέα Ανεξάρτητη Οφειλή</div>
+          <div class="form-row" style="margin-bottom:8px;">
+            <label class="form-label" for="edebt-debtor">Υπόχρεος (Master / Ιδιοκτήτης / Άλλος) *</label>
+            <select id="edebt-debtor" class="form-select" style="border-color:#d97706; background:#fffbeb; font-weight:600;">
+              ${debtorOpts.map((o) => `<option value="${S.escapeHtml(o.id)}">${S.escapeHtml(o.label)}</option>`).join('')}
+              <option value="__custom__">✏️ Άλλος υπόχρεος (χειροκίνητη εισαγωγή)</option>
+            </select>
+            <input id="edebt-debtor-custom" class="form-input" style="margin-top:6px; display:none;" placeholder="Όνομα υπόχρεου (π.χ. Ιδιοκτήτης Β2 / Κος Παπαδόπουλος)" />
+          </div>
           <div class="form-row" style="margin-bottom:8px;">
             <label class="form-label" for="edebt-title">Περιγραφή Οφειλής *</label>
             <input id="edebt-title" class="form-input" required placeholder="π.χ. Έξτρα εργασία κήπου / τοποθέτηση φωτιστικών εκτός προσφοράς" />
@@ -1158,8 +1178,8 @@ window.AppModals = (function () {
             </div>
           </div>
           <div class="form-row" style="margin-bottom:8px;">
-            <label class="form-label" for="edebt-note">Σημείωση / Υπόχρεος (προαιρ.)</label>
-            <input id="edebt-note" class="form-input" placeholder="π.χ. Ιδιοκτήτης Β2 / τηλ." />
+            <label class="form-label" for="edebt-note">Σημείωση / Τηλέφωνο (προαιρ.)</label>
+            <input id="edebt-note" class="form-input" placeholder="π.χ. Τηλ. επικοινωνίας / λεπτομέρειες" />
           </div>
           <button type="submit" class="btn btn-amber btn-sm" style="width:100%;">💾 Καταχώρηση Οφειλής (με επιβεβαίωση &amp; Sync)</button>
         </form>
@@ -1176,7 +1196,7 @@ window.AppModals = (function () {
               return `
                 <div style="border:1px solid ${isPaid ? '#a7f3d0' : '#fde68a'}; background:${isPaid ? '#ecfdf5' : '#fffbeb'}; border-radius:10px; padding:9px 11px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                   <div style="flex:1; min-width:170px;">
-                    <div style="font-weight:700; font-size:0.85rem;">${S.escapeHtml(d.title)} ${isPaid ? '<span class="pill pill-green" style="font-size:0.68rem;">✓ Εξοφλήθηκε</span>' : '<span class="pill pill-amber" style="font-size:0.68rem;">⏳ Ανοιχτή</span>'}</div>
+                    <div style="font-weight:700; font-size:0.85rem;">${S.escapeHtml(d.title)} ${isPaid ? '<span class="pill pill-green" style="font-size:0.68rem;">✓ Εξοφλήθηκε</span>' : '<span class="pill pill-amber" style="font-size:0.68rem;">⏳ Ανοιχτή</span>'}${d.debtorLabel ? ` <span class="pill pill-blue" style="font-size:0.68rem;">${S.escapeHtml(d.debtorLabel)}</span>` : ''}</div>
                     <div style="font-size:0.74rem; color:var(--ink-secondary);">${S.formatDateGR(d.date)}${d.note ? ' • ' + S.escapeHtml(d.note) : ''}${isPaid && d.paidAt ? ' • Εξοφλ.: ' + S.formatDateGR(String(d.paidAt).slice(0, 10)) : ''}</div>
                   </div>
                   <div style="display:flex; align-items:center; gap:6px;">
@@ -1194,20 +1214,50 @@ window.AppModals = (function () {
           <button type="button" class="btn btn-primary" data-close-modal>Κλείσιμο</button>
         </div>
       `, (dialog) => {
+        const debtorSel = dialog.querySelector('#edebt-debtor');
+        const debtorCustom = dialog.querySelector('#edebt-debtor-custom');
+        if (debtorSel && debtorCustom) {
+          debtorSel.addEventListener('change', () => {
+            const isCustom = debtorSel.value === '__custom__';
+            debtorCustom.style.display = isCustom ? '' : 'none';
+            debtorCustom.required = isCustom;
+            debtorSel.style.borderColor = debtorSel.value === 'master' ? '#d97706' : '#7c3aed';
+            debtorSel.style.background = debtorSel.value === 'master' ? '#fffbeb' : '#f5f3ff';
+            if (isCustom) debtorCustom.focus();
+          });
+        }
+
         dialog.querySelector('#edebt-add-form').addEventListener('submit', (e) => {
           e.preventDefault();
           const title = dialog.querySelector('#edebt-title').value.trim();
           const amount = Number(dialog.querySelector('#edebt-amt').value) || 0;
           const date = dialog.querySelector('#edebt-date').value || S.todayISO();
           const note = dialog.querySelector('#edebt-note').value.trim();
+          const rawDebtorVal = debtorSel ? debtorSel.value : 'master';
+          let debtorId = rawDebtorVal;
+          let debtorLabel = '';
+          if (rawDebtorVal === '__custom__') {
+            const customTxt = debtorCustom ? debtorCustom.value.trim() : '';
+            if (!customTxt) {
+              if (debtorCustom) debtorCustom.focus();
+              return;
+            }
+            debtorId = 'custom';
+            debtorLabel = `👤 ${customTxt}`;
+          } else {
+            const hit = debtorOpts.find((o) => o.id === rawDebtorVal);
+            debtorLabel = hit ? hit.shortLabel : (project.employer ? `👑 Master (${project.employer})` : '👑 Master / Εργολάβος');
+          }
           if (!title || !(amount > 0)) return;
-          if (!confirm(`Επιβεβαίωση καταχώρησης ανεξάρτητης οφειλής:\n«${title}» — ${S.formatMoney(amount)}\n(Δεν θα προστεθεί στο υπόλοιπο του έργου.)`)) return;
+          if (!confirm(`Επιβεβαίωση καταχώρησης ανεξάρτητης οφειλής:\nΥπόχρεος: ${debtorLabel}\n«${title}» — ${S.formatMoney(amount)}\n(Δεν θα προστεθεί στο υπόλοιπο του έργου.)`)) return;
           const now = new Date().toISOString();
           project.extraDebts.unshift({
             id: S.uid('edbt'),
             title,
             amount: Math.round(amount * 100) / 100,
             date,
+            debtorId,
+            debtorLabel,
             note,
             status: 'open',
             paidAt: '',
@@ -1217,7 +1267,7 @@ window.AppModals = (function () {
           project.updatedAt = now;
           S.persist();
           window.App.render();
-          window.App.toast(`💳 Καταχωρήθηκε οφειλή ${S.formatMoney(amount)}!`);
+          window.App.toast(`💳 Καταχωρήθηκε οφειλή ${S.formatMoney(amount)} (${debtorLabel})!`);
           draw();
         });
 
@@ -1226,7 +1276,8 @@ window.AppModals = (function () {
             const id = b.getAttribute('data-edebt-pay');
             const item = project.extraDebts.find((x) => x.id === id);
             if (!item) return;
-            if (!confirm(`Εξόφληση οφειλής «${item.title}» (${S.formatMoney(item.amount)});\nΘα σταλεί στη «⚡ Γρήγορη» του Vision Board ως Έσοδο → «Πρόσθετα έσοδα»!`)) return;
+            const debtorTxt = item.debtorLabel ? `\nΥπόχρεος: ${item.debtorLabel}` : '';
+            if (!confirm(`Εξόφληση οφειλής «${item.title}» (${S.formatMoney(item.amount)});${debtorTxt}\nΘα σταλεί στη «⚡ Γρήγορη» του Vision Board ως Έσοδο → «Πρόσθετα έσοδα»!`)) return;
             const now = new Date().toISOString();
             item.status = 'paid';
             item.paidAt = now;
@@ -1237,7 +1288,8 @@ window.AppModals = (function () {
               window.TNSync.pushDebtPaymentToVisionBoardQuick({
                 kind: 'extra_receivable',
                 title: item.title,
-                client: project.employer || project.name,
+                client: item.debtorLabel || project.employer || project.name,
+                debtorLabel: item.debtorLabel || '',
                 projectName: project.name,
                 amount: item.amount,
                 date: S.todayISO(),

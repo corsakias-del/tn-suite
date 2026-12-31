@@ -521,14 +521,18 @@ window.TNSync = (function () {
   function mergeDebtsStates(localSt, remoteSt) {
     if (!localSt && !remoteSt) return null;
     const loc = (localSt && typeof localSt === 'object') ? localSt : {};
-    const rem = (remoteSt && typeof remoteSt === 'object') ? remoteSt : {};
-    const delMap = mergeDeletedAtMaps(loc, rem);
+    const remRaw = (remoteSt && typeof remoteSt === 'object') ? remoteSt : {};
+    // Backwards-compatible rescue for any supplierDebts written under nested remRaw.data by older Portofoli builds
+    const remLegacy = (remRaw.data && typeof remRaw.data === 'object') ? remRaw.data : {};
+    const remSup = mergeArrayById(remRaw.supplierDebts, remLegacy.supplierDebts, {});
+    const remRec = mergeArrayById(remRaw.manualReceivables, remLegacy.manualReceivables, {});
+    const delMap = mergeDeletedAtMaps(loc, remRaw);
     return {
-      supplierDebts: mergeArrayById(loc.supplierDebts, rem.supplierDebts, delMap),
-      manualReceivables: mergeArrayById(loc.manualReceivables, rem.manualReceivables, delMap),
+      supplierDebts: mergeArrayById(loc.supplierDebts, remSup, delMap),
+      manualReceivables: mergeArrayById(loc.manualReceivables, remRec, delMap),
       deletedAtMap: delMap,
       deletedIds: Object.keys(delMap),
-      updatedAt: new Date(Math.max(toTs(loc.updatedAt), toTs(rem.updatedAt), Date.now())).toISOString()
+      updatedAt: new Date(Math.max(toTs(loc.updatedAt), toTs(remRaw.updatedAt), toTs(remLegacy.updatedAt), Date.now())).toISOString()
     };
   }
 
@@ -1526,7 +1530,7 @@ window.TNSync = (function () {
     // 4. Detect Payment Terms (Επί Πιστώσει vs Μετρητοίς / Κάρτα / Τράπεζα) & Invoice Total
     let paymentTerms = 'unknown';
     let paymentMethodLabel = '';
-    if (/επι\s*πιστωσ|τροποσ\s*πληρωμησ[^\n]{0,25}πιστωσ|πιστωσ[α-ω]*\s*\d*\s*ημερ|ανοικτ[α-ω]*\s*λογαριασμ/.test(normFull)) {
+    if (/επι\s*πιστωσ|τροποσ\s*πληρωμησ[^\n]{0,28}πιστωσ|πιστωσ[α-ω]*\s*\d*\s*ημερ|ανοικτ[α-ω]*\s*λογαριασμ|\bπιστωση\b/.test(normFull)) {
       paymentTerms = 'credit';
       paymentMethodLabel = 'Επί Πιστώσει';
     } else if (/μετρητ|τοις\s*μετρητοις/.test(normFull)) {
@@ -1544,21 +1548,22 @@ window.TNSync = (function () {
       /μυλωνασ|mylona|καυκασ|kafkas|κωνσταντακατοσ|konstantakatos|κουβιδησ|kouvidis|μεϊδανησ|μεΐδανησ|meidanis|ηλεκτρομαρκετ|electromarket|ηλεκτροαγορα|electroagora|ηλεκτρολογικ|ηλεκτρικ[α-ω]*\s*υλικ/i.test(normFull)
     );
 
-    // 5. Detect Account Balance («Νέο Υπόλοιπο», «Υπόλοιπο Λογαριασμού», etc.) AND Invoice Total («Πληρωτέο Ποσό» / «Τελικό Σύνολο»)
+    // 5. Detect Account Balance («Νέο Υπόλοιπο», «Υπόλοιπο Λογαριασμού», «Νέο Υπόλ.», «Τρέχον Υπόλοιπο» etc.) AND Invoice Total
     let accountBalance = 0;
     let invoiceTotal = 0;
     const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})/g;
+    const accBalRe = /(?:νεο\s*υπολ|τρεχον\s*υπολ|τελικ[α-ω]*\s*υπολ|χρεωστικ[α-ω]*\s*υπολ|συνολ[α-ω]*\s*υπολ|υπολ[α-ω.]*\s*(?:λογαριασμ|λογ\.?|πελατ|συνολ|τρεχ|χρεωσ))/;
     for (let i = allLines.length - 1; i >= 0; i--) {
       const l = allLines[i];
       const nl = normGr(l);
-      if (!(accountBalance > 0) && /(?:νεο\s*υπολοιπ|υπολοιπ[α-ω]*\s*(?:λογαριασμ|πελατ|συνολ|τρεχ|χρεωσ)|συνολικ[α-ω]*\s*υπολοιπ)/.test(nl)) {
+      if (!(accountBalance > 0) && accBalRe.test(nl)) {
         const matches = l.match(numRe);
         if (matches && matches.length > 0) {
           const val = parseGrMoneyVal(matches[matches.length - 1]);
           if (!isNaN(val) && val > 0) accountBalance = val;
         }
-        if (!(accountBalance > 0) && i + 1 < allLines.length) {
-          const m2 = allLines[i + 1].match(numRe);
+        for (let off = 1; !(accountBalance > 0) && off <= 2 && i + off < allLines.length; off++) {
+          const m2 = allLines[i + off].match(numRe);
           if (m2 && m2.length > 0) {
             const val2 = parseGrMoneyVal(m2[m2.length - 1]);
             if (!isNaN(val2) && val2 > 0) accountBalance = val2;
@@ -1714,7 +1719,7 @@ window.TNSync = (function () {
   }
 
   // Push Supplier Debt Payment OR Settled Extra Receivable -> Vision Board «⚡ Γρήγορη» (quickItems)
-  function pushDebtPaymentToVisionBoardQuick({ kind, title, client, projectName, amount, date, note, refId }) {
+  function pushDebtPaymentToVisionBoardQuick({ kind, title, client, debtorLabel, projectName, amount, date, note, refId }) {
     const amt = Math.round((Number(amount) || 0) * 100) / 100;
     if (!(amt > 0)) return { ok: false };
     const vbState = readJson(STORAGE_KEYS.visionBoard, null) || {
@@ -1746,7 +1751,8 @@ window.TNSync = (function () {
       };
     } else {
       // Independent Extra Receivable -> Vision Board Γρήγορη (Έσοδα -> Πρόσθετα έσοδα!)
-      const noteText = `[Πρόσθετο Έσοδο${projectName ? ': ' + projectName : ''}] ${title || 'Εξόφληση οφειλής'}${note ? ' — ' + note : ''}`.trim();
+      const debtorPart = debtorLabel ? ` • Υπόχρεος: ${debtorLabel}` : '';
+      const noteText = `[Πρόσθετο Έσοδο${projectName ? ': ' + projectName : ''}${debtorPart}] ${title || 'Εξόφληση οφειλής'}${note ? ' — ' + note : ''}`.trim();
       draft = {
         id: ref,
         tnSyncRef: ref,
@@ -1757,7 +1763,7 @@ window.TNSync = (function () {
         payKind: 'final',
         payMethod: 'Μετρητά',
         vat: 'no',
-        client: client || projectName || title || 'Πρόσθετα έσοδα',
+        client: debtorLabel || client || projectName || title || 'Πρόσθετα έσοδα',
         project: projectName || '',
         amount: amt,
         note: noteText,

@@ -252,7 +252,7 @@
         <div>
           <h1>
             Υποχρεώσεις &amp; Οφειλές
-            <span class="ver-pill">v1.1 • 31/12/2026</span>
+            <span class="ver-pill">v1.2 • 31/12/2026</span>
           </h1>
           <p id="period-subtitle">Νεκτάριος Τομπούδης • Ενιαία διαχείριση υποχρεώσεων, προμηθευτών &amp; απαιτήσεων</p>
         </div>
@@ -383,6 +383,8 @@
           <input id="rec-new-title" class="inp" type="text" placeholder="+ Χειροκίνητη οφειλή (π.χ. Έκτακτη εργασία)" style="flex:1;min-width:165px;" required />
           <input id="rec-new-amt" class="inp" type="number" step="0.01" min="0.01" placeholder="Ποσό €" style="width:105px;" required />
           <select id="rec-new-prj" class="sel" style="max-width:180px;"><option value="">Χωρίς έργο</option></select>
+          <select id="rec-new-debtor" class="sel" style="max-width:210px;"><option value="__custom__">✏️ Υπόχρεος / Πελάτης</option></select>
+          <input id="rec-new-debtor-custom" class="inp" type="text" placeholder="Όνομα υπόχρεου (προαιρ.)" style="flex:1;min-width:140px;" />
           <input id="rec-new-note" class="inp" type="text" placeholder="Σημείωση (προαιρ.)" style="flex:1;min-width:130px;" />
           <button type="submit" class="btn btn-emerald btn-sm">+ Προσθήκη</button>
         </form>
@@ -801,6 +803,7 @@
         prjSel.innerHTML = '<option value="">Χωρίς έργο</option>' +
           openProjects.map((p) => `<option value="${escH(p.id)}">${escH(p.name)}</option>`).join('');
         if (prevSelVal) prjSel.value = prevSelVal;
+        populateRecDebtorOptions(openProjects);
 
         const projRows = [];
         let projTotal = 0;
@@ -831,7 +834,7 @@
             extraRows.push(`
               <div class="row-card" style="border-color:rgba(245,158,11,0.35);">
                 <div class="row-main">
-                  <div class="row-title">💳 ${escH(ed.title)} <span class="pill amber">${fmtEur(amt)}</span> <span class="pill blue">${escH(p.name)}</span></div>
+                  <div class="row-title">💳 ${escH(ed.title)} <span class="pill amber">${fmtEur(amt)}</span> <span class="pill blue">${escH(p.name)}</span>${ed.debtorLabel ? ` <span class="pill">${escH(ed.debtorLabel)}</span>` : ''}</div>
                   <div class="row-meta">Ανεξάρτητη οφειλή έργου • Πρόσθετο έσοδο${ed.note ? ' • ' + escH(ed.note) : ''}</div>
                 </div>
                 <div class="row-actions">
@@ -849,7 +852,7 @@
           extraRows.push(`
             <div class="row-card" style="border-color:rgba(56,189,248,0.32);">
               <div class="row-main">
-                <div class="row-title">✏️ ${escH(mr.title)} <span class="pill blue">${fmtEur(rem)}</span>${mr.projectName ? ` <span class="pill">${escH(mr.projectName)}</span>` : ''}</div>
+                <div class="row-title">✏️ ${escH(mr.title)} <span class="pill blue">${fmtEur(rem)}</span>${mr.projectName ? ` <span class="pill">${escH(mr.projectName)}</span>` : ''}${mr.debtorLabel ? ` <span class="pill amber">${escH(mr.debtorLabel)}</span>` : ''}</div>
                 <div class="row-meta">${escH(mr.date || '')}${mr.paidAmount > 0 ? ' • Εισπρ: ' + fmtEur(mr.paidAmount) : ''}${mr.note ? ' • ' + escH(mr.note) : ''}</div>
               </div>
               <div class="row-actions">
@@ -1060,7 +1063,8 @@
           TS.pushDebtPaymentToVisionBoardQuick({
             kind: 'extra_receivable',
             title: ed.title,
-            client: prj.employer || prj.name,
+            client: ed.debtorLabel || prj.employer || prj.name,
+            debtorLabel: ed.debtorLabel || '',
             projectName: prj.name,
             amount: ed.amount,
             date: now.slice(0, 10),
@@ -1091,7 +1095,8 @@
           TS.pushDebtPaymentToVisionBoardQuick({
             kind: 'extra_receivable',
             title: mr.title,
-            client: mr.client || mr.projectName || mr.title,
+            client: mr.debtorLabel || mr.client || mr.projectName || mr.title,
+            debtorLabel: mr.debtorLabel || '',
             projectName: mr.projectName || '',
             amount: payAmt,
             date: new Date().toISOString().slice(0, 10),
@@ -1161,21 +1166,73 @@
         toast('✓ Καταχωρήθηκε οφειλή προμηθευτή!');
       });
 
+      function populateRecDebtorOptions(projectsList) {
+        const prjSel = document.getElementById('rec-new-prj');
+        const debSel = document.getElementById('rec-new-debtor');
+        const debCustom = document.getElementById('rec-new-debtor-custom');
+        if (!prjSel || !debSel || !debCustom) return;
+        const pid = prjSel.value;
+        const list = Array.isArray(projectsList) ? projectsList : ((readKey(TS.STORAGE_KEYS.imerologio) || {}).projects || []);
+        const prj = pid ? list.find((p) => p && p.id === pid) : null;
+        const prevDeb = debSel.value;
+        if (prj) {
+          const masterLbl = `👑 MASTER / ΕΡΓΟΛΑΒΟΣ${prj.employer ? ' — ' + prj.employer : ''}`;
+          let html = `<option value="master">${escH(masterLbl)}</option>`;
+          (prj.subUnits || []).forEach((u) => {
+            if (!u) return;
+            const uLbl = `👤 ${u.label}${u.ownerName ? ' — ' + u.ownerName : ''}`;
+            html += `<option value="${escH(u.id)}">${escH(uLbl)}</option>`;
+          });
+          html += '<option value="__custom__">✏️ Άλλος υπόχρεος</option>';
+          debSel.innerHTML = html;
+          if (prevDeb && Array.from(debSel.options).some((o) => o.value === prevDeb)) debSel.value = prevDeb;
+          else debSel.value = 'master';
+        } else {
+          debSel.innerHTML = '<option value="__custom__">✏️ Υπόχρεος / Πελάτης</option>';
+          debSel.value = '__custom__';
+        }
+        debCustom.style.display = debSel.value === '__custom__' ? '' : 'none';
+      }
+
+      document.getElementById('rec-new-prj').addEventListener('change', () => populateRecDebtorOptions());
+      document.getElementById('rec-new-debtor').addEventListener('change', () => {
+        const debSel = document.getElementById('rec-new-debtor');
+        const debCustom = document.getElementById('rec-new-debtor-custom');
+        if (debSel && debCustom) debCustom.style.display = debSel.value === '__custom__' ? '' : 'none';
+      });
+
       document.getElementById('rec-add-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const title = document.getElementById('rec-new-title').value.trim();
         const amt = Number(document.getElementById('rec-new-amt').value) || 0;
         const pid = document.getElementById('rec-new-prj').value;
+        const debSel = document.getElementById('rec-new-debtor');
+        const debCustom = document.getElementById('rec-new-debtor-custom');
         const note = document.getElementById('rec-new-note').value.trim();
         if (!title || !(amt > 0)) return;
         const imer = readKey(TS.STORAGE_KEYS.imerologio);
         const prj = pid && imer ? (imer.projects || []).find((p) => p.id === pid) : null;
+        const rawDeb = debSel ? debSel.value : '__custom__';
+        let debtorId = rawDeb;
+        let debtorLabel = '';
+        if (rawDeb === '__custom__') {
+          const customName = debCustom ? debCustom.value.trim() : '';
+          debtorId = customName ? 'custom' : '';
+          debtorLabel = customName ? `👤 ${customName}` : '';
+        } else if (rawDeb === 'master' && prj) {
+          debtorLabel = prj.employer ? `👑 Master (${prj.employer})` : '👑 Master / Εργολάβος';
+        } else if (prj) {
+          const su = (prj.subUnits || []).find((u) => u && u.id === rawDeb);
+          debtorLabel = su ? `👤 ${su.label}${su.ownerName ? ' — ' + su.ownerName : ''}` : '';
+        }
         const d = TS.getDebtsState();
         const now = new Date().toISOString();
         d.manualReceivables.unshift({
           id: 'mrec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
           title,
-          client: prj ? (prj.employer || prj.name) : '',
+          client: debtorLabel || (prj ? (prj.employer || prj.name) : ''),
+          debtorId,
+          debtorLabel,
           projectId: prj ? prj.id : '',
           projectName: prj ? prj.name : '',
           amount: Math.round(amt * 100) / 100,
@@ -1188,6 +1245,7 @@
         TS.saveDebtsState(d);
         document.getElementById('rec-new-title').value = '';
         document.getElementById('rec-new-amt').value = '';
+        if (debCustom) debCustom.value = '';
         document.getElementById('rec-new-note').value = '';
         renderAll();
         toast('✓ Προστέθηκε οφειλή προς εσάς!');

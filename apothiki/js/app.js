@@ -3267,6 +3267,10 @@ window.ApothikiApp = (function () {
         window.TNSync.mountCloudButton(cloudBtn, {
           appKey: 'apothiki',
           onSynced: (res, silent) => {
+            // Also keep supplier balances (debts) synced whenever Apothiki syncs with Cloud!
+            if (typeof window.TNSync.syncAppDoc === 'function') {
+              window.TNSync.syncAppDoc('debts').catch(() => {});
+            }
             const modalOpen = document.getElementById('modal-root') && !document.getElementById('modal-root').hidden;
             const ae = document.activeElement;
             const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
@@ -3277,6 +3281,13 @@ window.ApothikiApp = (function () {
             applySyncedReload(res, silent);
           }
         });
+        if (typeof window.TNSync.onAuthChange === 'function') {
+          window.TNSync.onAuthChange((user) => {
+            if (user && typeof window.TNSync.syncAppDoc === 'function') {
+              window.TNSync.syncAppDoc('debts').catch(() => {});
+            }
+          });
+        }
       } else {
         window.TNSync.initCloud();
       }

@@ -1024,7 +1024,7 @@ window.ApothikiScanner = (function () {
     // 4. Detect Payment Terms (Επί Πιστώσει vs Μετρητοίς / Κάρτα / Τράπεζα) & Electrical Supplier
     let paymentTerms = 'unknown';
     let paymentMethodLabel = '';
-    if (/επι\s*πιστωσ|τροποσ\s*πληρωμησ[^\n]{0,25}πιστωσ|πιστωσ[α-ω]*\s*\d*\s*ημερ|ανοικτ[α-ω]*\s*λογαριασμ/.test(normFull)) {
+    if (/επι\s*πιστωσ|τροποσ\s*πληρωμησ[^\n]{0,28}πιστωσ|πιστωσ[α-ω]*\s*\d*\s*ημερ|ανοικτ[α-ω]*\s*λογαριασμ|\bπιστωση\b/.test(normFull)) {
       paymentTerms = 'credit';
       paymentMethodLabel = 'Επί Πιστώσει';
     } else if (/μετρητ|τοις\s*μετρητοις/.test(normFull)) {
@@ -1041,21 +1041,22 @@ window.ApothikiScanner = (function () {
       /μυλωνασ|mylona|καυκασ|kafkas|κωνσταντακατοσ|konstantakatos|κουβιδησ|kouvidis|μεϊδανησ|μεΐδανησ|meidanis|ηλεκτρομαρκετ|electromarket|ηλεκτροαγορα|electroagora|ηλεκτρολογικ|ηλεκτρικ[α-ω]*\s*υλικ/i.test(normFull)
     );
 
-    // 5. Detect Account Balance («Νέο Υπόλοιπο» / «Υπόλοιπο Λογαριασμού») AND Invoice Total («Πληρωτέο Ποσό» / «Τελικό Σύνολο»)
+    // 5. Detect Account Balance («Νέο Υπόλοιπο», «Υπόλοιπο Λογαριασμού», «Νέο Υπόλ.», «Τρέχον Υπόλοιπο») AND Invoice Total
     let accountBalance = 0;
     let invoiceTotal = 0;
     const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})/g;
+    const accBalRe = /(?:νεο\s*υπολ|τρεχον\s*υπολ|τελικ[α-ω]*\s*υπολ|χρεωστικ[α-ω]*\s*υπολ|συνολ[α-ω]*\s*υπολ|υπολ[α-ω.]*\s*(?:λογαριασμ|λογ\.?|πελατ|συνολ|τρεχ|χρεωσ))/;
     for (let i = allLines.length - 1; i >= 0; i--) {
       const l = allLines[i];
       const nl = Xlsx.normalizeText(l);
-      if (!(accountBalance > 0) && /(?:νεο\s*υπολοιπ|υπολοιπ[α-ω]*\s*(?:λογαριασμ|πελατ|συνολ|τρεχ|χρεωσ)|συνολικ[α-ω]*\s*υπολοιπ)/.test(nl)) {
+      if (!(accountBalance > 0) && accBalRe.test(nl)) {
         const matches = l.match(numRe);
         if (matches && matches.length > 0) {
           const val = parseGrNumber(matches[matches.length - 1]);
           if (!isNaN(val) && val > 0) accountBalance = val;
         }
-        if (!(accountBalance > 0) && i + 1 < allLines.length) {
-          const m2 = allLines[i + 1].match(numRe);
+        for (let off = 1; !(accountBalance > 0) && off <= 2 && i + off < allLines.length; off++) {
+          const m2 = allLines[i + off].match(numRe);
           if (m2 && m2.length > 0) {
             const val2 = parseGrNumber(m2[m2.length - 1]);
             if (!isNaN(val2) && val2 > 0) accountBalance = val2;
