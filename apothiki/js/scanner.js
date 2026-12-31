@@ -1121,36 +1121,46 @@ window.ApothikiScanner = (function () {
     };
   }
 
-  async function analyzeInvoicePdf(file, apiKey) {
+  async function analyzeInvoicePdf(file, apiKey, onProgress) {
+    const report = (pct, msg) => { if (typeof onProgress === 'function') onProgress(pct, msg); };
+    report(12, `📄 Φόρτωση PDF «${file && file.name ? file.name : 'τιμολογίου'}»…`);
     const ab = await file.arrayBuffer();
 
     // Path 1: 100% Offline pure-JS Greek ERP / Impact PDF Decoder (instant, free, ZERO API Key needed!)
     try {
+      report(32, '🔎 Αποσυμπίεση & ανάγνωση σελίδων PDF (Offline)…');
       const pages = await extractPdfStructuredPagesOffline(ab);
+      report(56, '🧾 Εντοπισμός ειδών, τιμών & υπολοίπου προμηθευτή…');
       const invoiceMeta = extractInvoiceAccountMeta(pages, file && file.name);
       const structuredItems = parseStructuredInvoicePages(pages);
       if (structuredItems.length > 0) {
+        report(100, `✅ Αναγνωρίστηκαν ${structuredItems.length} υλικά από πίνακα PDF!`);
         return { items: structuredItems, method: 'offline_pdf_table', invoiceMeta };
       }
+      report(64, '📝 Ανάγνωση απλών γραμμών κειμένου PDF…');
       const plainText = pages.map((rows) => rows.map((r) => joinGlyphsToText(r.items, 4)).join('\n')).join('\n');
       const fallbackItems = parseOfflineInvoiceTextToItems(plainText);
       if (fallbackItems.length > 0) {
+        report(100, `✅ Αναγνωρίστηκαν ${fallbackItems.length} υλικά από κείμενο PDF!`);
         return { items: fallbackItems, method: 'offline_pdf_text', extractedTextLen: plainText.length, invoiceMeta };
       }
     } catch (offlineErr) {
       console.warn('Offline PDF parse fallback:', offlineErr);
     }
 
-    // Path 2: Gemini 2.5 Flash direct PDF Vision (for scanned image-only PDFs if user provided API key)
+    // Path 2: Gemini Flash direct PDF Vision (for scanned image-only PDFs if user provided API key)
     if (apiKey && typeof navigator !== 'undefined' && navigator.onLine !== false) {
       if (ab.byteLength > 15 * 1024 * 1024) {
         throw new Error('Το PDF είναι πάνω από 15 MB — επιλέξτε μικρότερο αρχείο ή φωτογραφία.');
       }
+      report(70, '🤖 Σκαναρισμένο PDF — αποστολή για ανάγνωση με Gemini AI…', 93);
       const b64 = arrayBufferToBase64(ab);
       const items = await callGeminiInlineData('application/pdf', b64, apiKey, 'invoice');
+      report(100, `✅ Gemini AI εντόπισε ${items.length} υλικά!`);
       return { items, method: 'gemini_pdf', invoiceMeta: items.invoiceMeta || null };
     }
 
+    report(100, '⚠️ Ολοκληρώθηκε ο έλεγχος PDF (0 υλικά).');
     return { items: [], method: 'offline_pdf_empty', extractedTextLen: 0 };
   }
 

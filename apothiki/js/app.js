@@ -1747,16 +1747,55 @@ window.ApothikiApp = (function () {
       S.persist();
     }
 
-    // PDF Invoice Import (Gemini AI PDF Vision OR 100% Offline PDF text extractor)
+    // PDF Invoice Import (Gemini AI PDF Vision OR 100% Offline PDF text extractor) + Live Progress Bar!
     const photoStatus = main.querySelector('#photo-vision-status');
+    let scanProgTimer = null;
+    let scanProgVal = 0;
+    function stopScanProgress() {
+      if (scanProgTimer) { clearInterval(scanProgTimer); scanProgTimer = null; }
+    }
+    function setScanProgress(pct, label, creepMax) {
+      stopScanProgress();
+      scanProgVal = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      const drawBar = (v, txt) => {
+        if (!photoStatus) return;
+        const barCol = v >= 100 ? '#10b981' : 'linear-gradient(90deg,#0ea5e9,#10b981)';
+        photoStatus.innerHTML = `
+          <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;margin-top:4px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.8rem;font-weight:700;color:#0f172a;margin-bottom:5px;">
+              <span>${S.escapeHtml(txt)}</span>
+              <span style="color:#0284c7;font-variant-numeric:tabular-nums;">${v}%</span>
+            </div>
+            <div style="height:8px;border-radius:999px;background:#e2e8f0;overflow:hidden;">
+              <div style="height:100%;width:${v}%;background:${barCol};border-radius:999px;transition:width 0.25s ease;"></div>
+            </div>
+          </div>
+        `;
+      };
+      drawBar(scanProgVal, label);
+      if (creepMax && creepMax > scanProgVal) {
+        scanProgTimer = setInterval(() => {
+          if (scanProgVal < creepMax) {
+            scanProgVal = Math.min(creepMax, scanProgVal + (scanProgVal < creepMax - 8 ? 3 : 1));
+            drawBar(scanProgVal, label);
+          } else {
+            stopScanProgress();
+          }
+        }, 420);
+      }
+    }
+
     const getLiveApiKey = () => String((S.get().settings && S.get().settings.geminiApiKey) || '').trim();
     main.querySelector('#invoice-pdf-input').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const liveKey = getLiveApiKey();
-      photoStatus.textContent = `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (100% Offline)…`;
+      setScanProgress(8, `📄 Ανάγνωση PDF τιμολογίου «${file.name}»…`, 28);
       try {
-        const res = await Scanner.analyzeInvoicePdf(file, liveKey);
+        const res = await Scanner.analyzeInvoicePdf(file, liveKey, (pct, msg, creepTo) => {
+          setScanProgress(pct, msg, creepTo);
+        });
+        stopScanProgress();
         const meta = res.invoiceMeta || null;
         const balMsg = routeInvoicePaymentMeta(meta, file.name, 'PDF');
         if (res.items && res.items.length > 0) {
@@ -1801,8 +1840,10 @@ window.ApothikiApp = (function () {
           toast(balMsg ? `Ενημερώθηκε υπόλοιπο προμηθευτή${balMsg}` : 'Δεν εντοπίστηκαν υλικά στο PDF (δεν προστέθηκε το αρχείο ως είδος).');
         }
       } catch (err) {
+        stopScanProgress();
         photoStatus.textContent = '⚠️ Σφάλμα PDF: ' + (err.message || '');
       } finally {
+        stopScanProgress();
         e.target.value = '';
       }
     });
@@ -1811,15 +1852,17 @@ window.ApothikiApp = (function () {
     async function processMaterialPhotoData(fileOrDataUrl, sourceLabel) {
       if (!fileOrDataUrl) return;
       const liveKey = getLiveApiKey();
-      photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας υλικού…';
+      setScanProgress(15, '⏳ Προετοιμασία φωτογραφίας υλικού…');
       try {
         const aiJpeg = await Scanner.resizeImageToJpeg(fileOrDataUrl, 1280, 0.84);
         const thumbJpeg = await Scanner.resizeImageToJpeg(fileOrDataUrl, 360, 0.75);
 
         // Layer 1: Instant Offline Barcode/QR inside photo (used directly if no Gemini API key, or attached as barcode hint when Gemini is active)
+        setScanProgress(30, '🔎 Έλεγχος Barcode / QR…');
         const codes = await Scanner.detectBarcodeInImageDataUrl(aiJpeg);
         if (codes.length > 0 && !liveKey) {
           const m = Scanner.matchScannedCode(codes[0]);
+          stopScanProgress();
           photoStatus.textContent = '';
           openPhotoMaterialConfirmModal({
             code: m.code,
@@ -1837,9 +1880,10 @@ window.ApothikiApp = (function () {
         let aiFallbackNote = '';
         if (liveKey && navigator.onLine !== false) {
           const activeMod = (S.get().settings && S.get().settings.geminiModel) || 'Gemini Flash';
-          photoStatus.textContent = `🤖 Ανάγνωση υλικού με ${activeMod}…`;
+          setScanProgress(45, `🤖 Ανάγνωση υλικού με ${activeMod}…`, 92);
           try {
             const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, liveKey, 'photo');
+            stopScanProgress();
             const usedModel = (S.get().settings && S.get().settings.geminiModel) || 'Gemini Flash';
             if (detected.length === 1) {
               photoStatus.textContent = '';
@@ -1877,14 +1921,15 @@ window.ApothikiApp = (function () {
         // Layer 3: Built-in FREE OCR (Greek + English, ZERO API key needed!)
         let ocrHit = null;
         if (navigator.onLine !== false && Scanner.analyzePhotoWithOcr) {
-          photoStatus.textContent = '🔎 Ανάγνωση κειμένου/κωδικού από φωτογραφία (OCR)…';
+          setScanProgress(10, '🔎 Ανάγνωση κειμένου/κωδικού από φωτογραφία (OCR)…');
           try {
             ocrHit = await Scanner.analyzePhotoWithOcr(aiJpeg, (pct) => {
-              photoStatus.textContent = `🔎 Ανάγνωση φωτογραφίας (OCR): ${pct}%`;
+              setScanProgress(Math.max(10, pct), '🔎 Ανάγνωση φωτογραφίας (OCR)…');
             });
           } catch (ocrErr) {
             ocrHit = null;
           }
+          stopScanProgress();
         }
 
         photoStatus.textContent = aiFallbackNote ? `ℹ️ Gemini: ${aiFallbackNote}` : '';
@@ -1943,14 +1988,15 @@ window.ApothikiApp = (function () {
     async function processInvoicePhotoFile(file) {
       if (!file) return;
       const liveKey = getLiveApiKey();
-      photoStatus.textContent = '⏳ Επεξεργασία φωτογραφίας τιμολογίου (υψηλή ανάλυση)…';
+      setScanProgress(15, '⏳ Προετοιμασία φωτογραφίας τιμολογίου (υψηλή ανάλυση)…');
       try {
         const aiJpeg = await Scanner.resizeImageToJpeg(file, 1800, 0.88);
         const thumbJpeg = await Scanner.resizeImageToJpeg(file, 360, 0.72);
         if (liveKey && navigator.onLine !== false) {
-          photoStatus.textContent = '🤖 Ανάγνωση γραμμών τιμολογίου με Gemini AI…';
+          setScanProgress(38, '🤖 Ανάγνωση γραμμών τιμολογίου & υπολοίπου με Gemini AI…', 93);
           try {
             const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, liveKey, 'invoice');
+            setScanProgress(100, `✅ Ολοκληρώθηκε η ανάγνωση (${detected.length} υλικά)!`);
             const invMeta = detected && detected.invoiceMeta ? detected.invoiceMeta : null;
             const balMsg = routeInvoicePaymentMeta(invMeta, file.name, 'Φωτό Τιμολ.');
             if (detected.length > 0) {
