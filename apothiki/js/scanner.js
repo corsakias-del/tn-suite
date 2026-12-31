@@ -989,24 +989,58 @@ window.ApothikiScanner = (function () {
       }
     }
 
-    // 4. Detect Account Balance («Νέο Υπόλοιπο», «Υπόλοιπο Λογαριασμού», «Συνολικό Υπόλοιπο», «Τρέχον Υπόλοιπο»)
+    // 4. Detect Payment Terms (Επί Πιστώσει vs Μετρητοίς / Κάρτα / Τράπεζα) & Electrical Supplier
+    let paymentTerms = 'unknown';
+    let paymentMethodLabel = '';
+    if (/επι\s*πιστωσ|τροποσ\s*πληρωμησ[^\n]{0,25}πιστωσ|πιστωσ[α-ω]*\s*\d*\s*ημερ|ανοικτ[α-ω]*\s*λογαριασμ/.test(normFull)) {
+      paymentTerms = 'credit';
+      paymentMethodLabel = 'Επί Πιστώσει';
+    } else if (/μετρητ|τοις\s*μετρητοις/.test(normFull)) {
+      paymentTerms = 'cash';
+      paymentMethodLabel = 'Μετρητά';
+    } else if (/(?:πιστωτικ|χρεωστικ)[α-ω]*\s*καρτ|\bpos\b|καρτα/.test(normFull)) {
+      paymentTerms = 'card';
+      paymentMethodLabel = 'Κάρτα';
+    } else if (/καταθεσ|τραπεζ|εμβασμ|μεταφορ[α-ω]*\s*λογαριασμ/.test(normFull)) {
+      paymentTerms = 'bank';
+      paymentMethodLabel = 'Τράπεζα';
+    }
+    const isElectricalSupplier = Boolean(
+      /μυλωνασ|mylona|καυκασ|kafkas|κωνσταντακατοσ|konstantakatos|κουβιδησ|kouvidis|μεϊδανησ|μεΐδανησ|meidanis|ηλεκτρομαρκετ|electromarket|ηλεκτροαγορα|electroagora|ηλεκτρολογικ|ηλεκτρικ[α-ω]*\s*υλικ/i.test(normFull)
+    );
+
+    // 5. Detect Account Balance («Νέο Υπόλοιπο» / «Υπόλοιπο Λογαριασμού») AND Invoice Total («Πληρωτέο Ποσό» / «Τελικό Σύνολο»)
     let accountBalance = 0;
+    let invoiceTotal = 0;
     const numRe = /(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2})/g;
     for (let i = allLines.length - 1; i >= 0; i--) {
       const l = allLines[i];
       const nl = Xlsx.normalizeText(l);
-      if (/(?:νεο\s*υπολοιπ|υπολοιπ\w*\s*(?:λογαριασμ|πελατ|συνολ|τρεχ|χρεωσ)|συνολικ\w*\s*υπολοιπ)/.test(nl)) {
+      if (!(accountBalance > 0) && /(?:νεο\s*υπολοιπ|υπολοιπ[α-ω]*\s*(?:λογαριασμ|πελατ|συνολ|τρεχ|χρεωσ)|συνολικ[α-ω]*\s*υπολοιπ)/.test(nl)) {
         const matches = l.match(numRe);
         if (matches && matches.length > 0) {
           const val = parseGrNumber(matches[matches.length - 1]);
-          if (!isNaN(val) && val > 0) { accountBalance = val; break; }
+          if (!isNaN(val) && val > 0) accountBalance = val;
         }
-        // Check adjacent next line if value is stacked below label
-        if (i + 1 < allLines.length) {
+        if (!(accountBalance > 0) && i + 1 < allLines.length) {
           const m2 = allLines[i + 1].match(numRe);
           if (m2 && m2.length > 0) {
             const val2 = parseGrNumber(m2[m2.length - 1]);
-            if (!isNaN(val2) && val2 > 0) { accountBalance = val2; break; }
+            if (!isNaN(val2) && val2 > 0) accountBalance = val2;
+          }
+        }
+      }
+      if (!(invoiceTotal > 0) && /(?:πληρωτε[α-ω]*\s*ποσ|τελικ[α-ω]*\s*(?:συνολ|πληρωτ)|γενικ[α-ω]*\s*συνολ|συνολ[α-ω]*\s*(?:τιμολογ|αξιασ|παραστατ|πληρωτ)|τελικη\s*αξια|συνολικη\s*αξια)/.test(nl) && !/υπολοιπ/.test(nl)) {
+        const mTot = l.match(numRe);
+        if (mTot && mTot.length > 0) {
+          const vt = parseGrNumber(mTot[mTot.length - 1]);
+          if (!isNaN(vt) && vt > 0) invoiceTotal = vt;
+        }
+        if (!(invoiceTotal > 0) && i + 1 < allLines.length) {
+          const mTot2 = allLines[i + 1].match(numRe);
+          if (mTot2 && mTot2.length > 0) {
+            const vt2 = parseGrNumber(mTot2[mTot2.length - 1]);
+            if (!isNaN(vt2) && vt2 > 0) invoiceTotal = vt2;
           }
         }
       }
@@ -1014,7 +1048,11 @@ window.ApothikiScanner = (function () {
 
     return {
       supplier: supplier || (fileName ? String(fileName).replace(/\.pdf$/i, '').slice(0, 32) : 'Προμηθευτής'),
+      isElectricalSupplier,
+      paymentTerms,
+      paymentMethodLabel,
       accountBalance: Math.round(accountBalance * 100) / 100,
+      invoiceTotal: Math.round(invoiceTotal * 100) / 100,
       invoiceDate: invoiceDate || S.todayISO(),
       invoiceNo
     };
