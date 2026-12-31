@@ -57,7 +57,10 @@ window.RenderAnalysis = (function () {
       <!-- Main Financial KPIs -->
       <div class="grid-4" style="margin-bottom:14px;">
         <div class="kpi-card">
-          <div class="kpi-label">Προϋπολογισμός</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <div class="kpi-label">Προϋπολογισμός</div>
+            <button type="button" id="analysis-edit-budget" class="btn btn-outline btn-xs" style="padding:2px 7px; font-size:0.7rem;" title="Αλλαγή προϋπολογισμού / στοιχείων έργου">✎ Αλλαγή</button>
+          </div>
           <div class="kpi-value">${stats.budget != null ? S.formatMoney(stats.budget) : '—'}</div>
           ${stats.budget != null ? `
             <div class="progress-track"><div class="progress-fill" style="width:${budgetPct}%;"></div></div>
@@ -91,15 +94,18 @@ window.RenderAnalysis = (function () {
         </div>
       </div>
 
-      <!-- Sub-Units / Owners Balances Card (only detailed when defined) -->
-      ${stats.subUnitStats && stats.subUnitStats.length > 0 ? `
+      <!-- Sub-Units / Owners Balances Card (shown when owners OR independent extra debts exist) -->
+      ${((stats.subUnitStats && stats.subUnitStats.length > 0) || (stats.extraDebtsSummary && stats.extraDebtsSummary.totalCount > 0)) ? `
         <section class="card">
           <div class="card-header">
             <div>
               <h2 class="card-title">👥 Υπόλοιπα ανά Ιδιοκτήτη / Τμήμα (Υποέργα)</h2>
-              <p class="card-subtitle">Αναλυτική εικόνα εισπράξεων και υπολοίπου λογαριασμού ανά εγκατάσταση</p>
+              <p class="card-subtitle">Αναλυτική εικόνα εισπράξεων &amp; υπολοίπου λογαριασμού ανά εγκατάσταση — οι <strong>Πρόσθετες Οφειλές</strong> εμφανίζονται ξεχωριστά (εκτός κύριου έργου)</p>
             </div>
-            <button type="button" id="analysis-manage-subunits" class="btn btn-outline btn-xs">✎ Διαχείριση Ιδιοκτητών</button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" id="analysis-open-extradebts" class="btn btn-amber btn-xs">💳 Οφειλές${stats.extraDebtsSummary && stats.extraDebtsSummary.totalOpen > 0 ? ' (' + S.formatMoney(stats.extraDebtsSummary.totalOpen) + ')' : ''}</button>
+              <button type="button" id="analysis-manage-subunits" class="btn btn-outline btn-xs">✎ Διαχείριση Ιδιοκτητών</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -109,6 +115,7 @@ window.RenderAnalysis = (function () {
                   <th class="num">Τιμή Υποέργου</th>
                   <th class="num">Εισπράξεις</th>
                   <th class="num">Υπόλοιπο Λογαριασμού</th>
+                  <th class="num">💳 Πρόσθετες Οφειλές<div style="font-size:0.66rem; font-weight:500; color:var(--ink-muted);">εκτός κύριου έργου</div></th>
                   <th></th>
                 </tr>
               </thead>
@@ -125,10 +132,18 @@ window.RenderAnalysis = (function () {
                     <div style="font-size:0.7rem; color:var(--ink-muted);">Συνολικό έργου</div>
                   </td>
                   <td class="num">
+                    ${stats.extraDebtsSummary && stats.extraDebtsSummary.master.openAmount > 0
+                      ? `<strong style="color:#b45309;">${S.formatMoney(stats.extraDebtsSummary.master.openAmount)}</strong><div style="font-size:0.68rem; color:var(--ink-muted);">${stats.extraDebtsSummary.master.openCount} ανοιχτ.</div>`
+                      : '<span style="color:var(--ink-muted);">—</span>'}
+                    ${stats.extraDebtsSummary && stats.extraDebtsSummary.master.paidAmount > 0
+                      ? `<div style="font-size:0.68rem; color:var(--emerald);">✓ ${S.formatMoney(stats.extraDebtsSummary.master.paidAmount)}</div>`
+                      : ''}
+                  </td>
+                  <td class="num">
                     <button type="button" class="btn btn-amber btn-xs" data-an-su-filter="__general__">Φίλτρο</button>
                   </td>
                 </tr>
-                ${stats.subUnitStats.map((u) => `
+                ${(stats.subUnitStats || []).map((u) => `
                   <tr>
                     <td>
                       <strong>${S.escapeHtml(u.label)}</strong>
@@ -141,8 +156,36 @@ window.RenderAnalysis = (function () {
                       <strong>${u.remaining != null ? S.formatMoney(u.remaining) : '—'}</strong>
                     </td>
                     <td class="num">
+                      ${u.extraOpen > 0
+                        ? `<strong style="color:#b45309;">${S.formatMoney(u.extraOpen)}</strong><div style="font-size:0.68rem; color:var(--ink-muted);">${u.extraOpenCount} ανοιχτ.</div>`
+                        : '<span style="color:var(--ink-muted);">—</span>'}
+                      ${u.extraPaid > 0
+                        ? `<div style="font-size:0.68rem; color:var(--emerald);">✓ ${S.formatMoney(u.extraPaid)}</div>`
+                        : ''}
+                    </td>
+                    <td class="num">
                       <button type="button" class="btn btn-outline btn-xs" data-an-su-filter="${u.id}">Φίλτρο</button>
                     </td>
+                  </tr>
+                `).join('')}
+                ${((stats.extraDebtsSummary && stats.extraDebtsSummary.customGroups) || []).map((cg) => `
+                  <tr style="background:#f8fafc;">
+                    <td>
+                      <strong>${S.escapeHtml(cg.label)}</strong>
+                      <div style="font-size:0.72rem; color:var(--ink-muted);">Ανεξάρτητος υπόχρεος (μόνο πρόσθετες οφειλές)</div>
+                    </td>
+                    <td class="num" style="color:var(--ink-muted);">—</td>
+                    <td class="num" style="color:var(--ink-muted);">—</td>
+                    <td class="num" style="color:var(--ink-muted);">—</td>
+                    <td class="num">
+                      ${cg.openAmount > 0
+                        ? `<strong style="color:#b45309;">${S.formatMoney(cg.openAmount)}</strong><div style="font-size:0.68rem; color:var(--ink-muted);">${cg.openCount} ανοιχτ.</div>`
+                        : '<span style="color:var(--ink-muted);">—</span>'}
+                      ${cg.paidAmount > 0
+                        ? `<div style="font-size:0.68rem; color:var(--emerald);">✓ ${S.formatMoney(cg.paidAmount)}</div>`
+                        : ''}
+                    </td>
+                    <td class="num"></td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -330,6 +373,16 @@ window.RenderAnalysis = (function () {
     container.querySelector('#analysis-add-amount').addEventListener('click', () => {
       window.AppModals.openAmountModal();
     });
+
+    const editBudBtn = container.querySelector('#analysis-edit-budget');
+    if (editBudBtn) {
+      editBudBtn.addEventListener('click', () => window.AppModals.openProjectModal(project));
+    }
+
+    const extraBtn = container.querySelector('#analysis-open-extradebts');
+    if (extraBtn) {
+      extraBtn.addEventListener('click', () => window.AppModals.openExtraDebtsModal(project));
+    }
 
     const suBtn = container.querySelector('#analysis-manage-subunits');
     if (suBtn) {

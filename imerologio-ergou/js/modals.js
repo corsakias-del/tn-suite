@@ -1066,7 +1066,10 @@ window.AppModals = (function () {
                   </div>
                   ${u.notes ? `<div style="font-size:0.8rem; color:var(--ink-secondary); margin-top:4px;">${S.escapeHtml(u.notes)}</div>` : ''}
                 </div>
-                <button type="button" class="btn btn-danger-soft btn-xs" data-del-subunit="${u.id}">✕</button>
+                <div style="display:flex; gap:5px; align-items:center;">
+                  <button type="button" class="btn btn-outline btn-xs" data-edit-subunit="${u.id}" title="Επεξεργασία τιμής / στοιχείων">✎</button>
+                  <button type="button" class="btn btn-danger-soft btn-xs" data-del-subunit="${u.id}" title="Διαγραφή">✕</button>
+                </div>
               </div>
             `).join('')}
         </div>
@@ -1099,6 +1102,31 @@ window.AppModals = (function () {
         window.App.render();
         renderSubUnits(dialog);
         window.App.toast(`Προστέθηκε: ${label}`);
+      });
+
+      dialog.querySelectorAll('[data-edit-subunit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-edit-subunit');
+          const su = (project.subUnits || []).find((u) => u.id === id);
+          if (!su) return;
+          const newLabel = prompt('Όνομα Τμήματος / Εγκατάστασης:', su.label || '');
+          if (newLabel === null) return;
+          const newOwner = prompt('Ιδιοκτήτης / Χρήστης (προαιρετικό):', su.ownerName || '');
+          if (newOwner === null) return;
+          const newBudgetRaw = prompt('Τιμή Υποέργου (€) — αφήστε κενό για χωρίς προϋπολογισμό:', su.budget != null ? String(su.budget) : '');
+          if (newBudgetRaw === null) return;
+          const trimmedB = newBudgetRaw.trim();
+          const newBudget = trimmedB === '' ? null : Number(trimmedB.replace(',', '.'));
+          if (trimmedB !== '' && isNaN(newBudget)) return;
+          if (newLabel.trim()) su.label = newLabel.trim();
+          su.ownerName = newOwner.trim();
+          su.budget = newBudget;
+          project.updatedAt = new Date().toISOString();
+          S.persist();
+          window.App.render();
+          renderSubUnits(dialog);
+          window.App.toast(`✓ Ενημερώθηκε: ${su.label}`);
+        });
       });
 
       dialog.querySelectorAll('[data-del-subunit]').forEach((btn) => {

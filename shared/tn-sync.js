@@ -507,6 +507,7 @@ window.TNSync = (function () {
       movements: mergeArrayById(localSt.movements, remoteSt.movements, delMap)
         .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
       pendingReceipts: mergeArrayById(localSt.pendingReceipts, remoteSt.pendingReceipts, delMap),
+      importedInvoices: mergeArrayById(localSt.importedInvoices, remoteSt.importedInvoices, delMap).slice(0, 200),
       yearlyArchives: mergeArrayById(localSt.yearlyArchives, remoteSt.yearlyArchives, delMap).slice(0, 15),
       syncCutoffDate: mergedCutoffDate || '2026-12-12',
       syncCutoffAt: mergedCutoffAt,

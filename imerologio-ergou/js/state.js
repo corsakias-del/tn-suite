@@ -516,6 +516,42 @@ window.AppState = (function () {
       photos: (project.photos || []).length
     };
 
+    // Independent Extra Debts breakdown per owner (strictly separate from main project budget & balance!)
+    const extraDebtsAll = Array.isArray(project.extraDebts) ? project.extraDebts : [];
+    const subUnitIdSet = new Set((project.subUnits || []).map((u) => u && u.id).filter(Boolean));
+    const calcExtraFor = (pred) => {
+      const matched = extraDebtsAll.filter((d) => d && pred(d));
+      const openList = matched.filter((d) => d.status !== 'paid');
+      const paidList = matched.filter((d) => d.status === 'paid');
+      return {
+        openAmount: Math.round(openList.reduce((s, d) => s + (Number(d.amount) || 0), 0) * 100) / 100,
+        paidAmount: Math.round(paidList.reduce((s, d) => s + (Number(d.amount) || 0), 0) * 100) / 100,
+        openCount: openList.length,
+        paidCount: paidList.length
+      };
+    };
+    const masterExtra = calcExtraFor((d) => !d.debtorId || d.debtorId === 'master');
+    const customExtraList = extraDebtsAll.filter((d) => d && d.debtorId && d.debtorId !== 'master' && !subUnitIdSet.has(d.debtorId));
+    const customExtraByLabel = {};
+    customExtraList.forEach((d) => {
+      const lbl = String(d.debtorLabel || '👤 Άλλος υπόχρεος').trim();
+      if (!customExtraByLabel[lbl]) customExtraByLabel[lbl] = { label: lbl, openAmount: 0, paidAmount: 0, openCount: 0, paidCount: 0 };
+      if (d.status === 'paid') {
+        customExtraByLabel[lbl].paidAmount = Math.round((customExtraByLabel[lbl].paidAmount + (Number(d.amount) || 0)) * 100) / 100;
+        customExtraByLabel[lbl].paidCount++;
+      } else {
+        customExtraByLabel[lbl].openAmount = Math.round((customExtraByLabel[lbl].openAmount + (Number(d.amount) || 0)) * 100) / 100;
+        customExtraByLabel[lbl].openCount++;
+      }
+    });
+    const extraDebtsSummary = {
+      totalOpen: Math.round(extraDebtsAll.filter((d) => d && d.status !== 'paid').reduce((s, d) => s + (Number(d.amount) || 0), 0) * 100) / 100,
+      totalPaid: Math.round(extraDebtsAll.filter((d) => d && d.status === 'paid').reduce((s, d) => s + (Number(d.amount) || 0), 0) * 100) / 100,
+      totalCount: extraDebtsAll.length,
+      master: masterExtra,
+      customGroups: Object.values(customExtraByLabel)
+    };
+
     // Sub-unit (Ιδιοκτήτες / Τμήματα) financial balances
     const subUnitStats = (project.subUnits || []).map((u) => {
       const unitTxs = txs.filter((tx) => tx.subUnitId === u.id);
@@ -523,6 +559,7 @@ window.AppState = (function () {
       const unitExpenses = unitTxs.filter((t) => t.kind === 'expense').reduce((a, t) => a + (Number(t.amount) || 0), 0);
       const unitBudget = u.budget != null && u.budget !== '' ? Number(u.budget) : null;
       const unitRemaining = unitBudget != null ? unitBudget - unitIncome : null;
+      const unitExtra = calcExtraFor((d) => d.debtorId === u.id);
       return {
         id: u.id,
         label: u.label,
@@ -532,7 +569,10 @@ window.AppState = (function () {
         budget: unitBudget,
         income: unitIncome,
         expenses: unitExpenses,
-        remaining: unitRemaining
+        remaining: unitRemaining,
+        extraOpen: unitExtra.openAmount,
+        extraPaid: unitExtra.paidAmount,
+        extraOpenCount: unitExtra.openCount
       };
     });
 
@@ -553,6 +593,7 @@ window.AppState = (function () {
       incomeByMethod,
       helperStats,
       subUnitStats,
+      extraDebtsSummary,
       workDays,
       pendingVisionBoardCount,
       microscope: {

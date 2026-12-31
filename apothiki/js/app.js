@@ -1662,6 +1662,91 @@ window.ApothikiApp = (function () {
       return balMsg;
     }
 
+    // Duplicate Invoice Guard (checks importedInvoices history + pendingReceipts + past movements!)
+    function findDuplicateInvoice(meta, fileName) {
+      const st = S.get();
+      if (!st) return null;
+      const fnRaw = String(fileName || '').trim();
+      const fnNorm = Xlsx.normalizeText(fnRaw);
+      const invNoRaw = String((meta && meta.invoiceNo) || '').trim();
+      const invNoNorm = Xlsx.normalizeText(invNoRaw);
+      const supNorm = Xlsx.normalizeText((meta && meta.supplier) || '');
+
+      // 1. Check recorded importedInvoices log
+      const hist = Array.isArray(st.importedInvoices) ? st.importedInvoices : [];
+      const hitHist = hist.find((h) => {
+        if (!h) return false;
+        const hInv = Xlsx.normalizeText(h.invoiceNo || '');
+        const hSup = Xlsx.normalizeText(h.supplier || '');
+        const hFn = Xlsx.normalizeText(h.fileName || '');
+        if (invNoNorm && invNoNorm.length >= 3 && hInv === invNoNorm && (!supNorm || !hSup || hSup === supNorm)) return true;
+        if (fnNorm && fnNorm.length >= 5 && hFn === fnNorm) return true;
+        return false;
+      });
+      if (hitHist) {
+        return {
+          where: 'Αποθήκη',
+          when: hitHist.at ? String(hitHist.at).slice(0, 10) : (hitHist.invoiceDate || ''),
+          label: hitHist.invoiceNo ? `${hitHist.supplier ? hitHist.supplier + ' ' : ''}${hitHist.invoiceNo}` : (hitHist.fileName || fnRaw)
+        };
+      }
+
+      // 2. Check current pendingReceipts queue (already waiting for review!)
+      const pendingHit = (st.pendingReceipts || []).find((pr) => {
+        const n = Xlsx.normalizeText((pr && pr.note) || '');
+        if (!n) return false;
+        if (fnNorm && fnNorm.length >= 5 && n.includes(fnNorm)) return true;
+        if (invNoNorm && invNoNorm.length >= 4 && n.includes(invNoNorm)) return true;
+        return false;
+      });
+      if (pendingHit) {
+        return { where: 'λίστα «Προς Παραλαβή»', when: '', label: invNoRaw || fnRaw };
+      }
+
+      // 3. Check historical movements (catches older invoices imported before v3.7!)
+      const mvHit = (st.movements || []).find((mv) => {
+        if (!mv) return false;
+        const n = Xlsx.normalizeText((mv.note || '') + ' ' + (mv.sourceRef || ''));
+        if (!n) return false;
+        if (fnNorm && fnNorm.length >= 5 && n.includes(fnNorm)) return true;
+        if (invNoNorm && invNoNorm.length >= 4 && n.includes(invNoNorm)) return true;
+        return false;
+      });
+      if (mvHit) {
+        return { where: 'ιστορικό κινήσεων Αποθήκης', when: mvHit.date || '', label: invNoRaw || fnRaw };
+      }
+      return null;
+    }
+
+    function recordImportedInvoice(meta, fileName, itemsCount) {
+      const st = S.get();
+      if (!st) return;
+      if (!Array.isArray(st.importedInvoices)) st.importedInvoices = [];
+      const invNo = String((meta && meta.invoiceNo) || '').trim();
+      const supplier = String((meta && meta.supplier) || '').trim();
+      const key = Xlsx.normalizeText(`${supplier}|${invNo || fileName || ''}`) || ('inv_' + Date.now());
+      const now = new Date().toISOString();
+      const existing = st.importedInvoices.find((x) => x && x.id === key);
+      if (existing) {
+        existing.at = now;
+        existing.updatedAt = now;
+        existing.itemsCount = itemsCount || existing.itemsCount || 0;
+      } else {
+        st.importedInvoices.unshift({
+          id: key,
+          fileName: String(fileName || '').trim(),
+          supplier,
+          invoiceNo: invNo,
+          invoiceDate: (meta && meta.invoiceDate) || S.todayISO(),
+          itemsCount: itemsCount || 0,
+          at: now,
+          updatedAt: now
+        });
+        if (st.importedInvoices.length > 200) st.importedInvoices = st.importedInvoices.slice(0, 200);
+      }
+      S.persist();
+    }
+
     // PDF Invoice Import (Gemini AI PDF Vision OR 100% Offline PDF text extractor)
     const photoStatus = main.querySelector('#photo-vision-status');
     const getLiveApiKey = () => String((S.get().settings && S.get().settings.geminiApiKey) || '').trim();
@@ -1672,8 +1757,27 @@ window.ApothikiApp = (function () {
       photoStatus.textContent = `📄 Ανάγνωση PDF τιμολογίου «${file.name}» (100% Offline)…`;
       try {
         const res = await Scanner.analyzeInvoicePdf(file, liveKey);
-        const balMsg = routeInvoicePaymentMeta(res.invoiceMeta || null, file.name, 'PDF');
+        const meta = res.invoiceMeta || null;
+        const balMsg = routeInvoicePaymentMeta(meta, file.name, 'PDF');
         if (res.items && res.items.length > 0) {
+          const dupHit = findDuplicateInvoice(meta, file.name);
+          if (dupHit) {
+            const whenTxt = dupHit.when ? ` (${dupHit.when})` : '';
+            const proceedDup = confirm(
+              `⚠️ Προσοχή — Πιθανή Διπλοεισαγωγή Τιμολογίου!\n\n` +
+              `Το τιμολόγιο «${dupHit.label}» υπάρχει ήδη (${dupHit.where}${whenTxt}).\n` +
+              `Το υπόλοιπο προμηθευτή ελέγχθηκε/ενημερώθηκε αυτόματα.\n\n` +
+              `Θέλετε παρ' όλα αυτά να ξαναπροστεθούν τα ${res.items.length} υλικά του στη λίστα «Προς Παραλαβή»;\n` +
+              `(Πατήστε Ακύρωση για να ΜΗΝ γίνει διπλοεισαγωγή υλικών.)`
+            );
+            if (!proceedDup) {
+              recordImportedInvoice(meta, file.name, res.items.length);
+              photoStatus.textContent = `ℹ️ Το τιμολόγιο «${file.name}» είχε ήδη εισαχθεί — ΔΕΝ ξαναπροστέθηκαν υλικά.${balMsg}`;
+              toast(`✓ Αποφεύχθηκε διπλοεισαγωγή υλικών${balMsg}`);
+              return;
+            }
+          }
+          const invTag = meta && meta.invoiceNo ? ` • ${meta.invoiceNo}` : '';
           res.items.forEach((d) => {
             S.enqueuePendingReceipt({
               code: d.code,
@@ -1683,9 +1787,10 @@ window.ApothikiApp = (function () {
               unit: d.unit,
               unitNetPrice: d.unitNetPrice,
               source: 'pdf_invoice',
-              note: `${res.method === 'gemini_pdf' ? 'PDF AI' : 'PDF Offline'} • ${file.name}`
+              note: `${res.method === 'gemini_pdf' ? 'PDF AI' : 'PDF Offline'}${invTag} • ${file.name}`
             });
           });
+          recordImportedInvoice(meta, file.name, res.items.length);
           render();
           toast(`✓ Εντοπίστηκαν ${res.items.length} υλικά από το PDF «${file.name}» → Προς Παραλαβή!${balMsg}`);
         } else {
@@ -1846,8 +1951,27 @@ window.ApothikiApp = (function () {
           photoStatus.textContent = '🤖 Ανάγνωση γραμμών τιμολογίου με Gemini AI…';
           try {
             const detected = await Scanner.analyzePhotoWithGemini(aiJpeg, liveKey, 'invoice');
-            const balMsg = routeInvoicePaymentMeta(detected && detected.invoiceMeta ? detected.invoiceMeta : null, file.name, 'Φωτό Τιμολ.');
+            const invMeta = detected && detected.invoiceMeta ? detected.invoiceMeta : null;
+            const balMsg = routeInvoicePaymentMeta(invMeta, file.name, 'Φωτό Τιμολ.');
             if (detected.length > 0) {
+              const dupHit = findDuplicateInvoice(invMeta, file.name);
+              if (dupHit) {
+                const whenTxt = dupHit.when ? ` (${dupHit.when})` : '';
+                const proceedDup = confirm(
+                  `⚠️ Προσοχή — Πιθανή Διπλοεισαγωγή Τιμολογίου!\n\n` +
+                  `Το τιμολόγιο «${dupHit.label}» υπάρχει ήδη (${dupHit.where}${whenTxt}).\n` +
+                  `Το υπόλοιπο προμηθευτή ελέγχθηκε/ενημερώθηκε αυτόματα.\n\n` +
+                  `Θέλετε παρ' όλα αυτά να ξαναπροστεθούν τα ${detected.length} υλικά του στη λίστα «Προς Παραλαβή»;\n` +
+                  `(Πατήστε Ακύρωση για να ΜΗΝ γίνει διπλοεισαγωγή υλικών.)`
+                );
+                if (!proceedDup) {
+                  recordImportedInvoice(invMeta, file.name, detected.length);
+                  photoStatus.textContent = `ℹ️ Το τιμολόγιο «${dupHit.label}» είχε ήδη εισαχθεί — ΔΕΝ ξαναπροστέθηκαν υλικά.${balMsg}`;
+                  toast(`✓ Αποφεύχθηκε διπλοεισαγωγή υλικών${balMsg}`);
+                  return;
+                }
+              }
+              const invTag = invMeta && invMeta.invoiceNo ? ` • ${invMeta.invoiceNo}` : '';
               detected.forEach((d) => {
                 S.enqueuePendingReceipt({
                   code: d.code,
@@ -1859,9 +1983,10 @@ window.ApothikiApp = (function () {
                   unitNetPrice: d.unitNetPrice,
                   source: 'invoice_photo',
                   photoThumb: thumbJpeg,
-                  note: d.matchedCatalog ? 'AI Vision + ταίριασμα Βάσης Τιμών' : 'AI Vision (ελέγξτε κωδικό/ποσότητα)'
+                  note: (d.matchedCatalog ? 'AI Vision + Βάση Τιμών' : 'AI Vision') + invTag + ` • ${file.name}`
                 });
               });
+              recordImportedInvoice(invMeta, file.name, detected.length);
               render();
               toast(`AI εντόπισε ${detected.length} υλικά → Προς Παραλαβή!${balMsg}`);
               return;
