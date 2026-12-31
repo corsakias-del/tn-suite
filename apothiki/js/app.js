@@ -1474,12 +1474,27 @@ window.ApothikiApp = (function () {
                       ${trendBadge}
                       <span style="font-size:0.74rem; color:var(--ink-muted);">${S.formatDateGR(rec.createdAt)}</span>
                     </div>
-                    <div style="display:grid; grid-template-columns: 95px 1fr 70px 60px 76px; gap:6px;">
-                      <input class="form-input" data-rcp-field="code" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.code)}" placeholder="Κωδικός" style="padding:5px 7px; font-size:0.82rem;" />
-                      <input class="form-input" data-rcp-field="description" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.description)}" placeholder="Περιγραφή / Τύπος υλικού" style="padding:5px 7px; font-size:0.82rem; font-weight:700;" />
-                      <input type="number" step="0.01" min="0.01" class="form-input" data-rcp-field="qty" data-rcp-id="${rec.id}" value="${rec.qty}" style="padding:5px 7px; font-size:0.82rem; text-align:center; font-weight:700;" />
-                      <input class="form-input" data-rcp-field="unit" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.unit)}" placeholder="Μ.Μ." style="padding:5px 7px; font-size:0.82rem;" />
-                      <input type="number" step="0.01" min="0" class="form-input" data-rcp-field="unitNetPrice" data-rcp-id="${rec.id}" value="${Number(rec.unitNetPrice) || 0}" placeholder="€ καθ." title="Καθαρή τιμή μονάδας (€)" style="padding:5px 7px; font-size:0.82rem; text-align:right;" />
+                    <div class="rcp-desc-row">
+                      <span class="rcp-mini-lbl">Περιγραφή Υλικού</span>
+                      <input class="form-input rcp-desc-input" data-rcp-field="description" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.description)}" placeholder="Περιγραφή / Τύπος υλικού" />
+                    </div>
+                    <div class="rcp-meta-grid">
+                      <div>
+                        <span class="rcp-mini-lbl">Κωδικός</span>
+                        <input class="form-input" data-rcp-field="code" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.code)}" placeholder="Κωδικός" style="padding:5px 7px; font-size:0.82rem; width:100%;" />
+                      </div>
+                      <div>
+                        <span class="rcp-mini-lbl">Ποσότητα</span>
+                        <input type="number" step="0.01" min="0.01" class="form-input" data-rcp-field="qty" data-rcp-id="${rec.id}" value="${rec.qty}" style="padding:5px 7px; font-size:0.84rem; text-align:center; font-weight:700; width:100%;" />
+                      </div>
+                      <div>
+                        <span class="rcp-mini-lbl">Μ.Μ.</span>
+                        <input class="form-input" data-rcp-field="unit" data-rcp-id="${rec.id}" value="${S.escapeHtml(rec.unit)}" placeholder="Μ.Μ." style="padding:5px 7px; font-size:0.82rem; width:100%;" />
+                      </div>
+                      <div>
+                        <span class="rcp-mini-lbl">Τιμή Μον. (€ καθ.)</span>
+                        <input type="number" step="0.01" min="0" class="form-input" data-rcp-field="unitNetPrice" data-rcp-id="${rec.id}" value="${Number(rec.unitNetPrice) || 0}" placeholder="€ καθ." title="Καθαρή τιμή μονάδας (€)" style="padding:5px 7px; font-size:0.82rem; text-align:right; width:100%;" />
+                      </div>
                     </div>
                     <div style="margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                       <select class="form-select" data-rcp-field="category" data-rcp-id="${rec.id}" style="width:auto; max-width:240px; padding:3px 7px; font-size:0.75rem;">
