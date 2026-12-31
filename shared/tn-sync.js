@@ -1251,44 +1251,188 @@ window.TNSync = (function () {
     };
   }
 
-  // Propagate a project rename from Ημερολόγιο -> Vision Board (updates payments, expenses, helper, materials, projectExtras, quickItems!)
-  function renameProjectInVisionBoard(oldName, newName, newClient) {
+  // Suite-wide Project Rename + Cloud Sync across ALL apps:
+  // Vision Board (payments, expenses, helper, materials, projectExtras, quickItems),
+  // Ημερολόγιο Έργου, ΝΤ Προσφορές (current, history, pendingOffers),
+  // Υποχρεώσεις & Οφειλές (manualReceivables), Αποθήκη (movements notes) & myTimologio.
+  function renameProjectEverywhere(oldName, newName, opts) {
     const oldN = String(oldName || '').trim();
     const newN = String(newName || '').trim();
-    if (!oldN || !newN || oldN === newN) return { ok: false, updated: 0 };
-    const vb = readJson(STORAGE_KEYS.visionBoard, null);
-    if (!vb || typeof vb !== 'object') return { ok: false, updated: 0 };
+    if (!oldN || !newN || oldN === newN) return { ok: false, updated: 0, breakdown: {} };
+    const options = (opts && typeof opts === 'object') ? opts : {};
+    const newClient = String(options.newClient || '').trim();
     const normOld = normGr(oldN);
-    let updated = 0;
     const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
+    const breakdown = { vb: 0, imerologio: 0, prosfores: 0, pendingOffers: 0, debts: 0, apothiki: 0, mytimologio: 0 };
 
     function matchesProj(str) {
       const s = normGr(cleanVbProjectBaseName(str || ''));
-      return s && (s === normOld || s.includes(normOld) || normOld.includes(s));
+      return Boolean(s && normOld.length >= 3 && (s === normOld || s.includes(normOld) || normOld.includes(s)));
+    }
+    function replacePreservingSuffix(str) {
+      const suffixM = String(str || '').match(/\s*\([^)]+\)\s*$/);
+      return newN + (suffixM ? suffixM[0] : '');
     }
 
-    ['payments', 'expenses', 'helper', 'materials', 'projectExtras', 'quickItems'].forEach((arrKey) => {
-      const arr = vb[arrKey];
-      if (!Array.isArray(arr)) return;
-      arr.forEach((row) => {
-        if (!row) return;
-        if (row.project && matchesProj(row.project)) {
-          const suffixM = String(row.project).match(/\s*\([^)]+\)\s*$/);
-          row.project = newN + (suffixM ? suffixM[0] : '');
-          if (newClient && !row.client) row.client = newClient;
-          row.updatedAt = nowTs;
-          updated++;
+    // 1. Vision Board 2027 (+ Portofoli Business quickItems)
+    if (!options.skipVisionBoard) {
+      const vb = readJson(STORAGE_KEYS.visionBoard, null);
+      if (vb && typeof vb === 'object') {
+        ['payments', 'expenses', 'helper', 'materials', 'projectExtras', 'quickItems'].forEach((arrKey) => {
+          const arr = vb[arrKey];
+          if (!Array.isArray(arr)) return;
+          arr.forEach((row) => {
+            if (!row) return;
+            if (row.project && matchesProj(row.project)) {
+              row.project = replacePreservingSuffix(row.project);
+              if (newClient && !row.client) row.client = newClient;
+              row.updatedAt = nowTs;
+              breakdown.vb++;
+            }
+          });
+        });
+        if (breakdown.vb > 0) {
+          vb.pendingSync = true;
+          vb.updatedAt = nowTs;
+          writeJson(STORAGE_KEYS.visionBoard, vb);
+          pushVisionBoardQuickItemsToCloud();
+        }
+      }
+    }
+
+    // 2. Ημερολόγιο Έργου
+    if (!options.skipImerologio) {
+      const imer = readJson(STORAGE_KEYS.imerologio, null);
+      if (imer && Array.isArray(imer.projects)) {
+        imer.projects.forEach((p) => {
+          if (!p) return;
+          if (matchesProj(p.name)) {
+            p.name = newN;
+            if (newClient && !p.employer) p.employer = newClient;
+            p.updatedAt = nowIso;
+            breakdown.imerologio++;
+          }
+        });
+        if (breakdown.imerologio > 0) {
+          imer.updatedAt = nowIso;
+          writeJson(STORAGE_KEYS.imerologio, imer);
+          markDirty('imerologio');
+          if (fbReady && currentUser && canUseCloudSdk()) syncAppDoc('imerologio').catch(() => {});
+        }
+      }
+    }
+
+    // 3. ΝΤ Προσφορές 2026 (current meta + saved history)
+    try {
+      const curMeta = readJson('tn_prosfores_2026_meta', null);
+      if (curMeta && curMeta.clientProject && matchesProj(curMeta.clientProject)) {
+        curMeta.clientProject = replacePreservingSuffix(curMeta.clientProject);
+        if (newClient && !curMeta.clientName) curMeta.clientName = newClient;
+        writeJson('tn_prosfores_2026_meta', curMeta);
+        breakdown.prosfores++;
+      }
+      const hist = readJson(STORAGE_KEYS.prosforesHistory, null);
+      if (Array.isArray(hist)) {
+        let histChanged = false;
+        hist.forEach((h) => {
+          if (h && h.meta && h.meta.clientProject && matchesProj(h.meta.clientProject)) {
+            h.meta.clientProject = replacePreservingSuffix(h.meta.clientProject);
+            if (newClient && !h.meta.clientName) h.meta.clientName = newClient;
+            h.updatedAt = nowIso;
+            histChanged = true;
+            breakdown.prosfores++;
+          }
+        });
+        if (histChanged) {
+          writeJson(STORAGE_KEYS.prosforesHistory, hist);
+          markDirty('prosfores');
+          if (fbReady && currentUser && canUseCloudSdk()) syncAppDoc('prosfores').catch(() => {});
+        }
+      }
+    } catch (_) {}
+
+    // 4. Εκκρεμείς Προσφορές (tn_suite_pending_offers_v1)
+    try {
+      const po = getPendingOffersState();
+      let poChanged = false;
+      (po.items || []).forEach((it) => {
+        if (it && it.clientProject && matchesProj(it.clientProject)) {
+          it.clientProject = replacePreservingSuffix(it.clientProject);
+          if (newClient && !it.clientName) it.clientName = newClient;
+          it.updatedAt = nowIso;
+          poChanged = true;
+          breakdown.pendingOffers++;
         }
       });
-    });
+      if (poChanged) {
+        savePendingOffersState(po);
+        if (fbReady && currentUser && canUseCloudSdk()) syncAppDoc('pendingOffers').catch(() => {});
+      }
+    } catch (_) {}
 
-    if (updated > 0) {
-      vb.pendingSync = true;
-      vb.updatedAt = nowTs;
-      writeJson(STORAGE_KEYS.visionBoard, vb);
-      pushVisionBoardQuickItemsToCloud();
-    }
-    return { ok: true, updated };
+    // 5. Υποχρεώσεις & Οφειλές (manualReceivables)
+    try {
+      const d = getDebtsState();
+      let dChanged = false;
+      (d.manualReceivables || []).forEach((mr) => {
+        if (mr && mr.projectName && matchesProj(mr.projectName)) {
+          mr.projectName = replacePreservingSuffix(mr.projectName);
+          mr.updatedAt = nowIso;
+          dChanged = true;
+          breakdown.debts++;
+        }
+      });
+      if (dChanged) saveDebtsState(d);
+    } catch (_) {}
+
+    // 6. Αποθήκη Έδρας (movements notes referencing the project)
+    try {
+      const ap = readJson(STORAGE_KEYS.apothiki, null);
+      if (ap && Array.isArray(ap.movements)) {
+        const escapedOld = oldN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const reOld = new RegExp(escapedOld, 'gi');
+        ap.movements.forEach((mv) => {
+          if (mv && mv.note && (reOld.test(mv.note) || normGr(mv.note).includes(normOld))) {
+            reOld.lastIndex = 0;
+            const nextNote = reOld.test(mv.note)
+              ? mv.note.replace(reOld, newN)
+              : mv.note.replace(/(Έργο:\s*|Επιστροφή από έργο:\s*|→\s*)(.+)$/, `$1${newN}`);
+            if (nextNote !== mv.note) {
+              mv.note = nextNote;
+              mv.updatedAt = nowIso;
+              breakdown.apothiki++;
+            }
+          }
+        });
+        if (breakdown.apothiki > 0) {
+          ap.updatedAt = nowIso;
+          writeJson(STORAGE_KEYS.apothiki, ap);
+          markDirty('apothiki');
+          if (fbReady && currentUser && canUseCloudSdk()) syncAppDoc('apothiki').catch(() => {});
+        }
+      }
+    } catch (_) {}
+
+    // 7. myTimologio (active quote clientName if matching)
+    try {
+      const mt = readJson(STORAGE_KEYS.mytimologioState, null);
+      if (mt && mt.clientName && matchesProj(mt.clientName)) {
+        mt.clientName = newN;
+        mt.updatedAt = nowIso;
+        writeJson(STORAGE_KEYS.mytimologioState, mt);
+        markDirty('mytimologio');
+        if (fbReady && currentUser && canUseCloudSdk()) syncAppDoc('mytimologio').catch(() => {});
+        breakdown.mytimologio++;
+      }
+    } catch (_) {}
+
+    const totalUpdated = Object.values(breakdown).reduce((s, n) => s + n, 0);
+    return { ok: true, updated: totalUpdated, breakdown };
+  }
+
+  function renameProjectInVisionBoard(oldName, newName, newClient) {
+    return renameProjectEverywhere(oldName, newName, { newClient: newClient || '', skipImerologio: true });
   }
 
   /* ---------------- Suite Debts & Pending Offers Helpers (100% Offline-First + Cloud Sync) ---------------- */
@@ -2628,6 +2772,7 @@ window.TNSync = (function () {
     syncImerologioToVisionBoard,
     syncDailyHelperToVisionBoard,
     syncVisionBoardToImerologio,
+    renameProjectEverywhere,
     renameProjectInVisionBoard,
     getDebtsState,
     saveDebtsState,

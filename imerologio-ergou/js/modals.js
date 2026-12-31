@@ -172,11 +172,14 @@ window.AppModals = (function () {
           if (oldName !== name) {
             S.recordHistory(existingProject, 'Όνομα Έργου', oldName, name, '');
             S.recordGlobalHistory('Μετονομασία Έργου', oldName, name, '');
-            if (window.TNSync && typeof window.TNSync.renameProjectInVisionBoard === 'function') {
-              if (confirm(`Άλλαξες το όνομα έργου από «${oldName}» σε «${name}».\n\nΝα ενημερωθεί αυτόματα το νέο όνομα και στις εγγραφές του Vision Board;`)) {
-                const renRes = window.TNSync.renameProjectInVisionBoard(oldName, name, employer);
+            const renFn = window.TNSync && (window.TNSync.renameProjectEverywhere || window.TNSync.renameProjectInVisionBoard);
+            if (typeof renFn === 'function') {
+              if (confirm(`Άλλαξες το όνομα έργου από «${oldName}» σε «${name}».\n\nΝα ενημερωθεί αυτόματα το νέο όνομα παντού στη Σουίτα (Vision Board, Προσφορές, Υποχρεώσεις, Αποθήκη & Cloud);`)) {
+                const renRes = window.TNSync.renameProjectEverywhere
+                  ? window.TNSync.renameProjectEverywhere(oldName, name, { newClient: employer, skipImerologio: true })
+                  : window.TNSync.renameProjectInVisionBoard(oldName, name, employer);
                 if (renRes && renRes.updated > 0) {
-                  window.App.toast(`✓ Μετονομάστηκαν και ${renRes.updated} εγγραφές στο Vision Board!`);
+                  window.App.toast(`✓ Μετονομάστηκαν ${renRes.updated} εγγραφές σε όλη τη Σουίτα & Cloud!`);
                 }
               }
             }
