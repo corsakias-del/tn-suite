@@ -1879,20 +1879,105 @@ window.TNSync = (function () {
   }
 
   // Bridge 2: myTimologio Quote -> Vision Board (Γρήγορη Καταχώρηση) & Αποθήκη Έδρας
-  function sendMyTimologioQuote(quote) {
+  function deductMyTimologioFromApothiki(quote, quoteRef) {
+    const mats = (quote && Array.isArray(quote.materials))
+      ? quote.materials.filter((m) => m && String(m.name || '').trim() && Number(m.qty) > 0)
+      : [];
+    if (!mats.length) return 0;
+    const ap = readJson(STORAGE_KEYS.apothiki, null);
+    const apState = (ap && Array.isArray(ap.items) && Array.isArray(ap.movements))
+      ? ap
+      : { version: 1, activeTab: 'stock', items: [], movements: [], pendingReceipts: [], deletedAtMap: {}, deletedIds: [], syncCutoffDate: '2026-12-12', cleanupVersion: 1, settings: { geminiApiKey: '', autoYearlyReset: true } };
+    if (!apState.deletedAtMap || typeof apState.deletedAtMap !== 'object') apState.deletedAtMap = {};
+    if (!Array.isArray(apState.deletedIds)) apState.deletedIds = [];
+    const nowIso = new Date().toISOString();
+    const dtStr = String((quote && quote.date) || nowIso.slice(0, 10)).slice(0, 10);
+    const clientLbl = String((quote && quote.clientName) || 'Εργασία myTimologio').trim();
+    let deducted = 0;
+
+    mats.forEach((m, idx) => {
+      const desc = String(m.name || '').trim();
+      const code = String(m.code || '').trim();
+      const qty = Math.round((Number(m.qty) || 0) * 1000) / 1000;
+      if (!desc || !(qty > 0)) return;
+      const unit = String(m.unit || 'ΤΕΜ').trim() || 'ΤΕΜ';
+      const unitNet = Number(m.price || 0) || (Number(m.purchaseGross) > 0 ? Math.round(((Number(m.purchaseGross) / qty) / 1.24) * 10000) / 10000 : 0);
+      const srcRef = `mytim_vb:${quoteRef}:${idx}`;
+
+      if (apState.movements.some((mv) => mv && mv.sourceRef === srcRef)) return;
+
+      const normC = normGr(code);
+      const normD = normGr(desc);
+      let item = (normC ? apState.items.find((it) => it && it.code && normGr(it.code) === normC) : null) ||
+        apState.items.find((it) => it && normGr(it.description) === normD);
+      if (!item) {
+        item = {
+          id: 'itm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          code,
+          description: desc,
+          category: String(m.category || '').trim() || 'Γενικά Υλικά',
+          unit,
+          unitNetPrice: unitNet,
+          minThreshold: 0,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+        apState.items.unshift(item);
+      }
+
+      const movId = 'mov_mt_' + Date.now().toString(36) + '_' + idx + '_' + Math.random().toString(36).slice(2, 5);
+      apState.movements.unshift({
+        id: movId,
+        itemId: item.id,
+        code: item.code || code,
+        description: item.description || desc,
+        unit: item.unit || unit,
+        type: 'mytimologio_out',
+        qtyDelta: -qty,
+        date: dtStr,
+        sourceApp: 'mytimologio',
+        sourceRef: srcRef,
+        note: `myTimologio: ${clientLbl}`,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+      deducted++;
+    });
+
+    if (deducted > 0) {
+      apState.lastSyncMyTimologio = nowIso;
+      apState.updatedAt = nowIso;
+      writeJson(STORAGE_KEYS.apothiki, apState);
+      markDirty('apothiki');
+      if (fbReady && currentUser && canUseCloudSdk()) {
+        syncAppDoc('apothiki').catch(() => {});
+      }
+    }
+    return deducted;
+  }
+
+  function sendMyTimologioQuote(quote, opts) {
     if (!quote || typeof quote !== 'object') return { ok: false, message: 'Κενή εκτίμηση myTimologio' };
+    const options = (opts && typeof opts === 'object') ? opts : {};
     const vb = readJson(STORAGE_KEYS.visionBoard, null) || { quickItems: [], payments: [], expenses: [] };
     if (!Array.isArray(vb.quickItems)) vb.quickItems = [];
     const totalAmt = Number(quote.totals && (quote.totals.finalTotal || quote.totals.grandTotal || quote.totals.total || quote.totals.netTotal)) || 0;
     const ref = `mytimologio:${quote.date || ''}:${(quote.clientName || 'work').trim()}:${totalAmt}`;
 
     let sentToVb = false;
+    let apothikiDeducted = 0;
     if (totalAmt > 0 && !vb.quickItems.some((q) => q.tnSyncRef === ref)) {
+      if (options.deductApothiki === true) {
+        apothikiDeducted = deductMyTimologioFromApothiki(quote, ref);
+      }
       const dtStr = quote.date || new Date().toISOString().slice(0, 10);
-      const noteText = `[myTimologio${quote.workType ? ' · ' + quote.workType : ''}] ${quote.clientName || ''} (${quote.paymentMethod || ''})`.trim();
+      const noteText = `[myTimologio${quote.workType ? ' · ' + quote.workType : ''}] ${quote.clientName || ''} (${quote.paymentMethod || ''})${apothikiDeducted > 0 ? ' · −' + apothikiDeducted + ' υλ. Αποθήκη' : ''}`.trim();
       vb.quickItems.unshift({
         id: ref,
         tnSyncRef: ref,
+        mytimologioRef: ref,
+        apothikiDeducted: apothikiDeducted > 0,
+        apothikiMaterialsCount: apothikiDeducted,
         sourceApp: 'mytimologio',
         date: dtStr,
         category: 'income',
@@ -1913,21 +1998,23 @@ window.TNSync = (function () {
       sentToVb = true;
     }
 
-    // Also enqueue in cross-app outbox for Apothiki deduction
-    const outbox = readJson(STORAGE_KEYS.outbox, []);
-    if (!outbox.some((e) => e.id === ref)) {
-      outbox.unshift({
-        id: ref,
-        kind: 'mytimologio_quote',
-        createdAt: new Date().toISOString(),
-        payload: quote
-      });
-      if (outbox.length > 100) outbox.length = 100;
-      writeJson(STORAGE_KEYS.outbox, outbox);
-      markDirty('outbox');
+    // Also enqueue in cross-app outbox (only if not already deducted directly)
+    if (!apothikiDeducted) {
+      const outbox = readJson(STORAGE_KEYS.outbox, []);
+      if (!outbox.some((e) => e.id === ref)) {
+        outbox.unshift({
+          id: ref,
+          kind: 'mytimologio_quote',
+          createdAt: new Date().toISOString(),
+          payload: quote
+        });
+        if (outbox.length > 100) outbox.length = 100;
+        writeJson(STORAGE_KEYS.outbox, outbox);
+        markDirty('outbox');
+      }
     }
 
-    return { ok: true, sentToVb, amount: totalAmt };
+    return { ok: true, sentToVb, amount: totalAmt, apothikiDeducted };
   }
 
   // Bridge 3: Ημερολόγιο + myTimologio -> Αποθήκη Έδρας (using localStorage)

@@ -2562,8 +2562,8 @@
     (function () {
       'use strict';
 
-      const APP_VERSION = 'v2.2.1';
-      const APP_VERSION_DATE = '30/12/2026';
+      const APP_VERSION = 'v2.3.0';
+      const APP_VERSION_DATE = '31/12/2026';
 
       const STORAGE_KEYS = {
         SETTINGS: 'tn_timologio_v20_settings',
@@ -3057,7 +3057,28 @@
         updateBodyScrollLock();
       }
 
+      function validateMaterialsHavePrices() {
+        for (let i = 0; i < state.materials.length; i++) {
+          const m = state.materials[i];
+          const nm = (m.name || '').trim();
+          const val = parseDecimal(m.value);
+          if (nm && !(val > 0)) {
+            showToast(`⚠️ Το υλικό «${nm}» δεν έχει τιμή μονάδας (€)! Συμπληρώστε τιμή.`);
+            const inp = document.querySelector(`input[data-role="mat-value"][data-id="${m.id}"]`);
+            if (inp) {
+              inp.style.borderColor = '#e11d48';
+              inp.focus({ preventScroll: false });
+              inp.select();
+            }
+            return false;
+          }
+        }
+        return true;
+      }
+      window.tnTimologioValidatePrices = validateMaterialsHavePrices;
+
       async function copySummary() {
+        if (!validateMaterialsHavePrices()) return;
         const text = buildSummaryText();
         if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
           try {
@@ -3606,6 +3627,7 @@
       }
 
       async function sharePdf() {
+        if (!validateMaterialsHavePrices()) return;
         let pdfResult;
         try {
           pdfResult = generateOfferPdf();
@@ -3798,9 +3820,12 @@
           row.className = 'mat-row';
           const displayVal = item.value === '' || item.value == null ? '' : String(item.value);
           const qtyVal = (item.qty != null && Number(item.qty) > 0) ? String(item.qty) : '1';
-          const unitHint = (item.fromApothiki && Number(item.unitGrossPrice) > 0)
-            ? `<div class="mat-unit-hint"><span>📦 Αποθήκη${item.code ? ' [' + escapeHtml(item.code) + ']' : ''} · Τιμή μονάδας: <strong>${fmtEuro(item.unitGrossPrice)}</strong> με ΦΠΑ (${fmtEuro(item.unitNetPrice || 0)} καθ./${escapeHtml(item.unit || 'ΤΕΜ')})</span></div>`
-            : '';
+          const hasNameNoPrice = Boolean((item.name || '').trim()) && !(parseDecimal(item.value) > 0);
+          const unitHint = hasNameNoPrice
+            ? `<div class="mat-unit-hint" style="background:#fff1f2; border-color:#fda4af; color:#be123c;"><span>⚠️ <strong>Απαιτείται τιμή μονάδας (€)</strong> — συμπληρώστε τιμή για να χρησιμοποιηθεί το υλικό.</span></div>`
+            : ((item.fromApothiki && Number(item.unitGrossPrice) > 0)
+              ? `<div class="mat-unit-hint"><span>📦 Αποθήκη${item.code ? ' [' + escapeHtml(item.code) + ']' : ''} · Τιμή μονάδας: <strong>${fmtEuro(item.unitGrossPrice)}</strong> με ΦΠΑ (${fmtEuro(item.unitNetPrice || 0)} καθ./${escapeHtml(item.unit || 'ΤΕΜ')})</span></div>`
+              : '');
           row.innerHTML = `
             <div class="mat-name-wrap">
               <input
@@ -3842,6 +3867,7 @@
                   value="${escapeHtml(displayVal)}"
                   placeholder="0,00"
                   class="mat-val-input tabular-nums"
+                  style="${hasNameNoPrice ? 'border-color:#e11d48;background:#fff1f2;' : ''}"
                 />
                 <span class="mat-euro">€</span>
               </div>
@@ -3865,6 +3891,8 @@
       }
 
       function addMaterialRow() {
+        // Block adding another material if an existing named material has no unit price!
+        if (!validateMaterialsHavePrices()) return;
         const nextId = Date.now() + Math.floor(Math.random() * 10000);
         state.materials.push({ id: nextId, name: '', qty: 1, value: '' });
         saveState();
@@ -4048,6 +4076,7 @@
       }
 
       function openPrintModal() {
+        if (!validateMaterialsHavePrices()) return;
         syncFormControls();
         render();
         document.getElementById('printModal').classList.add('open');
@@ -4279,6 +4308,9 @@
             // Manual price edit keeps manual value cleanly without fighting user
             item.fromApothiki = false;
             item.unitGrossPrice = 0;
+            const hasP = parseDecimal(target.value) > 0;
+            target.style.borderColor = hasP ? '' : '#e11d48';
+            target.style.background = hasP ? '' : '#fff1f2';
           }
           saveState();
           render();
@@ -4301,12 +4333,19 @@
               item.unitGrossPrice = chosen.unitGrossPrice || 0;
               item.fromApothiki = true;
               item.qty = qty;
-              item.value = chosen.unitGrossPrice > 0 ? (qty * chosen.unitGrossPrice).toFixed(2) : item.value;
+              const hasPrice = Number(chosen.unitGrossPrice) > 0;
+              item.value = hasPrice ? (qty * chosen.unitGrossPrice).toFixed(2) : '';
               closeAllMatSuggestions();
               saveState();
               renderMaterials();
               render();
-              showToast(`Επιλέχθηκε από Αποθήκη: ${chosen.description} (${fmtEuro(chosen.unitGrossPrice)}/${chosen.unit})`);
+              if (!hasPrice) {
+                showToast(`⚠️ Το υλικό «${chosen.description}» δεν έχει τιμή μονάδας στην Αποθήκη — συμπληρώστε τιμή (€)!`);
+                const vInp = document.querySelector(`input[data-role="mat-value"][data-id="${item.id}"]`);
+                if (vInp) { vInp.focus({ preventScroll: false }); }
+              } else {
+                showToast(`Επιλέχθηκε από Αποθήκη: ${chosen.description} (${fmtEuro(chosen.unitGrossPrice)}/${chosen.unit})`);
+              }
             }
             return;
           }
@@ -4489,9 +4528,24 @@
   <script src="../shared/tn-sync.js"></script>
   <div id="tnSuiteMiniBar" class="no-print" style="position:fixed; bottom:66px; left:10px; max-width:calc(100vw - 20px); z-index:999; display:flex; gap:5px; flex-wrap:wrap; background:rgba(15,23,42,0.92); padding:5px 8px; border-radius:14px; box-shadow:0 6px 20px rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.14);">
     <a href="../index.html" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,0.1);">🏠 ΝΤ Suite</a>
-    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.2.1</span>
+    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.3.0</span>
     <button type="button" id="tnTimologioCloudBtn" style="border:none; cursor:pointer; color:#f8fafc; font-size:12px; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(59,130,246,0.35);">☁️ Sync</button>
     <button type="button" id="tnSendQuoteBtn" style="border:none; cursor:pointer; color:#0f172a; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:#f59e0b;">⚡ Αποστολή στο Vision Board</button>
+  </div>
+  <!-- Clean Yes / No Modal for Apothiki Material Deduction (Ναι / Όχι — NO «Άκυρο»!) -->
+  <div id="tnApothikiConfirmOverlay" class="no-print" style="display:none; position:fixed; inset:0; z-index:2000; background:rgba(15,23,42,0.7); align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#ffffff; color:#0f172a; border-radius:16px; max-width:440px; width:100%; padding:18px; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
+        <h3 style="margin:0; font-size:1.02rem; font-weight:800;">📦 Αφαίρεση υλικών από Αποθήκη Έδρας;</h3>
+        <button type="button" id="tnApConfirmClose" style="border:none; background:#f1f5f9; color:#475569; width:28px; height:28px; border-radius:8px; font-weight:800; cursor:pointer;" title="Κλείσιμο χωρίς αποστολή">✕</button>
+      </div>
+      <div style="font-size:0.86rem; color:#475569; margin-bottom:10px;">Η εργασία θα σταλεί στη <strong>⚡ Γρήγορη</strong> του Vision Board. Θέλετε να αφαιρεθούν αυτόματα και τα παρακάτω υλικά από την Αποθήκη;</div>
+      <div id="tnApConfirmList" style="max-height:170px; overflow-y:auto; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px; font-size:0.82rem; margin-bottom:14px;"></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button type="button" id="tnApConfirmNo" style="padding:11px 12px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; font-weight:800; font-size:0.9rem; cursor:pointer;">Όχι</button>
+        <button type="button" id="tnApConfirmYes" style="padding:11px 12px; border-radius:10px; border:none; background:#059669; color:#ffffff; font-weight:800; font-size:0.9rem; cursor:pointer;">✓ Ναι, αφαίρεση</button>
+      </div>
+    </div>
   </div>
   <script>
     (function () {
@@ -4507,18 +4561,62 @@
         });
       }
       var btn = document.getElementById('tnSendQuoteBtn');
+      var overlay = document.getElementById('tnApothikiConfirmOverlay');
+      var listBox = document.getElementById('tnApConfirmList');
+      var yesBtn = document.getElementById('tnApConfirmYes');
+      var noBtn = document.getElementById('tnApConfirmNo');
+      var closeBtn = document.getElementById('tnApConfirmClose');
       if (!btn) return;
+
+      function doSend(quote, deductApothiki) {
+        var res = window.TNSync.sendMyTimologioQuote(quote, { deductApothiki: Boolean(deductApothiki) });
+        if (res.ok && res.sentToVb) {
+          var apNote = (res.apothikiDeducted > 0) ? (' · −' + res.apothikiDeducted + ' υλ. Αποθήκη') : '';
+          btn.textContent = '✓ Εστάλη (' + res.amount.toFixed(2) + ' €' + apNote + ')';
+          setTimeout(function () { btn.textContent = '⚡ Αποστολή στο Vision Board'; }, 3400);
+        } else if (res.ok) {
+          alert(res.amount > 0 ? 'Αυτή η εκτίμηση έχει ήδη σταλεί στο Vision Board.' : 'Συμπληρώστε πρώτα ποσό/εργασία για αποστολή.');
+        }
+      }
+
+      var pendingQuote = null;
+      if (yesBtn) yesBtn.onclick = function () {
+        if (overlay) overlay.style.display = 'none';
+        if (pendingQuote) { var q = pendingQuote; pendingQuote = null; doSend(q, true); }
+      };
+      if (noBtn) noBtn.onclick = function () {
+        if (overlay) overlay.style.display = 'none';
+        if (pendingQuote) { var q = pendingQuote; pendingQuote = null; doSend(q, false); }
+      };
+      if (closeBtn) closeBtn.onclick = function () {
+        if (overlay) overlay.style.display = 'none';
+        pendingQuote = null;
+      };
+
       btn.addEventListener('click', function () {
+        if (typeof window.tnTimologioValidatePrices === 'function' && !window.tnTimologioValidatePrices()) {
+          return;
+        }
         if (!window.TNSync || typeof window.tnTimologioExportQuote !== 'function') {
           alert('Το TN Suite Sync δεν είναι διαθέσιμο.');
           return;
         }
-        var res = window.TNSync.sendMyTimologioQuote(window.tnTimologioExportQuote());
-        if (res.ok && res.sentToVb) {
-          btn.textContent = '✓ Εστάλη (' + res.amount.toFixed(2) + ' €)';
-          setTimeout(function () { btn.textContent = '⚡ Αποστολή στο Vision Board'; }, 2800);
-        } else if (res.ok) {
-          alert(res.amount > 0 ? 'Αυτή η εκτίμηση έχει ήδη σταλεί στο Vision Board.' : 'Συμπληρώστε πρώτα ποσό/εργασία για αποστολή.');
+        var quote = window.tnTimologioExportQuote();
+        var totalAmt = Number(quote && quote.totals && quote.totals.finalTotal) || 0;
+        if (!(totalAmt > 0)) {
+          alert('Συμπληρώστε πρώτα ποσό/εργασία για αποστολή.');
+          return;
+        }
+        var mats = (quote.materials || []).filter(function (m) { return m && m.name && Number(m.qty) > 0; });
+        if (mats.length > 0 && overlay && listBox) {
+          pendingQuote = quote;
+          listBox.innerHTML = mats.map(function (m) {
+            return '<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #e2e8f0;"><span>' +
+              String(m.name).replace(/</g, '&lt;') + '</span><strong>−' + m.qty + ' ' + String(m.unit || 'ΤΕΜ').replace(/</g, '&lt;') + '</strong></div>';
+          }).join('');
+          overlay.style.display = 'flex';
+        } else {
+          doSend(quote, false);
         }
       });
     })();
