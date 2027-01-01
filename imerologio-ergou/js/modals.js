@@ -1399,6 +1399,10 @@ window.AppModals = (function () {
         <button type="button" id="pm-health" class="btn btn-outline" style="justify-content:flex-start;">
           🩺 Έλεγχος Αρχείων, Διαδρομών &amp; Ιστορικού (Path Guard)
         </button>
+        <hr style="border:none; border-top:1px solid var(--border); width:100%;" />
+        <button type="button" id="pm-delete-project" class="btn btn-danger-soft" style="justify-content:flex-start;">
+          🗑️ Διαγραφή Έργου (οριστική)
+        </button>
       </div>
 
       <div class="modal-footer">
@@ -1410,6 +1414,17 @@ window.AppModals = (function () {
       dialog.querySelector('#pm-onedrive-folder').addEventListener('click', () => window.AppGuardArchive.openOneDriveFolderModal(project));
       dialog.querySelector('#pm-closeout').addEventListener('click', () => window.AppGuardArchive.openCloseoutModal(project));
       dialog.querySelector('#pm-health').addEventListener('click', () => window.AppGuardArchive.openHealthCheckModal(project));
+      dialog.querySelector('#pm-delete-project').addEventListener('click', () => {
+        if (!confirm(`Σίγουρα θέλετε να διαγράψετε ΟΡΙΣΤΙΚΑ το έργο «${project.name}» και όλα τα δεδομένα του από το Ημερολόγιο;`)) return;
+        if (!Array.isArray(st.deletedIds)) st.deletedIds = [];
+        if (!st.deletedIds.includes(project.id)) st.deletedIds.push(project.id);
+        st.projects = st.projects.filter((item) => item.id !== project.id);
+        st.activeProjectId = (st.projects[0] && st.projects[0].id) || '';
+        S.persist();
+        close();
+        window.App.render();
+        window.App.toast(`Διαγράφηκε το έργο «${project.name}»`);
+      });
       dialog.querySelector('#pm-toggle-archive').addEventListener('click', () => {
         st.showArchivedProjects = !st.showArchivedProjects;
         S.persist();

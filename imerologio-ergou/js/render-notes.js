@@ -246,7 +246,10 @@ window.RenderNotes = (function () {
               return `
                 <div class="photo-card ${ph.done ? 'is-done' : ''}">
                   ${ph.hasLocalBlob
-                    ? `<img class="photo-thumb" data-photo-blob="${ph.id}" alt="${S.escapeHtml(ph.caption)}" />`
+                    ? `<div style="position:relative; cursor:zoom-in;" data-open-photo="${ph.id}" title="Πάτησε για πλήρη προβολή">
+                        <img class="photo-thumb" data-photo-blob="${ph.id}" alt="${S.escapeHtml(ph.caption)}" style="cursor:zoom-in;" />
+                        <span style="position:absolute; right:8px; bottom:8px; background:rgba(15,23,42,0.78); color:#fff; font-size:0.7rem; font-weight:700; padding:3px 7px; border-radius:999px; pointer-events:none;">🔍 Πλήρης εικόνα</span>
+                      </div>`
                     : `<div class="photo-thumb-placeholder"><span>📷</span><span>${ph.onlineUrl ? 'Online Σύνδεσμος' : 'Παραπομπή Φακέλου'}</span></div>`}
                   <div class="photo-card-body">
                     <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:6px;">
@@ -296,11 +299,51 @@ window.RenderNotes = (function () {
       });
     });
 
-    // Hydrate local photo thumbnails from IndexedDB
+    // Hydrate local photo thumbnails from IndexedDB + click to open full uncropped lightbox
+    function openPhotoLightbox(dataUrl, caption, dateStr) {
+      let lb = document.getElementById('note-photo-lightbox');
+      if (lb) lb.remove();
+      lb = document.createElement('div');
+      lb.id = 'note-photo-lightbox';
+      lb.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(2,6,23,0.92); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:14px; gap:10px;';
+      lb.innerHTML = `
+        <div style="width:100%; max-width:960px; display:flex; justify-content:space-between; align-items:center; gap:10px; color:#f8fafc;">
+          <div style="font-weight:700; font-size:0.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${S.escapeHtml(caption || 'Φωτογραφία')}${dateStr ? ' <span style="font-weight:400; color:#94a3b8; font-size:0.8rem;">· ' + S.escapeHtml(dateStr) + '</span>' : ''}</div>
+          <button type="button" id="np-lb-close" style="border:none; background:#334155; color:#fff; border-radius:8px; padding:7px 14px; font-weight:700; cursor:pointer; flex-shrink:0;">✕ Κλείσιμο</button>
+        </div>
+        <img src="${dataUrl}" alt="${S.escapeHtml(caption || '')}" style="max-width:96vw; max-height:82vh; width:auto; height:auto; object-fit:contain; border-radius:10px; box-shadow:0 16px 40px rgba(0,0,0,0.6);" />
+      `;
+      lb.addEventListener('click', (ev) => {
+        if (ev.target === lb || ev.target.id === 'np-lb-close') lb.remove();
+      });
+      document.body.appendChild(lb);
+    }
+
     container.querySelectorAll('[data-photo-blob]').forEach((imgEl) => {
       const id = imgEl.getAttribute('data-photo-blob');
       window.AppStorage.getPhotoBlob(id).then((dataUrl) => {
-        if (dataUrl) imgEl.src = dataUrl;
+        if (dataUrl) {
+          imgEl.src = dataUrl;
+          imgEl.dataset.loadedUrl = dataUrl;
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-open-photo]').forEach((wrapEl) => {
+      wrapEl.addEventListener('click', () => {
+        const id = wrapEl.getAttribute('data-open-photo');
+        const ph = (project.photos || []).find((p) => p.id === id);
+        const imgEl = wrapEl.querySelector('[data-photo-blob]');
+        const existingUrl = imgEl && (imgEl.dataset.loadedUrl || imgEl.src);
+        const dtStr = ph && ph.createdAt ? S.formatDateGR(ph.createdAt.slice(0, 10)) : '';
+        if (existingUrl) {
+          openPhotoLightbox(existingUrl, ph ? ph.caption : '', dtStr);
+        } else {
+          window.AppStorage.getPhotoBlob(id).then((dataUrl) => {
+            if (dataUrl) openPhotoLightbox(dataUrl, ph ? ph.caption : '', dtStr);
+            else window.App.toast('Η φωτογραφία δεν βρέθηκε τοπικά σε αυτή τη συσκευή.');
+          });
+        }
       });
     });
 

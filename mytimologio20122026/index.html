@@ -2562,8 +2562,8 @@
     (function () {
       'use strict';
 
-      const APP_VERSION = 'v2.3.0';
-      const APP_VERSION_DATE = '31/12/2026';
+      const APP_VERSION = 'v2.3.1';
+      const APP_VERSION_DATE = '01/01/2027';
 
       const STORAGE_KEYS = {
         SETTINGS: 'tn_timologio_v20_settings',
@@ -3605,7 +3605,10 @@
 
         const blob = buildPdfFromJpegs(pages);
         const dateSlug = getTodayFormatted().replace(/\//g, '-');
-        const filename = `Kostologisi_Ergasiwn_TN_${dateSlug}.pdf`;
+        const safeClient = String(state.clientName || '').trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_').slice(0, 32);
+        const filename = safeClient
+          ? `Kostologisi_${safeClient}_${dateSlug}.pdf`
+          : `Kostologisi_Ergasiwn_TN_${dateSlug}.pdf`;
         return { blob, filename };
       }
 
@@ -3657,12 +3660,22 @@
         }
 
         try {
-          downloadPdfBlob(blob, filename);
-          if (!window.isSecureContext) {
-            showToast('Το PDF αποθηκεύτηκε στις Λήψεις. Για απευθείας αποστολή σε Viber/Mail χρειάζεται HTTPS.');
-          } else {
-            showToast('Το PDF αποθηκεύτηκε στις Λήψεις για επισύναψη.');
-          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          // Desktop helper: open PDF in new tab + copy summary text to clipboard for 1-click Viber/Mail paste
+          try { window.open(url, '_blank', 'noopener'); } catch (_) {}
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(buildSummaryText()).catch(() => {});
+            }
+          } catch (_) {}
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          showToast('Το PDF αποθηκεύτηκε («' + filename + '»), άνοιξε σε νέα καρτέλα & η σύνοψη αντιγράφηκε!');
         } catch (err) {
           showToast('Άνοιξε το αρχείο από Chrome ή ανέβασέ το σε HTTPS.');
         }
@@ -4528,7 +4541,7 @@
   <script src="../shared/tn-sync.js"></script>
   <div id="tnSuiteMiniBar" class="no-print" style="position:fixed; bottom:66px; left:10px; max-width:calc(100vw - 20px); z-index:999; display:flex; gap:5px; flex-wrap:wrap; background:rgba(15,23,42,0.92); padding:5px 8px; border-radius:14px; box-shadow:0 6px 20px rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.14);">
     <a href="../index.html" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,0.1);">🏠 ΝΤ Suite</a>
-    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.3.0</span>
+    <span style="color:#cbd5e1; font-size:11px; font-weight:700; padding:4px 6px;" title="Έκδοση myTimologio">v2.3.1</span>
     <button type="button" id="tnTimologioCloudBtn" style="border:none; cursor:pointer; color:#f8fafc; font-size:12px; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(59,130,246,0.35);">☁️ Sync</button>
     <button type="button" id="tnSendQuoteBtn" style="border:none; cursor:pointer; color:#0f172a; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:#f59e0b;">⚡ Αποστολή στο Vision Board</button>
   </div>
