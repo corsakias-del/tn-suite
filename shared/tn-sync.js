@@ -1974,7 +1974,13 @@ window.TNSync = (function () {
         apothikiDeducted = deductMyTimologioFromApothiki(quote, ref);
       }
       const dtStr = quote.date || new Date().toISOString().slice(0, 10);
-      const noteText = `[myTimologio${quote.workType ? ' · ' + quote.workType : ''}] ${quote.clientName || ''} (${quote.paymentMethod || ''})${apothikiDeducted > 0 ? ' · −' + apothikiDeducted + ' υλ. Αποθήκη' : ''}`.trim();
+      const hasVat = quote.mode === 'A' || (Number(quote.totals && quote.totals.vatAmount) > 0);
+      const vatFlag = hasVat ? 'yes' : 'no';
+      const materialsGrossNoMarkup = Number(quote.totals && quote.totals.materialsInputGross) || 0;
+      const pmMap = { cash: 'Μετρητά', bank: 'Κατάθεση', transfer: 'Κατάθεση', iris: 'IRIS', pos: 'POS', card: 'POS' };
+      const rawPm = String(quote.paymentMethod || '').trim();
+      const mappedPayMethod = pmMap[rawPm.toLowerCase()] || rawPm || 'Μετρητά';
+      const noteText = `[myTimologio${quote.workType ? ' · ' + quote.workType : ''}] ${quote.clientName || ''} (${mappedPayMethod})${apothikiDeducted > 0 ? ' · −' + apothikiDeducted + ' υλ. Αποθήκη' : ''}`.trim();
       vb.quickItems.unshift({
         id: ref,
         tnSyncRef: ref,
@@ -1985,8 +1991,10 @@ window.TNSync = (function () {
         date: dtStr,
         category: 'income',
         source: 'Βλάβη / Συντήρηση',
+        vat: vatFlag,
+        knownMaterials: Number(materialsGrossNoMarkup.toFixed(2)),
         payKind: 'final',
-        payMethod: quote.paymentMethod || 'Μετρητά',
+        payMethod: mappedPayMethod,
         client: quote.clientName || '',
         project: quote.clientName || 'Μικροεργασία / Βλάβη',
         amount: totalAmt,
