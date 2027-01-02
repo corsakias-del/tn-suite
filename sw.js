@@ -2,7 +2,7 @@
    Service Worker — TN Web Suite Root Hub (100% Offline-First)
    ========================================================= */
 
-const CACHE_NAME = 'tn-suite-hub-v47';
+const CACHE_NAME = 'tn-suite-hub-v48';
 const ASSETS = [
   './',
   './index.html',

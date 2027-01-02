@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tn-ypoxreoseis-v3';
+const CACHE_NAME = 'tn-ypoxreoseis-v4';
 const ASSETS = [
   './',
   './index.html',
